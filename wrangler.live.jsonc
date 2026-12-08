@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "marg",
+  "main": "cloudflare-worker.js",
+  "compatibility_date": "2026-09-22",
+  "placement": { "mode": "smart" },
+  "preview_urls": false,
+  "observability": { "enabled": true, "logs": { "enabled": true } },
+  "vars": {
+    "MARG_ENVIRONMENT": "production",
+    "MARG_LOCAL_DEVELOPMENT": "off",
+    "MARG_ALLOWED_ORIGINS": "https://trymarg.com,https://www.trymarg.com"
+  },
+  "ratelimits": [
+    { "name": "MARG_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "MARG_IP_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "MARG_USAGE_LEDGER", "class_name": "UsageLedger" }
+    ]
+  },
+  "migrations": [
+    { "tag": "marg-usage-ledger-v1", "new_sqlite_classes": ["UsageLedger"] }
+  ]
+}
