@@ -14,7 +14,7 @@ These are starting points, not a permanent policy. Each one is a Worker variable
 | Guest | 10 | 5 | 40,000 | $0.10 |
 | Everyone together | — | — | 5,000,000 | $10 |
 
-The guest minute limit is per signed guest session. The shared-network ceiling is 120 requests a minute, and a network’s guest daily pool is 8 times one guest (40 calls, 320,000 tokens, $0.80) so a hostel is not treated as one person. A day changes at midnight in `Asia/Kolkata`.
+The guest minute limit is per signed guest session. The shared-network ceiling is 120 requests a minute, and a network’s guest daily pool is 8 times one guest (40 calls, 320,000 tokens, $0.80) so a hostel is not treated as one person. A separate global guest pool defaults to 20% of the configured global token and spend ceilings, preserving the remaining 80% for signed-in traffic. A day changes at midnight in `Asia/Kolkata`; this boundary is fixed in server code and cannot be moved by a Worker variable.
 
 A normal mentor turn asks for about 2,048 output tokens and fits a guest’s $0.10 hold. A guest turn whose worst-case hold exceeds $0.10 or 40,000 tokens is refused before Gemini. That includes a 16,384-token guest request. The refusal is a quota response, not a model error.
 
@@ -54,7 +54,7 @@ Clients may send `X-Marg-Idempotency-Key`. The same body within 10 minutes reuse
 | A `running` row whose reservation TTL has passed | The row is cleared. A crashed request cannot block its key | The next send is reserved normally |
 | Gemini 429/503 retry or the 3.5 Flash location fallback | The extra attempt is reserved before it is sent. If it does not fit, it is not sent | Only attempts that were reserved |
 
-A request that never reaches Gemini releases its hold. A request that does, and then loses its usage metadata, keeps the whole reservation. Retries add tokens and micro-dollars. They do not add a second daily call.
+A request that never reaches Gemini releases its hold. A request that does, and then loses its usage metadata, keeps the whole reservation. Each retry reserves another model call plus its maximum tokens and micro-dollars before it is sent. Input reservations use one token per UTF-8 byte rather than the usual bytes/4 estimate, so punctuation-heavy and multilingual input cannot under-reserve.
 
 ## Ledger
 
@@ -69,9 +69,9 @@ A request that never reaches Gemini releases its hold. A request that does, and 
 
 `IDEMPOTENCY_PER_SUBJECT_CAP` (32) and `IDEMPOTENCY_TOTAL_CAP` (4096) are storage bounds, not student or guest allowances. The oldest completed row is dropped first. `IDEMPOTENCY_VALUE_CAP` (96 KiB) keeps one stored reply under Cloudflare’s 128 KiB key-value value limit. The memory double also refuses any single put whose JSON exceeds 2 MiB, which is Cloudflare’s documented limit for one SQLite-backed value. A put that throws rolls the transaction back and the Worker returns 503 `SPENDING_CONTROL_UNAVAILABLE`. Counters already committed are left as they were.
 
-Reserve, extend, settle, release, and idempotency updates still happen in one storage transaction. Tests use an in-memory double, loaded only by the test files, with the same serialisation. A normal begin’s read and write count does not grow with the number of subjects. The Worker file does not contain that double.
+Reserve, extend, settle, release, and idempotency updates still happen in one storage transaction when the runtime exposes it. The Durable Object also serializes every operation through an instance queue, so the non-transaction compatibility path cannot interleave two reservations. Tests use an in-memory double, loaded only by the test files, with the same serialisation. A normal begin’s read and write count does not grow with the number of subjects. The Worker file does not contain that double.
 
-Open reservations older than 3 minutes are settled at their estimate on the next ledger operation, so a crashed request cannot hold budget forever and cannot become free. A day change carries those open reservations forward as holds on the new day. It does not charge them yet and it does not drop the id. Idempotency rows are not day-prefixed, so they survive the roll. If the Durable Object is missing, a put fails, or the ledger replies with anything other than `mode: "owner"` and a reservation id, the Worker returns 503 `SPENDING_CONTROL_UNAVAILABLE` and does not call Gemini. There is no unlimited fallback.
+Open reservations older than 3 minutes are settled at their estimate on the next ledger operation, so a crashed request cannot hold budget forever and cannot become free. A day change archives open reservations against the day on which they began. They are settled or released against that original day, while the new IST day starts with fresh counters. This prevents a 23:59:59 request from consuming the 00:00:00 budget. Idempotency rows are not day-prefixed, so they survive the roll. If the Durable Object is missing, a put fails, or the ledger replies with anything other than `mode: "owner"` and a reservation id, the Worker returns 503 `SPENDING_CONTROL_UNAVAILABLE` and does not call Gemini. There is no unlimited fallback.
 
 The handler calls Gemini only after that owner reply. `{}`, `{ok:false}`, an unknown mode, `{ok:true}` with no reservation id, and a 200 that is not JSON all stop before Gemini.
 
@@ -92,15 +92,15 @@ The Worker calls only these models. Rates below are the Gemini Developer API int
 
 The first hold uses 3.5 Flash prices, because a location fallback must not cost more than the reservation. Settlement uses the model that actually ran. Uncached input is `prompt − cached`. Cached input uses the cache rate. `toolUsePromptTokenCount` uses the input rate. Visible output and thinking tokens are both charged at the output rate, because Google reports them separately and prices thinking as output. If `totalTokenCount` is larger than prompt + candidates + thoughts + tool-use, the unexplained remainder is charged at the output rate. If the usage object contains only `totalTokenCount`, all of it is charged at the output rate. The token cap uses `totalTokenCount` when Gemini sends it, so thinking is not counted twice there. Missing usage keeps the whole reservation.
 
-Each image is estimated at 1,024 input tokens until usage arrives. Grounding with Google Search is not inside the token price. Gemini 3 reports the queries it executed in `candidates[0].groundingMetadata.webSearchQueries` (https://ai.google.dev/gemini-api/docs/google-search, checked 31 Oct 2026). A grounded attempt reserves one query. Settlement charges the configured price times the number of unique non-empty queries, and at least one if the metadata is missing. `MARG_GROUNDING_MICROS_PER_REQUEST` has no built-in price. When it is unset or 0, a grounded request returns HTTP 503 `GROUNDING_UNAVAILABLE` and Gemini is not called. That is not an answer and not a charge. Set it to `14000` to reserve $0.014 per query ($14 / 1,000). Leaving it unset means web lookup stays off.
+Each image is estimated at 1,024 input tokens until usage arrives. Grounding with Google Search is not inside the token price. Gemini 3 reports the queries it executed in `candidates[0].groundingMetadata.webSearchQueries` (https://ai.google.dev/gemini-api/docs/google-search, checked 31 Oct 2026). Settlement charges the configured price times the number of unique non-empty queries, and at least one if the metadata is missing. A grounded attempt reserves `MARG_GROUNDING_MAX_QUERIES_PER_REQUEST` queries before Gemini. Both that verified maximum and `MARG_GROUNDING_MICROS_PER_REQUEST` must be configured; otherwise the request returns HTTP 503 `GROUNDING_UNAVAILABLE` before Gemini. This avoids admitting concurrent grounded requests on a one-query estimate when the provider can execute several searches.
 
 ## Guest pool inside the global ceiling
 
-`MARG_GLOBAL_GUEST_TOKENS_PER_DAY` and `MARG_GLOBAL_GUEST_SPEND_MICROS_PER_DAY` are optional. They have no built-in value. When both are unset, guests and signed-in students still share the global ceiling, the log field `guestPoolConfigured` is `false`, and finding F3 stays open. A zero or blank value is treated as unset. A malformed value is logged by name only and treated as unset.
+`MARG_GLOBAL_GUEST_TOKENS_PER_DAY` and `MARG_GLOBAL_GUEST_SPEND_MICROS_PER_DAY` optionally override the default guest pool. When both are unset, the Worker derives both at 20% of their global ceilings. The log field `guestPoolConfigured` is therefore always `true`. A zero or blank value is treated as unset and uses the derived default when both are absent. A malformed value is logged by name only and treated as unset.
 
 When either variable is set, a guest session and a guest-ip subject draw from that guest pool and from the global ceiling at the same time. The reservation is refused with `guest_global_daily_tokens` or `guest_global_daily_spend` when the pool is spent, even if the global ceiling still has room. A signed-in student is checked only against that student’s own caps and the global ceiling. The guest pool never refuses a student. Guest holds are included in the global held total, so guest reservations and student reservations together cannot pass the global ceiling.
 
-If only one of the two variables is set, the log field `guestPoolPartial` is `true` and `guestPoolConfigured` stays `true`. The unset dimension is not a ceiling: a missing token cap does not refuse on tokens, and a missing micro-dollar cap does not refuse on spend. Set both before a public beta if guest traffic must be bounded on both. When neither is set, `guestPoolPartial` is `false`.
+If only one of the two override variables is set, the log field `guestPoolPartial` is `true`, the supplied dimension is used, and the missing dimension keeps its 20% derived ceiling. Guest traffic is therefore still bounded, although operators should set both overrides together to make policy explicit. When neither is set, both derived dimensions apply and `guestPoolPartial` is `false`.
 
 Arithmetic for one new hold of `T` tokens and `M` micros:
 
@@ -109,7 +109,7 @@ Arithmetic for one new hold of `T` tokens and `M` micros:
 - If the caller is a guest and the pool is configured, guest-pool spent + guest-pool held + the new hold must also fit the pool. The same hold is then added to both the guest-pool held counters and the global held counters.
 - Settlement moves the hold to spent on the same counters the reservation was drawn from. A stale reservation is moved at its estimate. A day roll keeps an open reservation as a hold; it does not forget it and it does not spend it early.
 
-`MARG_PRICING_ENABLED=off`, or a missing price, skips the dollar check. Token and call caps remain.
+Pricing cannot be disabled. `MARG_PRICING_ENABLED` must be `on` (or absent, which means `on`). `off`, an unknown value, an unknown model or a malformed/non-positive model price produces HTTP 503 `PRICING_UNAVAILABLE` before a provider call. Token and call caps remain additional controls, not a substitute for spend accounting.
 
 ## What the student sees
 
@@ -119,7 +119,7 @@ The composer keeps the student’s text, leaves the message in the chat, and say
 
 ## Production configuration to apply later
 
-Do this only after review. This repository does not contain the deploy config.
+Do this only after review. `wrangler.jsonc` now records the required local Durable Object binding and SQLite migration, but it has not been deployed and does not prove that the production account has applied the migration.
 
 1. Add a Durable Object binding named `MARG_USAGE_LEDGER`, class `UsageLedger`, exported from `cloudflare-worker.js`. New Cloudflare classes are SQLite-backed. A binding of that shape looks like this and must be checked against the account’s Durable Object plan before it is relied on:
 
@@ -148,14 +148,13 @@ MARG_GUEST_TOKENS_PER_DAY=40000
 MARG_GUEST_SPEND_MICROS_PER_DAY=100000
 MARG_GLOBAL_TOKENS_PER_DAY=5000000
 MARG_GLOBAL_SPEND_MICROS_PER_DAY=10000000
-MARG_GLOBAL_GUEST_TOKENS_PER_DAY=
-MARG_GLOBAL_GUEST_SPEND_MICROS_PER_DAY=
+MARG_GLOBAL_GUEST_TOKENS_PER_DAY=1000000
+MARG_GLOBAL_GUEST_SPEND_MICROS_PER_DAY=2000000
 MARG_LEDGER_HASH_SALT=
 MARG_GEMINI_PAUSED=
 MARG_GUESTS_PAUSED=
 MARG_GUEST_IP_SHARE_FACTOR=8
 MARG_IP_REQUESTS_PER_MINUTE=120
-MARG_USAGE_TIMEZONE=Asia/Kolkata
 MARG_GUEST_TOKEN_TTL_SECONDS=2592000
 MARG_RESERVATION_TTL_MS=180000
 MARG_IDEMPOTENCY_TTL_MS=600000
@@ -169,25 +168,48 @@ MARG_PRICE_35_INPUT_PER_MILLION=1500000
 MARG_PRICE_35_OUTPUT_PER_MILLION=9000000
 MARG_PRICE_35_CACHED_PER_MILLION=150000
 MARG_GROUNDING_MICROS_PER_REQUEST=14000
+MARG_GROUNDING_MAX_QUERIES_PER_REQUEST=<provider-verified-hard-maximum>
 ```
 
-`MARG_GROUNDING_MICROS_PER_REQUEST` has no built-in price. Leave it unset and web lookup returns `GROUNDING_UNAVAILABLE`. Set it to 14000 when grounded prompts should reserve the paid Search rate.
+`MARG_GROUNDING_MICROS_PER_REQUEST` and `MARG_GROUNDING_MAX_QUERIES_PER_REQUEST` have no built-in values. Leave either unset and web lookup returns `GROUNDING_UNAVAILABLE`. Set the price only after checking the provider contract, and set the maximum only to a hard limit that the provider actually enforces or documents.
 
-`MARG_GLOBAL_GUEST_TOKENS_PER_DAY` and `MARG_GLOBAL_GUEST_SPEND_MICROS_PER_DAY` have no built-in value. Deploying without them leaves guests and students on one shared ceiling. Set both before a public beta if guest traffic must not consume the student allocation. The blank lines above are not values; omit the variables entirely to leave them unset.
+`MARG_GLOBAL_GUEST_TOKENS_PER_DAY` and `MARG_GLOBAL_GUEST_SPEND_MICROS_PER_DAY` override the 20% derived defaults shown above for the current $10 / 5,000,000-token global ceilings. Set both together. If the global ceilings change and these overrides are omitted, the derived guest pool changes with them.
 
 `MARG_LEDGER_HASH_SALT` has no built-in value. Set it to a long random secret so an IPv4 hash cannot be reversed. `MARG_GEMINI_PAUSED` and `MARG_GUESTS_PAUSED` have no built-in value. Omit them. Set one to `1` only to stop model calls.
 
-4. Rate-limit bindings, if they already exist, are an extra outer guard. The ledger still enforces the table above when a binding is looser or absent. A binding that is stricter than the ledger answers with `RATE_LIMITED` before the quota message. Prefer an IP binding of 120 per minute. If `MARG_RATE_LIMITER` uses one limit for every key, set that limit to 120 as well so a shared network is not squeezed down to one student’s minute allowance. Personal limits stay in the ledger.
+4. `MARG_RATE_LIMITER` and `MARG_IP_LIMITER` are mandatory outer guards outside explicit local development. A missing binding, a thrown binding or a malformed binding result returns `RATE_LIMIT_CONTROL_UNAVAILABLE` before the model. The module-local `Map` is used only when `MARG_ENVIRONMENT=development` and `MARG_LOCAL_DEVELOPMENT=on`. The usage ledger remains the authoritative spending boundary and still enforces the table above when a distributed binding is looser. A binding that is stricter than the ledger answers with `RATE_LIMITED` before the quota message. Prefer an IP binding of 120 per minute. If `MARG_RATE_LIMITER` uses one limit for every key, set that limit to 120 as well so a shared network is not squeezed down to one student’s minute allowance. Personal limits stay in the ledger.
 
 5. Leave `MARG_GUEST_CAPABILITIES` unset or `log`. Leave the Gemini API key where it already is, as a Worker secret. Do not put any of these variables in the frontend.
 
-6. In Google AI Studio, keep a project spend cap, and keep a Cloud Billing budget alert. Those alerts do not stop a request that has already been sent. The Worker limits are what refuse the call first.
+6. Complete the provider-console billing checklist below. Dashboard alerts do not stop a request that has already been sent. The Worker limits are what refuse the call first.
+
+## Environment isolation and intentionally blocked staging values
+
+The Worker has no Supabase fallback. Every runtime must provide both `MARG_SUPABASE_URL` and `MARG_SUPABASE_PUBLISHABLE_KEY`; missing, partial or invalid values return `WORKER_CONFIGURATION_UNAVAILABLE` before authentication or model execution.
+
+`MARG_ENVIRONMENT` must be `production`, `staging` or `development`. Production is restricted to the approved `trymarg.com` origins declared in `wrangler.jsonc`. Staging requires an environment-specific `MARG_ALLOWED_ORIGINS` value containing one or more exact HTTPS origins; no staging hostname is present in the repository. Localhost is accepted only when `MARG_ENVIRONMENT=development` and `MARG_LOCAL_DEVELOPMENT=on`.
+
+The `env.staging` Durable Object binding and migration deliberately target the environment-specific `marg-staging` Worker. Cloudflare therefore gives staging a separate `UsageLedger` object namespace rather than sharing production storage.
+
+The Cloudflare account-specific positive-integer namespace IDs for `MARG_RATE_LIMITER` and `MARG_IP_LIMITER` are not present in this repository. `ratelimits` entries are therefore intentionally absent from `wrangler.jsonc`; inventing IDs could share or overwrite counters belonging to another Worker. Before any staging deploy, an authorized Cloudflare operator must provide two staging-only namespace IDs and add both bindings under `env.staging.ratelimits`. Production also needs two verified production namespace IDs at the top level. Until those IDs, the staging origin and the staging Supabase settings are configured, deployment remains blocked by design.
+
+## Billing alerts: manual operator checklist
+
+There is no secure billing-alert webhook or provider billing API integration in this repository, so no application-side alert is claimed as configured. An operator must complete and screenshot or otherwise record each dashboard setting:
+
+1. In the Google Cloud billing account linked to the Gemini project, create a monthly budget matching the approved monthly envelope. With the initial $10 daily Worker cap, the candidate envelope is $300 for a 30-day month; finance/product approval is still required.
+2. Add actual-spend alerts at 50%, 80% and 100%, plus a forecasted-spend alert at 100%.
+3. Notify at least two monitored recipients (primary operator and backup/finance owner). Verify both receive a test notification or the provider's confirmation email.
+4. In Google AI Studio / the Gemini project, configure the strongest available project spend cap or quota. Record whether it is a hard stop or only an alert.
+5. In Cloudflare, enable Worker/Durable Object usage notifications for abnormal request or storage growth. These infrastructure costs are not included in the model micro-dollar ledger.
+6. Manually verify that the Gemini project, billing account and alert recipients are the production ones, and record the date, owner and thresholds outside the repository. Never place recipient addresses or billing identifiers in source control.
+7. Test `MARG_GEMINI_PAUSED=1` in a non-production environment and confirm all model-bound classes return `SERVICE_PAUSED` with zero provider calls before relying on the switch operationally.
 
 ## Day roll
 
 `storage.list()` on a Durable Object returns a `Map` of key to value, not the Workers KV shape `{ keys: [{ name }] }`. The Worker accepts a `Map` first. It still accepts the old `{ keys: [{ name }] }` shape so an external test does not have to change, and an unexpected shape does not throw. List calls use `limit` 128 and `startAfter`, so a long prefix is not loaded in one call. 128 is Cloudflare’s documented maximum for one `get` or `delete` of many keys. It is not a student allowance.
 
-The new day is written before the previous day’s `bal:` and `min:` keys are deleted. Open reservations are copied onto the new day as holds first. If a delete fails, the request still succeeds, `day.cleanupPending` is set to that previous day, and later operations delete one page of `bal:` keys and one page of `min:` keys until the prefix is gone. A second roll does not replace an unfinished `cleanupPending` day with a newer one until the older prefix has been removed. Idempotency rows are kept. A stale open reservation is still charged at its estimate on the next operation.
+The new day is written with fresh counters. Open reservations remain in `archive:<origin-day>` and keep their original `bal:`/`min:` keys until they settle, release or become stale. That preserves exact attribution on both sides of midnight while allowing the new day to start immediately. Once an archive has no open reservations, its old keys enter the paged cleanup queue. If a delete fails, later operations retry one page of `bal:` and one page of `min:` keys until the prefix is gone. Idempotency rows are kept. A stale archived reservation is charged at its estimate against its originating day.
 
 ## Hashed ledger keys
 
@@ -197,7 +219,7 @@ The new day is written before the previous day’s `bal:` and `min:` keys are de
 
 `MARG_GEMINI_PAUSED=1` makes every model-bound request return HTTP 503 `SERVICE_PAUSED` before the ledger and before Gemini, including when the ledger binding is absent. `MARG_GUESTS_PAUSED=1` does that for guests only. A signed-in student is still served. Any other value, including unset, leaves the switch off. `daily_article` is not paused. These are not budgets, and there is no monthly budget.
 
-The app does not yet have a `SERVICE_PAUSED` notice. `protectedRequestNotice` in `marg-app.js` handles `SPENDING_CONTROL_UNAVAILABLE` and `GROUNDING_UNAVAILABLE`, and an unmatched HTTP 503 still falls through to the generic busy message and can start the Gemini cooldown. That file was not edited. A paused response can look like a model failure until a notice is added.
+The app handles `SERVICE_PAUSED`, `SPENDING_CONTROL_UNAVAILABLE`, `PRICING_UNAVAILABLE` and `GROUNDING_UNAVAILABLE` as protected-request notices. A pause is explained as a temporary server-side service pause, preserves the user's message in the chat and does not start the normal Gemini retry cooldown.
 
 ## Storage API the tests follow
 
@@ -226,4 +248,4 @@ Do this on a Worker that is not serving students. Send one mentor request and co
 
 ## What is not in this change
 
-No Wrangler file, no secret, no dashboard edit, no deploy, and no merge. The branch is local until you approve a push.
+No secret, dashboard edit, deploy, database migration execution, commit, push or merge was performed. The local `wrangler.jsonc` declares the required Durable Object migration, but production application of that migration and every billing-console setting remain manual and unverified.

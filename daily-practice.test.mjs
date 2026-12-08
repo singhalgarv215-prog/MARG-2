@@ -601,7 +601,16 @@ async function runWorker() {
     throw new Error('unexpected upstream ' + target);
   };
   const ledger = createMemoryUsageLedger(worker.UsageLedger, { strict: true });
-  const workerEnv = { GEMINI_API_KEY: 'TEST_NOT_REAL', MARG_USAGE_LEDGER: { idFromName(name) { return name; }, get() { return ledger; } }, MARG_USER_REQUESTS_PER_MINUTE: '1000', MARG_IP_REQUESTS_PER_MINUTE: '1000' };
+  const workerEnv = {
+    GEMINI_API_KEY: 'TEST_NOT_REAL',
+    MARG_ENVIRONMENT: 'development',
+    MARG_LOCAL_DEVELOPMENT: 'on',
+    MARG_SUPABASE_URL: 'https://supabase.test',
+    MARG_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key-not-real',
+    MARG_USAGE_LEDGER: { idFromName(name) { return name; }, get() { return ledger; } },
+    MARG_USER_REQUESTS_PER_MINUTE: '1000',
+    MARG_IP_REQUESTS_PER_MINUTE: '1000'
+  };
   const negative = await worker.default.fetch(new Request(WORKER_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

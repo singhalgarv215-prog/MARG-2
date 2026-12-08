@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trymarg.com/internal/schemas/marg-backup-manifest-v1.json",
+  "title": "MARG encrypted backup manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "backup_id",
+    "component",
+    "project_ref",
+    "region",
+    "started_at",
+    "completed_at",
+    "cutoff",
+    "artifacts",
+    "summary",
+    "integrity"
+  ],
+  "properties": {
+    "format": { "const": "marg-backup-manifest-v1" },
+    "backup_id": { "type": "string", "minLength": 12, "maxLength": 160 },
+    "component": { "enum": ["database", "storage"] },
+    "project_ref": { "const": "kduqtrumhveteyjkyltf" },
+    "region": { "const": "ap-south-1" },
+    "started_at": { "type": "string", "format": "date-time" },
+    "completed_at": { "type": "string", "format": "date-time" },
+    "cutoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "start", "end"],
+      "properties": {
+        "kind": { "enum": ["application-write-freeze", "best-effort-live-read"] },
+        "start": { "type": "string", "format": "date-time" },
+        "end": { "type": "string", "format": "date-time" }
+      }
+    },
+    "database": { "type": "object" },
+    "storage": { "type": "object" },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "path",
+          "algorithm",
+          "key_id",
+          "plaintext_sha256",
+          "plaintext_bytes",
+          "encrypted_sha256",
+          "encrypted_bytes"
+        ],
+        "properties": {
+          "kind": { "type": "string", "minLength": 1 },
+          "path": { "type": "string", "minLength": 1 },
+          "algorithm": { "const": "aes-256-gcm" },
+          "key_id": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+          "plaintext_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "plaintext_bytes": { "type": "integer", "minimum": 0 },
+          "encrypted_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "encrypted_bytes": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "summary": { "type": "object" },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "key_id", "value"],
+      "properties": {
+        "algorithm": { "const": "hmac-sha256" },
+        "key_id": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+        "value": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    }
+  }
+}

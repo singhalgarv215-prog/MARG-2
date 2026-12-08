@@ -106,7 +106,7 @@ check('X2 it has no PATCH, PUT or DELETE', !/(PATCH|PUT|DELETE)/.test(src));
 check('X3 it never names an exam or section', !/\b(CAT|VARC|DILR|QA)\b/.test(src));
 check('X4 plain ASCII', !/[^\x00-\x7F]/.test(src));
 const idx = fs.readFileSync('index.html', 'utf8');
-check('X5 index.html loads it after the read client and before the app', idx.indexOf('/marg-goals.js') < idx.indexOf('/marg-goals-write.js') && idx.indexOf('/marg-goals-write.js') < idx.indexOf('/chat-topics.js'));
+check('X5 index.html loads it after the read client and before the app bootstrap', idx.indexOf('/marg-goals.js') < idx.indexOf('/marg-goals-write.js') && idx.indexOf('/marg-goals-write.js') < idx.indexOf('/landing-bootstrap.js'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

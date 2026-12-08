@@ -90,7 +90,7 @@ const fnSrc = app.slice(app.indexOf('var margActiveScope = null;'), app.indexOf(
 const make = (w) => new Function('window', fnSrc + '; return margReadScopeFilter;')(w);
 check('X4 with the flag off the scope filter is exactly an empty string', make({ MargGoals: G, MARG_ENV: { name: 'production' }, localStorage: store('on') })() === '' && make({})() === '');
 check('X5 with the flag on and no goal chosen, reads are General-only', make({ MargGoals: G, MARG_ENV: { name: 'staging' }, localStorage: store('on') })() === '&goal_id=is.null');
-check('X6 index.html loads marg-goals.js before the app code', idx.indexOf('/marg-goals.js') > 0 && idx.indexOf('/marg-goals.js') < idx.indexOf('/chat-topics.js'));
+check('X6 index.html loads marg-goals.js before the app bootstrap', idx.indexOf('/marg-goals.js') > 0 && idx.indexOf('/marg-goals.js') < idx.indexOf('/landing-bootstrap.js'));
 check('X7 the panel call is guarded by the flag and cannot break the goals tab', /renderPersistentGoalsPanel\(\)\.catch\(function\(\) \{\}\)/.test(app) && /async function renderPersistentGoalsPanel\(\) \{\n  if \(typeof window === 'undefined' \|\| !window\.MargGoals \|\| !window\.MargGoals\.isEnabled\(window\)\) return;/.test(app));
 
 check('X8 when saved goals show (or could not be loaded), the old "goals are not saved yet / no saved goal" lines are removed', /result\.state === 'ok' \|\| result\.state === 'unavailable'\) \{[\s\S]{0,300}not \(available\|saved\) yet/.test(app));

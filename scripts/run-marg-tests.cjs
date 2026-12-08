@@ -172,7 +172,7 @@ const sandbox = {
   cancelAnimationFrame() {},
   matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {}, addListener() {} }; },
   getComputedStyle() { return {}; },
-  performance: { now: function() { return Date.now(); } },
+  performance: require('node:perf_hooks').performance,
   atob: function(value) { return Buffer.from(String(value), 'base64').toString('binary'); },
   btoa: function(value) { return Buffer.from(String(value), 'binary').toString('base64'); },
   addEventListener() {},
@@ -184,11 +184,24 @@ sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
 const files = (process.env.MARG_FILES || [
+  'marg-thread-context.js',
+  'marg-model-router.js',
+  'marg-tools.js',
+  'marg-pilot.js',
+  'marg-intelligence.js',
   'marg-goals.js',
   'marg-goals-write.js',
   'marg-goals-home.js',
   'marg-goals-share.js',
   'marg-goals-life.js',
+  'marg-follow-through.js',
+  'marg-memory.js',
+  'marg-memory-client.js',
+  'marg-memory-supabase.js',
+  'marg-decision-engine.js',
+  'marg-knowledge.js',
+  'marg-knowledge-client.js',
+  'marg-response-verifier.js',
   'chat-topics.js',
   'study-context.js',
   'question-library.js',
@@ -220,6 +233,7 @@ for (const file of files) {
   }
 }
 
+const structuredSuiteResults=[];
 function report(name, results) {
   const list = Array.isArray(results) ? results : [];
   let failed = 0;
@@ -233,11 +247,22 @@ function report(name, results) {
     }
   });
   console.log((list.length - failed) + '/' + list.length + ' ' + name);
+  structuredSuiteResults.push({name,total:list.length,passed:list.length-failed,failed});
   return failed;
 }
 
 (async function main() {
   let failed = 0;
+  if (process.argv.slice(2).indexOf('--benchmark-context') !== -1) {
+    if (typeof sandbox.runMargThreadContextApplicationBenchmark !== 'function') {
+      console.log('FAIL — application context benchmark is unavailable');
+      process.exit(1);
+    }
+    const benchmark = await sandbox.runMargThreadContextApplicationBenchmark();
+    console.log(JSON.stringify(benchmark, null, 2));
+    const invalid = !benchmark || !Array.isArray(benchmark.results) || benchmark.results.some(function(result) { return result.semanticEquality !== true; });
+    process.exit(invalid ? 1 : 0);
+  }
   const preferred = [
     'runConversationEndingTests',
     'runMentorBehaviorTests',
@@ -261,6 +286,7 @@ function report(name, results) {
     if (typeof sandbox[name] !== 'function') {
       failed += 1;
       console.log('FAIL — ' + name + ' — suite missing');
+      structuredSuiteResults.push({name,total:1,passed:0,failed:1,error:'suite_missing'});
       continue;
     }
     try {
@@ -268,8 +294,10 @@ function report(name, results) {
     } catch (error) {
       failed += 1;
       console.log('FAIL — ' + name + ' — ' + (error && error.stack || error));
+      structuredSuiteResults.push({name,total:1,passed:0,failed:1,error:'suite_exception'});
     }
   }
   console.log(failed ? failed + ' failing test(s)' : 'all selected suites passed');
+  console.log('MARG_HARNESS_RESULT '+JSON.stringify({version:1,status:failed?'failed':'passed',suiteCount:structuredSuiteResults.length,assertionCount:structuredSuiteResults.reduce((sum,suite)=>sum+suite.total,0),failedAssertions:structuredSuiteResults.reduce((sum,suite)=>sum+suite.failed,0),suites:structuredSuiteResults}));
   process.exit(failed ? 1 : 0);
 })();

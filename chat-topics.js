@@ -29,7 +29,8 @@ function persistTopicChatIndex() {
       mockSource:state.mockSource||'',
       diagnosticTopic:state.diagnosticTopic||null,
       optionsState:state.optionsState||null,
-      questionContext:state.questionContext||null
+      questionContext:state.questionContext||null,
+      contextIdentity:state.contextIdentity||''
     };
   });
   try{localStorage.setItem(topicChatStorageKey(),JSON.stringify({active:margActiveThreadId,threads:margChatThreads,states:states}));}catch(e){}
@@ -39,7 +40,8 @@ function captureActiveTopicChat() {
   if(margThreadOwner!==(currentUser&&currentUser.id||'guest'))return;
   conversationHistory.forEach(function(item){item.threadId=item.threadId||margActiveThreadId;});
   margAllChatMessages=margAllChatMessages.filter(function(item){return item.threadId!==margActiveThreadId;}).concat(conversationHistory);
-  margThreadStates[margActiveThreadId]={exercise:typeof activeGeneratedExercise!=='undefined'?activeGeneratedExercise:null,failed:typeof lastFailedOutgoingMessage!=='undefined'?lastFailedOutgoingMessage:null,diagnostic:typeof chatDiagnosticState!=='undefined'?chatDiagnosticState:null,flow:typeof diagnosticFlowState!=='undefined'?diagnosticFlowState:null};
+  var previousContextIdentity=margThreadStates[margActiveThreadId]&&margThreadStates[margActiveThreadId].contextIdentity||'';
+  margThreadStates[margActiveThreadId]={exercise:typeof activeGeneratedExercise!=='undefined'?activeGeneratedExercise:null,failed:typeof lastFailedOutgoingMessage!=='undefined'?lastFailedOutgoingMessage:null,diagnostic:typeof chatDiagnosticState!=='undefined'?chatDiagnosticState:null,flow:typeof diagnosticFlowState!=='undefined'?diagnosticFlowState:null,contextIdentity:previousContextIdentity};
   margThreadStates[margActiveThreadId].mockPriority=typeof activeMockReviewPriority!=='undefined'?activeMockReviewPriority:'';
   margThreadStates[margActiveThreadId].mockSource=typeof activeMockReviewSource!=='undefined'?activeMockReviewSource:'';
   margThreadStates[margActiveThreadId].diagnosticTopic=typeof activeDiagnosticTopic!=='undefined'?activeDiagnosticTopic:null;
@@ -178,6 +180,7 @@ async function deleteTopicChat(id) {
     margAllChatMessages=filterRowsOutsideTopicChat(margAllChatMessages,id);
     margChatThreads=margChatThreads.filter(function(thread){return thread.id!==id;});
     delete margThreadStates[id];clearTopicChatLocalState(userId,id);
+    if(typeof clearMargThreadContext==='function')clearMargThreadContext(userId,id);
     if(!margChatThreads.length)margChatThreads.push({id:crypto.randomUUID(),title:'New chat'});
     if(wasActive){
       var next=margChatThreads[Math.min(Math.max(oldIndex,0),margChatThreads.length-1)];

@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const script=path.join(__dirname,'run-mutation-checks.cjs');
+const source=fs.readFileSync(script,'utf8');
+if(/const killed=!!result\.error\|\|result\.status!==0/.test(source))throw new Error('timeout/crash is still counted as a killed mutation');
+if(!/result\.error\|\|result\.signal\|\|result\.status==null/.test(source)||!/state='ERRORED'/.test(source))throw new Error('mutation runner does not distinguish errored execution');
+const result=spawnSync(process.execPath,[script],{cwd:path.resolve(__dirname,'..'),encoding:'utf8',timeout:55000,maxBuffer:16*1024*1024});
+process.stdout.write(String(result.stdout||''));process.stderr.write(String(result.stderr||''));
+if(result.error)throw result.error;
+if(result.status!==0)process.exit(result.status||1);
+if(!/MUTATION RESULT: (?:7[0-9]|[89]\d+) mutations, 0 survivors, 0 errored\./.test(result.stdout||''))throw new Error('mutation result was incomplete or treated an errored mutation as killed');
+if(/ERRORED /.test(result.stdout||''))throw new Error('mutation run contained an errored mutation');
+const total=Number((String(result.stdout||'').match(/MUTATION RESULT: (\d+) mutations/)||[])[1]);
+console.log('RESULT '+total+' real mutation checks passed');

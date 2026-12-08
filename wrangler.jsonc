@@ -1,0 +1,63 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "marg",
+  "main": "cloudflare-worker.js",
+  "compatibility_date": "2026-09-22",
+  "placement": { "mode": "smart" },
+  "vars": {
+    "MARG_ENVIRONMENT": "production",
+    "MARG_LOCAL_DEVELOPMENT": "off",
+    "MARG_ALLOWED_ORIGINS": "https://trymarg.com,https://www.trymarg.com"
+  },
+  "secrets": {
+    "required": [
+      "MARG_SUPABASE_URL",
+      "MARG_SUPABASE_PUBLISHABLE_KEY",
+      "MARG_GUEST_SIGNING_KEY"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MARG_USAGE_LEDGER",
+        "class_name": "UsageLedger"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "marg-usage-ledger-v1",
+      "new_sqlite_classes": ["UsageLedger"]
+    }
+  ],
+  "env": {
+    "staging": {
+      "vars": {
+        "MARG_ENVIRONMENT": "staging",
+        "MARG_LOCAL_DEVELOPMENT": "off"
+      },
+      "secrets": {
+        "required": [
+          "MARG_SUPABASE_URL",
+          "MARG_SUPABASE_PUBLISHABLE_KEY",
+          "MARG_ALLOWED_ORIGINS",
+          "MARG_GUEST_SIGNING_KEY"
+        ]
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "MARG_USAGE_LEDGER",
+            "class_name": "UsageLedger"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "marg-usage-ledger-v1",
+          "new_sqlite_classes": ["UsageLedger"]
+        }
+      ]
+    }
+  }
+}
