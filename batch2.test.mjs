@@ -134,7 +134,13 @@ async function post(env, headers) {
     method: 'POST',
     headers: Object.assign({ 'Content-Type': 'application/json', 'X-Marg-Client-Id': 'client-a', 'CF-Connecting-IP': '203.0.113.60' }, headers || {}),
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'How should I start QA?' }] }], generationConfig: { maxOutputTokens: 1024 } })
-  }), Object.assign({ GEMINI_API_KEY: 'TEST_NOT_REAL' }, env));
+  }), Object.assign({
+    GEMINI_API_KEY: 'TEST_NOT_REAL',
+    MARG_ENVIRONMENT: 'development',
+    MARG_LOCAL_DEVELOPMENT: 'on',
+    MARG_SUPABASE_URL: 'https://supabase.test',
+    MARG_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key-not-real'
+  }, env));
   let body = null;
   try { body = await response.json(); } catch (_error) {}
   return { status: response.status, error: body && body.error || {} };

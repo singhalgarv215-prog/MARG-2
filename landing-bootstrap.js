@@ -12,8 +12,13 @@
   var MARG_IS_STAGING = typeof window !== 'undefined' && !!window.MARG_ENV && window.MARG_ENV.name === 'staging';
   var SUPABASE_URL = MARG_IS_STAGING ? window.MARG_ENV.supabaseUrl : 'https://kduqtrumhveteyjkyltf.supabase.co';
   var SUPABASE_ANON_KEY = MARG_IS_STAGING ? window.MARG_ENV.anonKey : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYXNlIiwicmVmIjoia2R1cXRydW1odmV0ZXlqa3lsdGYiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc3OTE2NzQzMywiZXhwIjoyMDk0NzQzNDMzfQ.iUmZLf_GaeTyv2xD0VYY7sYEiTgavQVbITmc-KC6ZPo';
-  var APP_BUNDLE_URL = '/marg-app.js?v=20261015-vision2';
+  var APP_BUNDLE_URL = '/marg-app.js?v=20261119-general1';
   var VISION_URL = '/marg-vision.js?v=20261015-vision2';
+  var INTELLIGENCE_URL = '/marg-intelligence.js?v=20261119-general1';
+  var THREAD_CONTEXT_URL = '/marg-thread-context.js?v=20261129-context1';
+  var MODEL_ROUTER_URL = '/marg-model-router.js?v=20261201-routing1';
+  var TOOLS_URL = '/marg-tools.js?v=20261201-tools1';
+  var PILOT_URL = '/marg-pilot.js?v=20261201-pilot1';
   var HOMEPAGE_INTENT_STORAGE_KEY = 'marg_pending_homepage_intent_v1';
   var HOMEPAGE_DESTINATION_STORAGE_KEY = 'marg_pending_homepage_destination_v1';
   var DEEP_LINK_QUESTION_STORAGE_KEY = 'marg_pending_deep_link_question_v1';
@@ -29,11 +34,11 @@
   var homepageTextTypedTracked = false;
   var homepagePlaceholderTimer = null;
   var HOMEPAGE_CHAT_PLACEHOLDERS = [
-    'I understand RC but still get stuck between two options…',
-    'I cannot figure out which DILR set to start with…',
-    'I solve QA at home but freeze during timed mocks…',
-    'One bad section ruins the rest of my mock…',
-    'I keep changing my study plan and losing consistency…'
+    'Explain a difficult idea with a simple example…',
+    'Help me compare two options without assuming the answer…',
+    'Draft a concise message that gets the point across…',
+    'I keep abandoning my weekly plan when work gets busy…',
+    'My CAT mock score fell, but do not infer the cause from the score alone…'
   ];
 
   var HOMEPAGE_DESTINATIONS = {
@@ -52,7 +57,7 @@
     chat:{
       kicker:'Mentor chat',
       title:'Bring Marg the problem that is actually on your mind.',
-      copy:'Discuss your preparation, study plan, confidence, strategy or a question you cannot place neatly into one section.',
+      copy:'Ask a quick question, create something useful, or work through a decision, recurring problem or ongoing objective.',
       outcome:'After Google: Marg opens Mentor Chat, ready to continue from what you chose here.'
     }
   };
@@ -1031,17 +1036,40 @@
       var landing = document.getElementById('landing-page');
       if (loading) loading.style.display = 'flex';
       if (landing) landing.style.display = 'none';
-      function loadScript(src) {
+      function loadScript(src, asynchronous) {
         return new Promise(function(resolveScript, rejectScript) {
           var script = document.createElement('script');
           script.src = src;
-          script.async = false;
+          script.async = asynchronous === true;
           script.onload = function() { resolveScript(); };
           script.onerror = function() { rejectScript(new Error('Failed to load ' + src)); };
           document.body.appendChild(script);
         });
       }
-      loadScript(VISION_URL).then(function() { return loadScript(APP_BUNDLE_URL); }).then(function() {
+      function loadOptionalCapability(name, src) {
+        // These modules expose advisory/offline APIs only. They are not an
+        // authorization boundary and ordinary startup must never depend on
+        // them. Dynamic async loading also keeps each request independent.
+        return loadScript(src, true).catch(function() {
+          // Fixed labels only: never include a URL, error object, stack,
+          // credentials or request/user data in this browser diagnostic.
+          console.warn('Marg optional capability unavailable: ' + name + '.');
+          return null;
+        });
+      }
+      // Intentionally not awaited by the core chain. A missing advisory
+      // router, dormant tool boundary or inactive pilot helper cannot block
+      // intelligence, vision or the authenticated application. Successful
+      // modules become available independently when their own script loads.
+      loadOptionalCapability('model-router', MODEL_ROUTER_URL);
+      loadOptionalCapability('tools', TOOLS_URL);
+      loadOptionalCapability('pilot', PILOT_URL);
+      loadScript(THREAD_CONTEXT_URL).catch(function(error) {
+        // Thread context improves continuity, but the app has an explicit
+        // bounded-history fallback. A transient optional-module failure must
+        // not make authentication or the entire product unavailable.
+        console.warn('Marg thread context unavailable; continuing with bounded chat history.', error && error.message || error);
+      }).then(function() { return loadScript(INTELLIGENCE_URL); }).then(function() { return loadScript(VISION_URL); }).then(function() { return loadScript(APP_BUNDLE_URL); }).then(function() {
         if (typeof window.__MARG_AUTH_APP_INIT__ !== 'function') {
           reject(new Error('Authenticated app did not expose its initializer'));
           return;

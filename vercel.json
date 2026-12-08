@@ -1,10 +1,16 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
+  "buildCommand": "node scripts/build-frontend.cjs",
+  "outputDirectory": "dist",
   "routes": [
     {
       "src": "/(.*)",
-      "missing": [{ "type": "host", "value": "^((www\\.)?trymarg\\.com|marg-five\\.vercel\\.app)$" }],
-      "headers": { "Content-Security-Policy": "connect-src 'self' https://hmgdzkszzuaivyqeeitu.supabase.co wss://hmgdzkszzuaivyqeeitu.supabase.co" },
+      "headers": {
+        "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://kduqtrumhveteyjkyltf.supabase.co; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://kduqtrumhveteyjkyltf.supabase.co https://lh3.googleusercontent.com https://www.facebook.com https://www.google-analytics.com; connect-src 'self' https://kduqtrumhveteyjkyltf.supabase.co wss://kduqtrumhveteyjkyltf.supabase.co https://marg.singhalgarv215.workers.dev https://api.rss2json.com https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://www.googletagmanager.com https://www.facebook.com; worker-src 'self'; manifest-src 'self'; media-src 'self' blob: data:; upgrade-insecure-requests",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
       "continue": true
     },
     { "src": "/blog/?", "dest": "/blog/index.html" },

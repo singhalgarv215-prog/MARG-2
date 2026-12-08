@@ -155,10 +155,12 @@ for (const h of ['trymarg.com', 'www.trymarg.com', 'marg-five.vercel.app']) {
   const page = openPage(h, undefined);
   check(`K6 ${h}: production works, requests to Supabase and the Worker are not intercepted`, noneRefused(await tryAll(page)));
 }
-check('K7 the three gates (marg-env.js, marg-app.js, landing-bootstrap.js) and vercel.json name the same production hosts', (() => {
+check('K7 the three runtime gates name the same production hosts and Vercel applies CSP without a host exclusion', (() => {
   const gate = /\^\(\(www\\\.\)\?trymarg\\\.com\|marg-five\\\.vercel\\\.app\|localhost/;
+  const cspRoute = JSON.parse(fs.readFileSync('./vercel.json', 'utf8')).routes[0];
   return gate.test(fs.readFileSync('./marg-app.js', 'utf8')) && gate.test(fs.readFileSync('./landing-bootstrap.js', 'utf8')) &&
-    JSON.parse(fs.readFileSync('./vercel.json', 'utf8')).routes[0].missing[0].value === '^((www\\.)?trymarg\\.com|marg-five\\.vercel\\.app)$';
+    cspRoute.src === '/(.*)' && cspRoute.continue === true && !cspRoute.missing && !cspRoute.has &&
+    typeof cspRoute.headers?.['Content-Security-Policy'] === 'string';
 })());
 check('K8 DOCUMENTED GAP: the production Worker does not accept marg-five.vercel.app as an origin (no Worker change made here)',
   !/marg-five/.test(fs.readFileSync('./cloudflare-worker.js', 'utf8')));
@@ -188,7 +190,10 @@ check('A10 landing-bootstrap.js gate returns before it reads any Supabase value 
 const htmlFiles = [];
 (function walk(d) {
   for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-    if (e.name === '.git' || e.name === 'node_modules' || e.name === 'data') continue;
+    // Generated deployment artifacts are verified by frontend-artifact tests.
+    // Re-scanning dist here duplicated 12 source assertions when dist happened
+    // to exist and silently changed this suite's reported count.
+    if (e.name === '.git' || e.name === 'node_modules' || e.name === 'data' || e.name === 'dist') continue;
     const p = path.join(d, e.name);
     if (e.isDirectory()) walk(p); else if (p.endsWith('.html')) htmlFiles.push(p);
   }
@@ -215,19 +220,19 @@ check('W3 at least the app, the community page and the three daily pages are cov
   check('W5 every page uses the same marg-env.js version (no stale cached copy left behind)', versions.size === 1, [...versions].join(','));
 }
 
-// ---- Server side layer (vercel.json): non-production hosts get a CSP that omits production
+// ---- Server-side layer (vercel.json): the production artifact gets one explicit CSP on every path
 {
   const v = JSON.parse(fs.readFileSync('./vercel.json', 'utf8'));
   const first = v.routes[0];
   const csp = first.headers && first.headers['Content-Security-Policy'] || '';
   check('V1 vercel.json is valid JSON and its first route applies to every path and continues', first.src === '/(.*)' && first.continue === true);
-  check('V2 the route is skipped for the production hostnames only', Array.isArray(first.missing) && first.missing.length === 1 && first.missing[0].type === 'host' &&
-    new RegExp(first.missing[0].value).test('trymarg.com') && new RegExp(first.missing[0].value).test('www.trymarg.com') && new RegExp(first.missing[0].value).test('marg-five.vercel.app') &&
-    !new RegExp(first.missing[0].value).test('marg-five-git-x-someone.vercel.app') && !new RegExp(first.missing[0].value).test('marg-five.vercel.app.evil.example') &&
-    !new RegExp(first.missing[0].value).test('x.vercel.app') && !new RegExp(first.missing[0].value).test('trymarg.com.evil.example') && !new RegExp(first.missing[0].value).test('eviltrymarg.com'));
-  check('V3 the CSP limits connections to this site and the staging project, never production', /connect-src 'self'/.test(csp) && csp.includes(STAGING_REF) && !csp.includes(PROD_REF) && !/workers\.dev/.test(csp));
+  check('V2 the CSP route has no host exclusion and Vercel publishes only dist', !first.missing && !first.has && v.outputDirectory === 'dist' && v.buildCommand === 'node scripts/build-frontend.cjs');
+  check('V3 the CSP permits the production Supabase and Worker but not staging or wildcard script/connect access',
+    /connect-src 'self'/.test(csp) && csp.includes(PROD_REF) && csp.includes('marg.singhalgarv215.workers.dev') && !csp.includes(STAGING_REF) &&
+    !/(?:default|script|connect)-src[^;]*\*/.test(csp));
   check('V4 existing routes are preserved after the new one', v.routes.some((r) => r.src === '/privacy') && v.routes.some((r) => r.handle === 'filesystem') && v.routes[v.routes.length - 1].dest === '/index.html');
 }
 
 console.log(`${pass} passed, ${fail} failed`);
+console.log('MARG_STANDALONE_RESULT '+JSON.stringify({version:1,status:fail?'failed':'passed',assertionCount:pass+fail,failedAssertions:fail,generatedDistPresent:fs.existsSync('./dist'),generatedDistExcludedFromSourceScan:true,skippedAssertions:0}));
 process.exit(fail ? 1 : 0);

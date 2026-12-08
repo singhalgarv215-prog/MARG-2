@@ -110,7 +110,7 @@ check('R8 the delete screen names uploaded pages and their extracted text; with 
 const dpErr = async (text) => (await mk({ onFetch: async () => res(400, null, text) }).client.deletePermanently(A, 'T', [A])).error;
 check('R9 database refusals become plain sentences', /uploaded pages .* Nothing was deleted/.test(await dpErr('remove the uploaded pages of this goal first')) && /changed on another device/.test(await dpErr('the goal changed while it was being deleted; nothing was deleted')) && /Restore it first/.test(await dpErr('this goal is archived; restore it first')));
 const idx = fs.readFileSync('index.html', 'utf8');
-check('X5 index.html loads it before the app code', idx.indexOf('/marg-goals-life.js') > idx.indexOf('/marg-goals-share.js') && idx.indexOf('/marg-goals-life.js') < idx.indexOf('/chat-topics.js'));
+check('X5 index.html loads it before the app bootstrap', idx.indexOf('/marg-goals-life.js') > idx.indexOf('/marg-goals-share.js') && idx.indexOf('/marg-goals-life.js') < idx.indexOf('/landing-bootstrap.js'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

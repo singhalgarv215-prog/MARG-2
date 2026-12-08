@@ -1,0 +1,17 @@
+(function(root){
+  'use strict'; var K=root.MargKnowledge;if(!K&&typeof require==='function')K=require('./marg-knowledge.js');
+  function createClient(deps){
+    deps=deps||{};if(!K||typeof deps.request!=='function'||typeof deps.getUserId!=='function'||typeof deps.getScope!=='function')throw new Error('knowledge dependencies required');
+    function scopeFields(){var s=deps.getScope()||{kind:'general'};return {scope_kind:s.kind==='goal'?'goal':'general',goal_id:s.kind==='goal'?s.goalId:null};}
+    async function ingest(input){var uid=String(deps.getUserId()||'');if(!uid)return{state:'signed_out'};var prepared=K.chunk(Object.assign({},input,{ownerId:uid,scope:deps.getScope()}));if(!prepared.ok)return{state:'invalid',error:prepared.error};
+      var id=input.id,path=uid+'/'+id+'/'+encodeURIComponent(prepared.file.name);await deps.request('/storage/v1/object/user-knowledge/'+path,{method:'POST',headers:{'Content-Type':prepared.file.mimeType,'x-upsert':'false'},body:input.content});
+      var s=scopeFields(),fileRows=await deps.request('/rest/v1/knowledge_files?select=*',{method:'POST',headers:{'Prefer':'return=representation'},body:JSON.stringify({id:id,user_id:uid,scope_kind:s.scope_kind,goal_id:s.goal_id,display_name:prepared.file.name,mime_type:prepared.file.mimeType,byte_size:new TextEncoder().encode(input.content).length,sha256:input.sha256,storage_path:path,processing_status:'ready'})});
+      var file=Array.isArray(fileRows)?fileRows[0]:fileRows;if(!file)throw new Error('file_write_failed');
+      if(prepared.chunks.length)await deps.request('/rest/v1/knowledge_chunks',{method:'POST',headers:{'Prefer':'return=minimal'},body:JSON.stringify(prepared.chunks.map(function(c){return{file_id:id,user_id:uid,chunk_index:c.index,content:c.text,token_count:Math.max(1,c.tokenCount)};}))});
+      return{state:'ok',file:file,chunkCount:prepared.chunks.length};
+    }
+    async function retrieve(query){var uid=String(deps.getUserId()||'');if(!uid)return{state:'signed_out',prompt:'',rows:[]};var s=scopeFields();var fq='/rest/v1/knowledge_files?select=id,display_name,scope_kind,goal_id,created_at,updated_at&user_id=eq.'+encodeURIComponent(uid)+'&processing_status=eq.ready&scope_kind=eq.'+s.scope_kind;if(s.goal_id)fq+='&goal_id=eq.'+encodeURIComponent(s.goal_id);var files=await deps.request(fq);var ids=(files||[]).map(function(f){return f.id;});if(!ids.length)return{state:'ok',prompt:'',rows:[]};var cq='/rest/v1/knowledge_chunks?select=file_id,chunk_index,content&user_id=eq.'+encodeURIComponent(uid)+'&file_id=in.('+ids.join(',')+')&order=file_id.asc,chunk_index.asc';var chunks=[],page=300,offset=0;while(offset<3000){var batch=await deps.request(cq+'&limit='+page+'&offset='+offset)||[];chunks=chunks.concat(batch);if(batch.length<page)break;offset+=page;}var by={};(files||[]).forEach(function(f){by[f.id]=f;});var rows=(chunks||[]).map(function(c){var f=by[c.file_id];return{ownerId:uid,scopeKind:f.scope_kind,goalId:f.goal_id,fileName:f.display_name,fileId:c.file_id,chunkIndex:c.chunk_index,text:c.content,observedAt:f.updated_at||f.created_at};});var selected=K.retrieveHybrid(rows,{query:query,ownerId:uid,scope:deps.getScope()},{limit:4});return{state:'ok',rows:selected,prompt:K.serialize(selected)};}
+    return{ingest:ingest,retrieve:retrieve};
+  }
+  var api={createClient:createClient};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.MargKnowledgeClient=api;
+})(typeof window!=='undefined'?window:globalThis);

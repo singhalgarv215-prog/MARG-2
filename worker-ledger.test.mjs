@@ -12,6 +12,7 @@ const timeout = setTimeout(() => {
 }, TIMEOUT_MS);
 
 const source = readFileSync(join(ROOT, 'cloudflare-worker.js'), 'utf8');
+const wrangler = JSON.parse(readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8'));
 const directory = mkdtempSync(join(tmpdir(), 'marg-ledger-'));
 const file = join(directory, 'worker.mjs');
 writeFileSync(file, source);
@@ -89,6 +90,10 @@ function bindLedger(ledger) {
 function envFor(ledger, extra) {
   return Object.assign({
     GEMINI_API_KEY: 'TEST_NOT_REAL',
+    MARG_ENVIRONMENT: 'development',
+    MARG_LOCAL_DEVELOPMENT: 'on',
+    MARG_SUPABASE_URL: 'https://supabase.test',
+    MARG_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key-not-real',
     MARG_USAGE_LEDGER: bindLedger(ledger),
     MARG_USER_REQUESTS_PER_MINUTE: '1000',
     MARG_GUEST_REQUESTS_PER_MINUTE: '1000',
@@ -125,11 +130,17 @@ async function post(payload, env, headers, bodyText) {
     'X-Marg-Client-Id': 'client-a',
     'CF-Connecting-IP': '203.0.113.10'
   }, headers || {});
+  const runtimeEnv = Object.assign({
+    MARG_ENVIRONMENT:'development',
+    MARG_LOCAL_DEVELOPMENT:'on',
+    MARG_SUPABASE_URL:'https://supabase.test',
+    MARG_SUPABASE_PUBLISHABLE_KEY:'test-publishable-key-not-real'
+  }, env || {});
   return worker.default.fetch(new Request('https://worker.test/', {
     method: 'POST',
     headers: requestHeaders,
     body: bodyText == null ? JSON.stringify(payload) : bodyText
-  }), env);
+  }), runtimeEnv);
 }
 
 function lastRecord() {
@@ -401,11 +412,16 @@ await check('L3 refused requests create no subject or minute records and values 
     action: 'begin', now: now + 1000, day: '2026-11-01', ttl: 180000, subject: 'user:other', network: '203.0.113.45', caps: baseCaps,
     add: { calls: 1, tokens: 20, micros: 10 }, reservationId: 'next-day', bodyHash: 'n'
   });
-  const leftover = rollLedger.storage.keys().filter((key) => key.indexOf('min:' + day + ':') === 0 || key.indexOf('bal:' + day + ':') === 0);
+  const heldOnOriginalDay = rollLedger.storage.keys().filter((key) => key.indexOf('min:' + day + ':') === 0 || key.indexOf('bal:' + day + ':') === 0);
   const stillOpen = await ledgerOp(rollLedger, { action: 'settle', now: now + 1000, day: '2026-11-01', ttl: 180000, reservationId: 'roll-open', billedTokens: 9, billedMicros: 4 });
-  const rollOk = open.mode === 'owner' && leftover.length === 0 && stillOpen.settledTokens === 9;
+  await ledgerOp(rollLedger, {
+    action: 'begin', now: now + 1001, day: '2026-11-01', ttl: 180000, subject: 'user:cleanup', network: '203.0.113.46', caps: baseCaps,
+    add: { calls: 1, tokens: 20, micros: 10 }, reservationId: 'cleanup-day', bodyHash: 'cleanup'
+  });
+  const cleanedOriginalDay = !rollLedger.storage.keys().some((key) => key.indexOf('min:' + day + ':') === 0 || key.indexOf('bal:' + day + ':') === 0);
+  const rollOk = open.mode === 'owner' && heldOnOriginalDay.length > 0 && stillOpen.settledTokens === 9 && cleanedOriginalDay;
   if (!pruned) detail('previous minute key was not deleted');
-  if (!rollOk) detail('roll leftover=' + leftover.length + ' settle=' + JSON.stringify(stillOpen));
+  if (!rollOk) detail('roll held=' + heldOnOriginalDay.length + ' cleaned=' + cleanedOriginalDay + ' settle=' + JSON.stringify(stillOpen));
 
   const failLedger = makeLedger();
   const kept = await ledgerOp(failLedger, {
@@ -429,7 +445,7 @@ await check('L3 refused requests create no subject or minute records and values 
   return bounded && constant && pruned && rollOk && closed;
 });
 
-await check('L4 guests draw from a separate pool and an unset pool keeps the old shared ceiling', async () => {
+await check('L4 guests draw from a separate pool and the default pool preserves signed-in capacity', async () => {
   geminiHandler = () => stubResponse(200, okBody('pool'));
   geminiCalls = 0;
   const probeLedger = makeLedger();
@@ -476,15 +492,16 @@ await check('L4 guests draw from a separate pool and an unset pool keeps the old
   geminiCalls = 0;
   geminiHandler = () => stubResponse(200, okBody('shared'));
   const sharedLedger = makeLedger();
-  const sharedEnv = envFor(sharedLedger, { MARG_GLOBAL_TOKENS_PER_DAY: String(reserved) });
+  const sharedEnv = envFor(sharedLedger, { MARG_GLOBAL_TOKENS_PER_DAY: String(reserved * 5), MARG_GLOBAL_SPEND_MICROS_PER_DAY: '100000000' });
   const guestTook = await post(chat('take'), sharedEnv, { 'CF-Connecting-IP': '203.0.113.70', 'X-Marg-Client-Id': 'taker' });
+  const guestBlocked = await post(chat('take-again'), sharedEnv, { 'CF-Connecting-IP': '203.0.113.72', 'X-Marg-Client-Id': 'taker-2' });
+  const guestBlockedBody = await guestBlocked.json();
   const startedLog = logs.length;
-  const studentBlocked = await post(chat('next-student'), sharedEnv, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.71' });
-  const blockedBody = await studentBlocked.json();
+  const studentAfterGuests = await post(chat('next-student'), sharedEnv, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.71' });
   const line = logs.slice(startedLog).filter((item) => item.includes('marg_worker_request') && item.includes('guestPoolConfigured')).pop();
   const record = line ? originalParse(line) : {};
-  const unsetOk = guestTook.status === 200 && studentBlocked.status === 429 && blockedBody.error.quota === 'global_daily_tokens' && record.guestPoolConfigured === false;
-  if (!unsetOk) detail('unset guest=' + guestTook.status + ' student=' + studentBlocked.status + ' quota=' + (blockedBody.error && blockedBody.error.quota) + ' field=' + record.guestPoolConfigured);
+  const unsetOk = guestTook.status === 200 && guestBlocked.status === 429 && guestBlockedBody.error.quota === 'guest_global_daily_tokens' && studentAfterGuests.status === 200 && record.guestPoolConfigured === true;
+  if (!unsetOk) detail('default guest=' + guestTook.status + '/' + guestBlocked.status + ' student=' + studentAfterGuests.status + ' quota=' + (guestBlockedBody.error && guestBlockedBody.error.quota) + ' field=' + record.guestPoolConfigured);
   geminiHandler = null;
   return studentOk && unsetOk;
 });
@@ -494,10 +511,10 @@ await check('L5 grounding fails closed without a price and bills reported querie
   geminiHandler = () => stubResponse(200, okBody('grounded-text', { promptTokenCount: 10, candidatesTokenCount: 4, thoughtsTokenCount: 0, totalTokenCount: 14, cachedContentTokenCount: 0 }, ['alpha', 'beta', 'alpha', '']));
   const student = await post(groundedChat('fee'), envFor(makeLedger()), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.80' });
   const studentBody = await student.json();
-  const guest = await post(groundedChat('fee'), envFor(makeLedger(), { MARG_GUEST_CAPABILITIES: 'log', MARG_GROUNDING_MICROS_PER_REQUEST: '14000' }), { 'CF-Connecting-IP': '203.0.113.81', 'X-Marg-Client-Id': 'ground-guest' });
+  const guest = await post(groundedChat('fee'), envFor(makeLedger(), { MARG_GUEST_CAPABILITIES: 'log', MARG_GROUNDING_MICROS_PER_REQUEST: '14000', MARG_GROUNDING_MAX_QUERIES_PER_REQUEST: '4' }), { 'CF-Connecting-IP': '203.0.113.81', 'X-Marg-Client-Id': 'ground-guest' });
   const guestBody = await guest.json();
   const closedCalls = geminiCalls;
-  const priced = await post(groundedChat('fee'), envFor(makeLedger(), { MARG_GROUNDING_MICROS_PER_REQUEST: '14000' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.82' });
+  const priced = await post(groundedChat('fee'), envFor(makeLedger(), { MARG_GROUNDING_MICROS_PER_REQUEST: '14000', MARG_GROUNDING_MAX_QUERIES_PER_REQUEST: '4' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.82' });
   const pricedRecord = lastRecord();
   const plain = await post(chat('fee'), envFor(makeLedger()), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.83' });
   const plainRecord = lastRecord();
@@ -508,8 +525,8 @@ await check('L5 grounding fails closed without a price and bills reported querie
   const fit = lastRecord() && lastRecord().settledMicros;
   geminiHandler = () => stubResponse(200, okBody('grounded-text', { promptTokenCount: 10, candidatesTokenCount: 4, thoughtsTokenCount: 0, totalTokenCount: 14, cachedContentTokenCount: 0 }, ['alpha']));
   const callsBeforeCap = geminiCalls;
-  const ungrounded = await post(chat('cap-fit'), envFor(makeLedger(), { MARG_USER_SPEND_MICROS_PER_DAY: String(fit), MARG_GROUNDING_MICROS_PER_REQUEST: '14000' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.85' });
-  const over = await post(groundedChat('cap-fit'), envFor(makeLedger(), { MARG_USER_SPEND_MICROS_PER_DAY: String(fit), MARG_GROUNDING_MICROS_PER_REQUEST: '14000' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.86' });
+  const ungrounded = await post(chat('cap-fit'), envFor(makeLedger(), { MARG_USER_SPEND_MICROS_PER_DAY: String(fit), MARG_GROUNDING_MICROS_PER_REQUEST: '14000', MARG_GROUNDING_MAX_QUERIES_PER_REQUEST: '4' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.85' });
+  const over = await post(groundedChat('cap-fit'), envFor(makeLedger(), { MARG_USER_SPEND_MICROS_PER_DAY: String(fit), MARG_GROUNDING_MICROS_PER_REQUEST: '14000', MARG_GROUNDING_MAX_QUERIES_PER_REQUEST: '4' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.86' });
   const overBody = await over.json();
   const capOk = probe.status === 200 && fit > 0 && ungrounded.status === 200 && over.status === 429 && overBody.error.quota === 'user_daily_spend' && geminiCalls === callsBeforeCap + 1;
   const closed = student.status === 503 && studentBody.error.status === 'GROUNDING_UNAVAILABLE' && studentBody.error.retryable === false && /web lookup is unavailable/i.test(studentBody.error.message) &&
@@ -589,8 +606,14 @@ await check('L6 unknown ledger replies never reach Gemini and usage prices are e
   const started = logs.length;
   await post(chat('bad-var'), envFor(makeLedger(), { MARG_USER_CALLS_PER_DAY: 'nope' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.95' });
   const rejected = logs.slice(started).some((line) => line.includes('MARG_USER_CALLS_PER_DAY') && line.includes('configuredIntRejected'));
+  const callsBeforePricingFailures = geminiCalls;
+  const disabledPricing = await post(chat('pricing-off'), envFor(makeLedger(), { MARG_PRICING_ENABLED: 'off' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.96' });
+  const disabledBody = await disabledPricing.json();
+  const unknownPricing = await post(chat('bad-price'), envFor(makeLedger(), { MARG_PRICE_36_INPUT_PER_MILLION: 'unknown' }), { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.97' });
+  const unknownBody = await unknownPricing.json();
+  const pricingClosed = disabledPricing.status === 503 && disabledBody.error.status === 'PRICING_UNAVAILABLE' && unknownPricing.status === 503 && unknownBody.error.status === 'PRICING_UNAVAILABLE' && geminiCalls === callsBeforePricingFailures;
   geminiHandler = null;
-  return rejected;
+  return rejected && pricingClosed;
 });
 
 await check('L7 stale reservations are charged, day roll keeps them, and a crashed key is released', async () => {
@@ -620,7 +643,7 @@ await check('L7 stale reservations are charged, day roll keeps them, and a crash
     add: { calls: 1, tokens: 40, micros: 15 }, reservationId: 'open-2', bodyHash: 'o2'
   });
   const settled = await ledgerOp(roll, { action: 'settle', now: now + 1001, day: '2026-11-01', ttl: 180000, reservationId: 'open-1', billedTokens: 11, billedMicros: 6 });
-  const rollOk = open.mode === 'owner' && secondDay.mode === 'quota' && settled.settledTokens === 11 && settled.already !== true;
+  const rollOk = open.mode === 'owner' && secondDay.mode === 'owner' && settled.settledTokens === 11 && settled.already !== true;
 
   const crashed = makeLedger();
   const running = await ledgerOp(crashed, {
@@ -677,6 +700,52 @@ await check('L8 one hundred concurrent requests never pass a small global cap', 
   return ok;
 });
 
+await check('L8 IST midnight resets exactly and concurrent cross-boundary requests stay on their originating day', async () => {
+  const realNow = Date.now;
+  const beforeMidnight = Date.parse('2026-10-31T23:59:59+05:30');
+  const midnight = Date.parse('2026-11-01T00:00:00+05:30');
+  try {
+    geminiCalls = 0;
+    geminiHandler = () => stubResponse(200, okBody('boundary'));
+    const ledger = makeLedger();
+    const env = envFor(ledger, { MARG_USER_CALLS_PER_DAY: '1', MARG_USAGE_TIMEZONE: 'UTC' });
+    Date.now = () => beforeMidnight;
+    const first = await post(chat('23:59:59 IST'), env, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.130' });
+    const sameDay = await post(chat('still 23:59:59 IST'), env, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.130' });
+    const sameBody = await sameDay.json();
+    Date.now = () => midnight;
+    const after = await post(chat('00:00:00 IST'), env, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.130' });
+    const dayState = await ledger.storage.get('day');
+    const exactOk = first.status === 200 && sameDay.status === 429 && sameBody.error.quota === 'user_daily_calls' && after.status === 200 && dayState.day === '2026-11-01';
+
+    geminiCalls = 0;
+    let releaseFirst;
+    geminiHandler = (_options, count) => count === 1
+      ? new Promise((resolve) => { releaseFirst = () => resolve(stubResponse(200, okBody('old-day'))); })
+      : stubResponse(200, okBody('new-day'));
+    const concurrentLedger = makeLedger();
+    const concurrentEnv = envFor(concurrentLedger, { MARG_USER_CALLS_PER_DAY: '1' });
+    Date.now = () => beforeMidnight;
+    const oldPromise = post(chat('old-day in flight'), concurrentEnv, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.131' });
+    const waitStarted = realNow();
+    while (!releaseFirst && realNow() - waitStarted < 2000) await new Promise((resolve) => setTimeout(resolve, 5));
+    Date.now = () => midnight;
+    const newDay = await post(chat('new-day concurrent'), concurrentEnv, { Authorization: GOOD, 'CF-Connecting-IP': '203.0.113.131' });
+    if (releaseFirst) releaseFirst();
+    const oldDay = await oldPromise;
+    const oldBalances = concurrentLedger.storage.keys().filter((key) => key.indexOf('bal:2026-10-31:') === 0);
+    const newBalances = concurrentLedger.storage.keys().filter((key) => key.indexOf('bal:2026-11-01:') === 0);
+    const oldSpend = oldBalances.length ? await concurrentLedger.storage.get(oldBalances[0]) : null;
+    const newSpend = newBalances.length ? await concurrentLedger.storage.get(newBalances[0]) : null;
+    const concurrentOk = oldDay.status === 200 && newDay.status === 200 && oldSpend && oldSpend.calls === 1 && newSpend && newSpend.calls === 1;
+    if (!(exactOk && concurrentOk)) detail('exact=' + exactOk + ' first=' + first.status + ' same=' + sameDay.status + ' after=' + after.status + ' day=' + (dayState && dayState.day) + ' concurrent=' + oldDay.status + '/' + newDay.status + ' balances=' + oldBalances.length + '/' + newBalances.length);
+    return exactOk && concurrentOk;
+  } finally {
+    Date.now = realNow;
+    geminiHandler = null;
+  }
+});
+
 function wideCaps(extra) {
   return Object.assign({}, baseCaps, { ipMinute: 100000, subject: { minute: 100000, calls: 100000, tokens: 50000000, micros: 50000000 } }, extra || {});
 }
@@ -730,16 +799,24 @@ await check('L9 day roll keeps an open reservation and drops previous-day keys f
       action: 'begin', now: now + 1000, day: '2026-11-01', ttl: 180000, subject: 'user:next-' + count, network: '203.0.113.11', caps,
       add: { calls: 1, tokens: 20, micros: 10 }, reservationId: 'next-' + count, bodyHash: 'n'
     });
-    const leftover = ledger.storage.keys().filter((key) => key.indexOf('bal:2026-10-31:') === 0 || key.indexOf('min:2026-10-31:') === 0);
+    const heldOriginal = ledger.storage.keys().filter((key) => key.indexOf('bal:2026-10-31:') === 0 || key.indexOf('min:2026-10-31:') === 0);
     const replay = await ledgerOp(ledger, {
       action: 'begin', now: now + 1001, day: '2026-11-01', ttl: 180000, idemTtl: 600000,
       subject: 'user:open-' + count, idempotencyKey: 'open-key-' + count, bodyHash: 'open', caps,
       add: { calls: 1, tokens: 20, micros: 10 }, reservationId: 'replay-' + count
     });
     const settled = await ledgerOp(ledger, { action: 'settle', now: now + 1002, day: '2026-11-01', ttl: 180000, reservationId: 'open-' + count, billedTokens: 9, billedMicros: 4 });
+    let leftover = ledger.storage.keys().filter((key) => key.indexOf('bal:2026-10-31:') === 0 || key.indexOf('min:2026-10-31:') === 0);
+    for (let cleanup = 0; leftover.length && cleanup < 100; cleanup += 1) {
+      await ledgerOp(ledger, {
+        action: 'begin', now: now + 1003 + cleanup, day: '2026-11-01', ttl: 180000, subject: 'user:cleanup-' + count + '-' + cleanup, network: '203.0.113.12', caps,
+        add: { calls: 1, tokens: 10, micros: 4 }, reservationId: 'cleanup-' + count + '-' + cleanup, bodyHash: 'cleanup'
+      });
+      leftover = ledger.storage.keys().filter((key) => key.indexOf('bal:2026-10-31:') === 0 || key.indexOf('min:2026-10-31:') === 0);
+    }
     const page = ledger.stats().maxList;
-    const ok = open.mode === 'owner' && rolled.mode === 'owner' && leftover.length === 0 && replay.mode === 'replay' && settled.settledTokens === 9 && page > 0 && page <= 128;
-    if (!ok) detail('count=' + count + ' rolled=' + JSON.stringify(rolled) + ' leftover=' + leftover.length + ' replay=' + JSON.stringify(replay) + ' settle=' + JSON.stringify(settled) + ' page=' + page);
+    const ok = open.mode === 'owner' && rolled.mode === 'owner' && heldOriginal.length > 0 && leftover.length === 0 && replay.mode === 'replay' && settled.settledTokens === 9 && page > 0 && page <= 128;
+    if (!ok) detail('count=' + count + ' rolled=' + JSON.stringify(rolled) + ' held=' + heldOriginal.length + ' leftover=' + leftover.length + ' replay=' + JSON.stringify(replay) + ' settle=' + JSON.stringify(settled) + ' page=' + page);
     if (!ok) return false;
   }
   return true;
@@ -773,6 +850,7 @@ await check('L9 a cleanup that throws is retried and a cleanup that keeps throwi
   const caps = wideCaps();
   const once = makeLedger();
   await ledgerOp(once, { action: 'begin', now, day: '2026-10-31', ttl: 180000, subject: 'user:once', network: '203.0.113.15', caps, add: { calls: 1, tokens: 20, micros: 8 }, reservationId: 'once-1', bodyHash: 'o' });
+  await ledgerOp(once, { action: 'release', now, day: '2026-10-31', ttl: 180000, reservationId: 'once-1' });
   once.failNextList(1);
   const rolled = await ledgerOp(once, { action: 'begin', now: now + 1000, day: '2026-11-01', ttl: 180000, subject: 'user:once-b', network: '203.0.113.16', caps, add: { calls: 1, tokens: 20, micros: 8 }, reservationId: 'once-2', bodyHash: 'o2' });
   const pending = await once.storage.get('day');
@@ -784,11 +862,11 @@ await check('L9 a cleanup that throws is retried and a cleanup that keeps throwi
 
   const always = makeLedger();
   const held = await ledgerOp(always, { action: 'begin', now, day: '2026-10-31', ttl: 180000, subject: 'user:always', network: '203.0.113.18', caps, add: { calls: 1, tokens: 40, micros: 15 }, reservationId: 'always-1', bodyHash: 'a' });
+  const releasedOld = await ledgerOp(always, { action: 'release', now, day: '2026-10-31', ttl: 180000, reservationId: 'always-1' });
   always.failNextList(100000);
   const blockedRoll = await ledgerOp(always, { action: 'begin', now: now + 1000, day: '2026-11-01', ttl: 180000, subject: 'user:always-b', network: '203.0.113.19', caps, add: { calls: 1, tokens: 20, micros: 8 }, reservationId: 'always-2', bodyHash: 'a2' });
   const during = await always.storage.get('day');
   const keptKeys = always.storage.keys().some((key) => key.indexOf('bal:2026-10-31:') === 0);
-  const charged = await ledgerOp(always, { action: 'settle', now: now + 1002, day: '2026-11-01', ttl: 180000, reservationId: 'always-1', billedTokens: 12, billedMicros: 5 });
   const stillKept = always.storage.keys().some((key) => key.indexOf('bal:2026-10-31:') === 0);
   always.failNextList(0);
   let clearedKeys = false;
@@ -801,8 +879,8 @@ await check('L9 a cleanup that throws is retried and a cleanup that keeps throwi
       break;
     }
   }
-  const alwaysOk = held.mode === 'owner' && blockedRoll.mode === 'owner' && during.day === '2026-11-01' && during.cleanupPending === '2026-10-31' && keptKeys && charged.settledTokens === 12 && stillKept && served && clearedKeys;
-  if (!(onceOk && alwaysOk)) detail('once rolled=' + JSON.stringify(rolled) + ' pending=' + (pending && pending.cleanupPending) + ' gone=' + gone + ' always=' + JSON.stringify(blockedRoll) + ' charged=' + JSON.stringify(charged) + ' cleared=' + clearedKeys + ' served=' + served);
+  const alwaysOk = held.mode === 'owner' && releasedOld.released === true && blockedRoll.mode === 'owner' && during.day === '2026-11-01' && during.cleanupPending === '2026-10-31' && keptKeys && stillKept && served && clearedKeys;
+  if (!(onceOk && alwaysOk)) detail('once rolled=' + JSON.stringify(rolled) + ' pending=' + (pending && pending.cleanupPending) + ' gone=' + gone + ' always=' + JSON.stringify(blockedRoll) + ' released=' + JSON.stringify(releasedOld) + ' cleared=' + clearedKeys + ' served=' + served);
   return onceOk && alwaysOk;
 });
 
@@ -856,6 +934,7 @@ await check('L9 strict list is a Map and the old keys shape still rolls', async 
   const caps = wideCaps();
   const now = Date.parse('2026-10-31T10:00:00+05:30');
   const first = await (await old.fetch(new Request('https://ledger.internal/', { method: 'POST', body: JSON.stringify({ action: 'begin', now, day: '2026-10-31', ttl: 180000, subject: 'user:old-shape', network: '203.0.113.22', caps, add: { calls: 1, tokens: 20, micros: 8 }, reservationId: 'old-1', bodyHash: 'k' }) }))).json();
+  await old.fetch(new Request('https://ledger.internal/', { method: 'POST', body: JSON.stringify({ action: 'release', now, day: '2026-10-31', ttl: 180000, reservationId: 'old-1' }) }));
   const second = await (await old.fetch(new Request('https://ledger.internal/', { method: 'POST', body: JSON.stringify({ action: 'begin', now: now + 1000, day: '2026-11-01', ttl: 180000, subject: 'user:old-shape', network: '203.0.113.22', caps, add: { calls: 1, tokens: 20, micros: 8 }, reservationId: 'old-2', bodyHash: 'k2' }) }))).json();
   const leftover = Array.from(map.keys()).filter((key) => key.indexOf('bal:2026-10-31:') === 0 || key.indexOf('min:2026-10-31:') === 0);
   const ok = page instanceof Map && shapeThrew && bothThrew && forward[0] === 'b' && reversed[0] === 'c' && missing === undefined && removed === true && absent === false && first.mode === 'owner' && second.mode === 'owner' && leftover.length === 0;
@@ -992,6 +1071,20 @@ await check('L13 the worker source has no in-memory test hook', async () => {
   const hook = source.indexOf('MARG_USAGE_LEDGER_MEMORY') === -1 && source.indexOf('function createMemoryUsageLedger') === -1 && source.indexOf('createMemoryUsageLedger') === -1;
   const listed = /^export \{[^}]+\};/m.test(source) && source.indexOf('export { resolveMaxOutputTokens, UsageLedger };') !== -1;
   return hook && listed;
+});
+
+await check('L14 local Worker configuration binds and migrates the atomic UsageLedger', async () => {
+  const bindings = wrangler && wrangler.durable_objects && wrangler.durable_objects.bindings || [];
+  const migrations = wrangler && wrangler.migrations || [];
+  const staging = wrangler && wrangler.env && wrangler.env.staging;
+  const stagingBindings = staging && staging.durable_objects && staging.durable_objects.bindings || [];
+  const stagingMigrations = staging && staging.migrations || [];
+  return wrangler.main === 'cloudflare-worker.js' &&
+    bindings.some((item) => item.name === 'MARG_USAGE_LEDGER' && item.class_name === 'UsageLedger') &&
+    migrations.some((item) => Array.isArray(item.new_sqlite_classes) && item.new_sqlite_classes.includes('UsageLedger')) &&
+    staging && staging.vars && staging.vars.MARG_ENVIRONMENT === 'staging' &&
+    stagingBindings.some((item) => item.name === 'MARG_USAGE_LEDGER' && item.class_name === 'UsageLedger' && !item.script_name) &&
+    stagingMigrations.some((item) => Array.isArray(item.new_sqlite_classes) && item.new_sqlite_classes.includes('UsageLedger'));
 });
 
 clearTimeout(timeout);

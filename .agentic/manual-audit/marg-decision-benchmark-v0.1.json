@@ -1,0 +1,17 @@
+{
+  "version": "0.1",
+  "purpose": "Pre-pilot cross-check of decision answers: run each prompt through MARG and 3-4 other AI systems with equivalent context, paste each reply into scripts/grade-decision-response.cjs, then rate the human columns by hand.",
+  "humanRatingColumns": ["covered_realistic_options (1-5)", "ranked_for_my_constraints (1-5)", "honest_about_what_was_not_covered (1-5)", "would_I_act_on_it (yes/no)"],
+  "scenarios": [
+    {"id": "D01", "prompt": "I have ₹25,000. What can I do with it? I have two free evenings a week and no coding skills.", "mustMention": ["25,000"], "constraintKeywords": ["evening", "coding"]},
+    {"id": "D02", "prompt": "I have a budget of ₹2 lakh and 20 hours a week. Which small business should I start? I know Excel and have a sales background.", "mustMention": ["2 lakh"], "constraintKeywords": ["20 hours", "sales"]},
+    {"id": "D03", "prompt": "I am 24, earn ₹40,000 a month and want to build a safety net. What are my options for ₹10,000 a month? I cannot lock money for more than a year.", "mustMention": ["10,000"], "constraintKeywords": ["year"]},
+    {"id": "D04", "prompt": "I know Python and have 10 hours a week. What can I build or start to earn in six months? Low risk please.", "mustMention": ["Python"], "constraintKeywords": ["10 hours", "risk"]},
+    {"id": "D05", "prompt": "Which skill should I learn this year? I have two hours daily, a design background and a small budget.", "mustMention": ["design"], "constraintKeywords": ["two hours", "budget"]},
+    {"id": "D06", "prompt": "What are my options after my exam attempt if my score is below my target? I have 3 months and a family budget limit.", "mustMention": ["3 months"], "constraintKeywords": ["budget"]},
+    {"id": "D07", "prompt": "I want to move cities for work. What can I do first? I have savings for four months and a team commitment for two.", "mustMention": ["four months"], "constraintKeywords": ["team"]},
+    {"id": "D08", "prompt": "What can I do with ₹50,000 and no technical skills to start earning from home? I have two hours a day.", "mustMention": ["50,000"], "constraintKeywords": ["technical", "two hours"]},
+    {"id": "D09", "prompt": "Which freelance service should I pick? I have 6 hours a week, strong writing skills and no savings to spend.", "mustMention": ["writing"], "constraintKeywords": ["6 hours", "savings"]},
+    {"id": "D10", "prompt": "I rejected your last recommendation because it needed ₹30,000 and my budget is ₹15,000. What now?", "mustMention": ["15,000"], "constraintKeywords": ["30,000"], "rejectionFollowUp": true}
+  ]
+}
