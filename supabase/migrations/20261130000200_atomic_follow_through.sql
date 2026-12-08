@@ -315,7 +315,7 @@ begin
   -- status to `sending`; the worker need not manage a timestamp itself. A claim
   -- older than 15 minutes is a crashed-worker lease, is retained as failed
   -- history, and no longer blocks rescheduling forever.
-  if old.scheduled_for is distinct from case when p_patch ? 'scheduled_for' then (p_patch->>'scheduled_for')::timestamptz else old.scheduled_for end then
+  if old.scheduled_for is distinct from (case when p_patch ? 'scheduled_for' then (p_patch->>'scheduled_for')::timestamptz else old.scheduled_for end) then
     perform 1 from public.push_notification_queue
      where user_id=u and status in ('pending','sending')
        and target_path ~ ('([?&])followup='||old.id::text||'(&|$)')
