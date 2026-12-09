@@ -212,12 +212,31 @@ function createTopicChat() {
   if(field)field.value='';closeTopicChatCreator();return switchTopicChat(id);
 }
 
+function topicChatIsBlank(thread) {
+  if(!thread)return false;
+  if(thread.id===margActiveThreadId)return !conversationHistory.length;
+  return !margAllChatMessages.some(function(item){return item.threadId===thread.id;});
+}
+
+/* "New chat" always lands the student in a chat, whichever screen they were on
+ * (Home, a library panel, the phone menu). A chat that is still empty is
+ * reused, as Claude and ChatGPT do, so repeated taps never stack blank chats. */
 function createQuickTopicChat() {
   if(isLoading||responseRegenerationInFlight||topicChatDeletionInFlight)return false;
-  var count=margChatThreads.filter(function(t){return /^New chat(?: \d+)?$/.test(t.title);}).length;
-  var id=crypto.randomUUID(),title=count?'New chat '+(count+1):'New chat';
-  margChatThreads.push({id:id,title:title});
-  closeTopicChatCreator();return switchTopicChat(id);
+  var blank=margChatThreads.find(function(t){return /^New chat(?: \d+)?$/.test(t.title)&&topicChatIsBlank(t);});
+  var id;
+  if(blank)id=blank.id;
+  else{
+    var count=margChatThreads.filter(function(t){return /^New chat(?: \d+)?$/.test(t.title);}).length;
+    id=crypto.randomUUID();
+    margChatThreads.push({id:id,title:count?'New chat '+(count+1):'New chat'});
+  }
+  closeTopicChatCreator();
+  if(typeof closeMargLibrary==='function')closeMargLibrary();
+  if(typeof switchTab==='function'&&typeof currentTab!=='undefined'&&currentTab!=='chat')switchTab('chat');
+  var opened=id===margActiveThreadId?(renderTopicChatToolbar(),true):switchTopicChat(id);
+  if(typeof focusComposer==='function')focusComposer();
+  return opened;
 }
 
 /* Product flows must not inject mock reviews, practice reviews or generated
@@ -250,7 +269,7 @@ function maybeRenameActiveTopicFromMessage(message) {
   captureActiveTopicChat();renderTopicChatToolbar();return true;
 }
 
-function openTopicChatFromSidebar(id){closeAppMenu();switchTab('chat');return switchTopicChat(id);}
+function openTopicChatFromSidebar(id){closeAppMenu();if(typeof closeMargLibrary==='function')closeMargLibrary();switchTab('chat');return switchTopicChat(id);}
 
 function openTopicChatCreator(){var panel=document.getElementById('new-chat-panel');if(panel){panel.hidden=false;document.getElementById('new-chat-title').focus();}}
 function closeTopicChatCreator(){var panel=document.getElementById('new-chat-panel');if(panel)panel.hidden=true;}

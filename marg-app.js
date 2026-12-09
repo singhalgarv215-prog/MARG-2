@@ -963,6 +963,9 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich .mentor-list-mark{color:var(--gold-light);flex:0 0 auto;min-width:18px}' +
     '.mentor-rich strong{font-weight:650;color:var(--text)}' +
     '.mentor-rich em{color:var(--text-muted)}' +
+    '.mentor-rich .mentor-code{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:12px 14px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
+    '.mentor-rich .mentor-code code{display:block;white-space:pre;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
+    '.mentor-rich .mentor-quote{margin:8px 0 12px;padding:2px 0 2px 14px;border-left:3px solid rgba(201,168,76,.45);color:var(--text-muted)}' +
     '.mentor-equation{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-equation code{display:inline-block;white-space:nowrap;overflow-wrap:normal;word-break:normal;font:16px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
     '.mentor-inline-eq{white-space:nowrap;overflow-wrap:normal;word-break:normal;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.95em}' +
@@ -1382,6 +1385,14 @@ function mentorTextIsCatExercise(value) {
   return /(?:^|\n)\s*(?:PASSAGE|Answer:|Explanation:)\b/i.test(value) || /(?:^|\n)\s*[A-D][.)]\s+\S/.test(value);
 }
 
+// Display-only repair of markdown a model ran together on one line (a rule and a
+// heading joined to a sentence). The saved reply text is never rewritten.
+function normalizeReplyMarkdownForDisplay(text) {
+  return typeof MargReplyFormat !== 'undefined' && MargReplyFormat && typeof MargReplyFormat.normalize === 'function'
+    ? MargReplyFormat.normalize(String(text || ''))
+    : String(text || '');
+}
+
 function renderMentorStructuredText(text) {
   if (looksLikeBookQuestionSelection(text)) return renderSelectedQuestionList(collectSelectedBookQuestions(stripMentorDisplayControlTags(text)));
   ensureMentorRichTextStyles();
@@ -1416,7 +1427,7 @@ function renderMentorStructuredText(text) {
     try { rendered = renderMentorNextBlock(JSON.parse(json.trim())); } catch(e) { rendered = ''; }
     return hold(rendered);
   });
-  var value = tidyBookQuestionMarkup(convertLatexToPlainText(stripMentorDisplayControlTags(sourceText))
+  var value = tidyBookQuestionMarkup(convertLatexToPlainText(normalizeReplyMarkdownForDisplay(stripMentorDisplayControlTags(sourceText)))
     .replace(/<br\s*\/?\s*>/gi, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim());
@@ -1519,13 +1530,23 @@ function renderMentorStructuredText(text) {
     var line = lines[lineIndex].trim();
     if (!line) { flushParagraph(); continue; }
     var visualMatch = line.match(/^@@MARG_VISUAL_(\d+)@@$/);
-    var heading = line.match(/^#{1,3}\s+(.+)$/);
+    var heading = line.match(/^#{1,4}\s+(.+)$/);
+    var quote = line.match(/^>\s?(.+)$/);
     var bullet = line.match(/^(?:[-•*])\s+(.+)$/);
     var numbered = line.match(/^(\d+)[.)]\s+(.+)$/);
     var nextLine = lineIndex + 1 < lines.length ? lines[lineIndex + 1].trim() : '';
     if (visualMatch) {
       flushParagraph();
       blocks.push(visualBlocks[Number(visualMatch[1])] || '');
+    } else if (/^```/.test(line)) {
+      flushParagraph();
+      var codeLines = [];
+      lineIndex++;
+      while (lineIndex < lines.length && !/^\s*```/.test(lines[lineIndex])) { codeLines.push(lines[lineIndex]); lineIndex++; }
+      blocks.push('<pre class="mentor-code"><code>' + escapeChatHtml(codeLines.join('\n')) + '</code></pre>');
+    } else if (quote) {
+      flushParagraph();
+      blocks.push('<div class="mentor-quote">' + inline(quote[1]) + '</div>');
     } else if (isMentorTableLine(line) && (isMentorTableRule(nextLine) || isMentorTableLine(nextLine))) {
       flushParagraph();
       var tableRows = [];
@@ -33127,6 +33148,8 @@ function renderStreakBar() {
   const daysEl = document.getElementById('streak-days');
   const countEl = document.getElementById('streak-count');
   const hoursEl = document.getElementById('streak-hours');
+  // The streak strip is no longer part of the chat screen.
+  if (!bar || !daysEl || !countEl || !hoursEl) return;
   bar.style.display = 'flex';
   const days = ['M','T','W','T','F','S','S'];
   const todayStr = getTodayDate();
