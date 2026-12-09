@@ -27425,11 +27425,22 @@ function mentorSentenceIsFollowUpQuestion(sentence) {
   return false;
 }
 
+// A reply the model laid out on purpose (paragraphs, headings, lists, tables,
+// code, quotes) is an answer, not a rambling line. It must never be cut: the
+// old ceiling kept ~90 words, dropped the rest and also joined what it kept
+// into one line, so a five-step roadmap stopped inside step 1 as one run-on line.
+function mentorReplyHasLayout(text) {
+  var value = String(text || '').trim();
+  return /\n\s*\n/.test(value)
+    || /(?:^|\n)\s*(?:#{1,6}\s|[-*•]\s|\d{1,2}[.)]\s|>\s|\||```)/.test(value);
+}
+
 function enforceMentorShapeLength(text, diagnosis) {
   if (diagnosis && (diagnosis.preserveFullReply || diagnosis.presentation === 'structured' || diagnosis.presentation === 'result')) return String(text || '');
   var shape = diagnosis && diagnosis.responseShape;
   if (shape !== 'short' && shape !== 'normal') return String(text || '');
   var separated = separateMentorControlTags(text);
+  if (mentorReplyHasLayout(separated.visible)) return String(text || '');
   var split = splitCompleteMentorSentences(separated.visible);
   var sentences = split.sentences;
   var kept = [];
