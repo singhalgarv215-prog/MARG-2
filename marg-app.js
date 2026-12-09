@@ -29185,6 +29185,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
   try {
     var mentorMaxTokens = getMentorResponseMaxTokens(mentorAnalysis.diagnosis);
     var mentorTimeout = getMentorRequestTimeout(mentorAnalysis.diagnosis, useWebGrounding);
+    margWorkStage('context');
     await refreshMargPersistentContextForTurn(userMessage, mentorAnalysis.diagnosis);
     var conversationalRequestHistory = buildHistoryWithImageAttachment(conversationHistory, imageAttachments, userMessage, mentorAnalysis.diagnosis, { surface:'conversational', hasImage:Array.isArray(imageAttachments) && imageAttachments.length > 0 });
     if (useWebGrounding) conversationalRequestHistory = trimHistoryForGroundedRequest(conversationalRequestHistory);
@@ -29194,6 +29195,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       mentorMaxTokens
     );
     enableWebGrounding(mentorRequest, useWebGrounding);
+    margWorkStage('write');
     var res = await fetchWithTimeout(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -29201,6 +29203,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     }, mentorTimeout);
     var data = await res.json();
     var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
+    margWorkStage('check');
     rememberResolvedReply(mentorAnalysis.diagnosis);
     var response = geminiText
       ? (mentorAnalysis.diagnosis.replyUnfinished
@@ -29225,7 +29228,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
         .replace(/\[CONTEXT:[^\]]*\]/g, '').replace(/\[REMINDER_CONTEXT:[^\]]*\]/g, '')
         .replace(/\[HYPOTHESIS_VERDICT:[^\]]*\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
-      addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(response)));
+      var revealedReply = addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(response)));
+      margRevealMessage(revealedReply);
       conversationHistory.push({ role: 'assistant', content: response });
       if (!isGuestMode) saveChatMessage('assistant', response);
 
@@ -29989,46 +29993,130 @@ function ensureMentorWorkIndicatorStyles() {
   document.head.appendChild(style);
 }
 
-function buildMentorWorkStages(message, diagnosis, webGrounded) {
-  var text = String(message || '').toLowerCase();
-  if (webGrounded) return ['Checking the exact source', 'Comparing the current information', 'Writing a verified answer'];
-  if (diagnosis && diagnosis.hasImage) return ['Reading the image carefully', 'Checking the visible values and conditions', 'Building the clearest response'];
-  if (diagnosis && diagnosis.intent === 'answer_review') return ['Checking your choices', 'Tracing the exact decision error', 'Turning it into one reusable fix'];
-  if ((diagnosis && (diagnosis.intent === 'planning' || diagnosis.comprehensivePlanning)) || /\b(?:plan|roadmap|timetable|schedule)\b/.test(text)) return ['Reading your actual constraints', 'Connecting them to your preparation', 'Building a plan you can follow'];
-  if (/\b(?:mock|scorecard|sectional)\b/.test(text)) return ['Reading the result in context', 'Separating the score from the execution leak', 'Choosing the next useful check'];
-  if (/\b(?:rc|varc|dilr|qa|quant|algebra|arithmetic)\b/.test(text)) return ['Reading the exact CAT problem', 'Checking it against your preparation pattern', 'Building the next useful move'];
-  return ['Understanding what you mean', 'Connecting it to your context', 'Preparing the most useful response'];
+/* What the student sees while Marg prepares a reply. The checklist follows the real stages of the reply path
+   (margWorkStage is called when each stage actually starts) and the seconds come from the clock. */
+var margWorkTracker = null;
+
+function ensureMargWorkCardStyles() {
+  if (document.getElementById('marg-work-card-styles')) return;
+  var style = document.createElement('style');
+  style.id = 'marg-work-card-styles';
+  style.textContent = '.typing-bubble{min-width:min(300px,78vw);max-width:min(460px,84vw)}'
+    + '.mentor-work-card{display:flex;flex-direction:column;gap:10px;width:100%;min-width:0}'
+    + '.mentor-work-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}'
+    + '.mentor-work-steps li{display:flex;align-items:center;gap:9px;font-size:13px;line-height:1.35;color:#8d8a83;overflow-wrap:anywhere;min-width:0}'
+    + '.mentor-work-steps li[data-state="active"]{color:var(--text,#eee)}.mentor-work-steps li[data-state="done"]{color:#a8a59d}'
+    + '.mentor-work-mark{flex:0 0 16px;width:16px;height:16px;border-radius:50%;box-sizing:border-box;border:1.5px dashed #6b6963}'
+    + 'li[data-state="done"] .mentor-work-mark{border:0;background:var(--gold,#c9a84c);position:relative}'
+    + 'li[data-state="done"] .mentor-work-mark:after{content:"";position:absolute;left:5px;top:2.5px;width:4px;height:8px;border:solid #111;border-width:0 1.7px 1.7px 0;transform:rotate(45deg)}'
+    + 'li[data-state="active"] .mentor-work-mark{border:1.5px solid rgba(201,168,76,.28);border-top-color:var(--gold,#c9a84c);animation:margWorkSpin .9s linear infinite}'
+    + '.mentor-work-line{display:flex;align-items:center;gap:9px;font-size:13px;color:#aaa69e;min-width:0}'
+    + '.mentor-work-dots{flex:0 0 18px;width:18px;height:18px;display:grid;grid-template-columns:repeat(3,4px);gap:3px;align-content:center;justify-content:center}'
+    + '.mentor-work-dots i{width:4px;height:4px;border-radius:50%;background:var(--gold,#c9a84c);animation:margWorkDot 1.2s ease-in-out infinite}'
+    + '.mentor-work-dots i:nth-child(2){animation-delay:.15s}.mentor-work-dots i:nth-child(3){animation-delay:.3s}'
+    + '.mentor-work-now{min-width:0;overflow-wrap:anywhere}.mentor-work-time{margin-left:auto;flex:0 0 auto;font-variant-numeric:tabular-nums;color:#7d7a73}'
+    + '@keyframes margWorkSpin{to{transform:rotate(360deg)}}@keyframes margWorkDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}'
+    + '@media(prefers-reduced-motion:reduce){.mentor-work-dots i,li[data-state="active"] .mentor-work-mark{animation:none}}';
+  document.head.appendChild(style);
+}
+
+function margWorkRender() {
+  var card = document.querySelector('#typing-wrap .mentor-work-card');
+  if (!card || !margWorkTracker) return;
+  var snap = margWorkTracker.snapshot();
+  var items = card.querySelectorAll('.mentor-work-steps li');
+  for (var i = 0; i < items.length && i < snap.steps.length; i++) items[i].setAttribute('data-state', snap.steps[i].state);
+  var now = card.querySelector('.mentor-work-now');
+  var label = snap.active ? snap.active.label : (snap.steps[0] && snap.steps[0].label) || 'Working on your answer';
+  if (now && now.textContent !== label) now.textContent = label;
+  var time = card.querySelector('.mentor-work-time');
+  if (time) time.textContent = window.MargWorkProgress.formatElapsed(snap.active ? snap.stepElapsedMs : snap.elapsedMs);
+}
+
+function margWorkStage(id) {
+  if (!margWorkTracker) return false;
+  var moved = margWorkTracker.begin(id);
+  if (moved) margWorkRender();
+  return moved;
 }
 
 function showTyping(message, diagnosis, webGrounded) {
   hideTyping();
   ensureMentorWorkIndicatorStyles();
+  ensureMargWorkCardStyles();
   const container = document.getElementById('messages');
   if (!container) return;
-  var stages = buildMentorWorkStages(message, diagnosis, webGrounded);
+  var progress = window.MargWorkProgress;
+  /* Only the main reply path reports real stages; other flows show the single live line. */
+  var steps = progress ? progress.buildSteps(message === undefined ? { single:true } : { hasImage:!!(diagnosis && diagnosis.hasImage), webGrounded:!!webGrounded }) : [{ id:'write', label:'Working on your answer' }];
+  margWorkTracker = progress ? progress.createTracker({ steps:steps }) : null;
   const wrap = document.createElement('div');
   wrap.className = 'msg-wrap marg fade-in'; wrap.id = 'typing-wrap';
-  wrap.innerHTML = '<div class="avatar"><img src="' + LOGO_ICON + '" alt="M"></div><div class="typing-bubble"><div class="mentor-work-indicator"><span class="mentor-work-pulse" aria-hidden="true"></span><span class="mentor-work-copy" role="status" aria-live="polite">' + escapeChatHtml(stages[0]) + '</span></div></div>';
+  var list = steps.length > 1 ? '<ul class="mentor-work-steps">' + steps.map(function(step) { return '<li data-state="pending" data-step="' + escapeChatHtml(step.id) + '"><span class="mentor-work-mark" aria-hidden="true"></span><span>' + escapeChatHtml(step.label) + '</span></li>'; }).join('') + '</ul>' : '';
+  wrap.innerHTML = '<div class="avatar"><img src="' + LOGO_ICON + '" alt="M"></div><div class="typing-bubble"><div class="mentor-work-card">' + list + '<div class="mentor-work-line"><span class="mentor-work-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="mentor-work-now" role="status" aria-live="polite">' + escapeChatHtml(steps[0].label) + '</span><span class="mentor-work-time" aria-hidden="true">0s</span></div></div></div>';
   container.appendChild(wrap); container.scrollTop = container.scrollHeight;
-  var stageIndex = 0;
+  if (margWorkTracker) { margWorkTracker.begin(steps[0].id); margWorkRender(); }
   typingStatusTimer = setInterval(function() {
-    var copy = document.querySelector('#typing-wrap .mentor-work-copy');
-    if (!copy) { clearInterval(typingStatusTimer); typingStatusTimer = null; return; }
-    stageIndex = Math.min(stageIndex + 1, stages.length - 1);
-    copy.classList.add('changing');
-    setTimeout(function() {
-      var current = document.querySelector('#typing-wrap .mentor-work-copy');
-      if (!current) return;
-      current.textContent = stages[stageIndex];
-      current.classList.remove('changing');
-    }, 170);
-    if (stageIndex === stages.length - 1) { clearInterval(typingStatusTimer); typingStatusTimer = null; }
-  }, 1900);
+    if (!document.getElementById('typing-wrap')) { clearInterval(typingStatusTimer); typingStatusTimer = null; return; }
+    margWorkRender();
+  }, 1000);
 }
 
 function hideTyping() {
   if (typingStatusTimer) { clearInterval(typingStatusTimer); typingStatusTimer = null; }
+  if (margWorkTracker) { margWorkTracker.finish(); margWorkTracker = null; }
   const el = document.getElementById('typing-wrap'); if (el) el.remove();
+}
+
+/* Reveals a finished, already-checked reply smoothly. Visual only: the full text is already in the page and saved
+   before this runs. Skipped for restored history, short replies and reduced-motion; any touch completes it. */
+var margRevealActive = null;
+function margRevealMessage(wrap) {
+  try {
+    if (margRevealActive) { margRevealActive.finish(); }
+    if (!wrap || isRestoringConversation || !window.MargWorkProgress || typeof document.createTreeWalker !== 'function') return false;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    var bubble = wrap.querySelector('.bubble');
+    if (!bubble) return false;
+    var nodes = [], walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT, null);
+    while (walker.nextNode()) {
+      var node = walker.currentNode, parentTag = node.parentNode && node.parentNode.nodeName;
+      if (parentTag === 'SCRIPT' || parentTag === 'STYLE' || parentTag === 'BUTTON' || !node.nodeValue) continue;
+      nodes.push({ node:node, text:node.nodeValue });
+    }
+    var total = nodes.reduce(function(sum, item) { return sum + item.text.length; }, 0);
+    var duration = window.MargWorkProgress.revealDurationMs(total);
+    if (!duration) return false;
+    nodes.forEach(function(item) { item.node.nodeValue = ''; });
+    var started = performance.now(), raf = 0, done = false, container = document.getElementById('messages');
+    function paint(visible) {
+      var left = visible;
+      for (var i = 0; i < nodes.length; i++) {
+        var take = Math.max(0, Math.min(nodes[i].text.length, left));
+        nodes[i].node.nodeValue = nodes[i].text.slice(0, take); left -= take;
+      }
+    }
+    function finish() {
+      if (done) return; done = true;
+      if (raf) cancelAnimationFrame(raf);
+      paint(total);
+      wrap.removeEventListener('pointerdown', finish);
+      if (margRevealActive && margRevealActive.wrap === wrap) margRevealActive = null;
+    }
+    function tick(time) {
+      if (done) return;
+      var elapsed = time - started;
+      if (elapsed >= duration) { finish(); return; }
+      paint(window.MargWorkProgress.charsVisibleAt(elapsed, total, duration));
+      if (container && container.scrollHeight - container.scrollTop - container.clientHeight < 140) container.scrollTop = container.scrollHeight;
+      raf = requestAnimationFrame(tick);
+    }
+    wrap.addEventListener('pointerdown', finish);
+    margRevealActive = { wrap:wrap, finish:finish };
+    setTimeout(finish, duration + 800);
+    raf = requestAnimationFrame(tick);
+    return true;
+  } catch (_error) { return false; }
 }
 
 function buildActivitySummary() {
