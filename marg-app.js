@@ -2372,6 +2372,135 @@ function getMargKnowledgeClient() {
   var client = window.MargKnowledgeClient.createClient({ request:margPersistenceRequest, getUserId:function(){return currentUser&&currentUser.id;}, getScope:margPersistenceScope });
   margKnowledgeClient = { userId:currentUser.id, client:client }; return client;
 }
+
+/* Photos and Files: the student's own library. General, for any kind of conversation. */
+var margLibraryClient = null, margLibraryMode = 'photos', margLibraryToken = 0;
+function getMargLibraryClient() {
+  if (!currentUser || !SUPABASE_TOKEN || isGuestMode || !window.MargLibrary) return null;
+  if (margLibraryClient && margLibraryClient.userId === currentUser.id) return margLibraryClient.client;
+  var client = window.MargLibrary.createClient({ request:margPersistenceRequest, getUserId:function(){return currentUser&&currentUser.id;}, baseUrl:SUPABASE_URL });
+  margLibraryClient = { userId:currentUser.id, client:client }; return client;
+}
+function margLibraryEl(tag, className, text) {
+  var el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined && text !== null) el.textContent = text;
+  return el;
+}
+function margLibrarySize(bytes) {
+  var n = Number(bytes) || 0;
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return Math.round(n / 1024) + ' KB';
+  return n + ' B';
+}
+function margLibraryDate(value) {
+  var d = new Date(value);
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+}
+function margLibraryStatusWord(status) {
+  return { ready:'Ready for Marg', pending:'Still processing', failed:'Could not be read', extraction_required:'Text could not be extracted' }[status] || '';
+}
+function margLibraryMessage(text) {
+  var body = document.getElementById('marg-library-body');
+  if (!body) return;
+  body.textContent = '';
+  body.appendChild(margLibraryEl('div', 'marg-library-empty', text));
+}
+async function openMargLibrary(mode) {
+  margLibraryMode = mode === 'files' ? 'files' : 'photos';
+  var backdrop = document.getElementById('marg-library-backdrop');
+  var title = document.getElementById('marg-library-title');
+  var sub = document.getElementById('marg-library-sub');
+  if (!backdrop) return false;
+  if (title) title.textContent = margLibraryMode === 'files' ? 'Files' : 'Photos';
+  if (sub) sub.textContent = margLibraryMode === 'files' ? 'Documents you shared with Marg. Marg can use them to answer your questions.' : 'Photos you attached in your chats.';
+  backdrop.classList.add('open'); backdrop.setAttribute('aria-hidden', 'false');
+  var client = getMargLibraryClient();
+  if (!client) { margLibraryMessage('Sign in to see your ' + (margLibraryMode === 'files' ? 'files' : 'photos') + '.'); return false; }
+  var token = ++margLibraryToken;
+  margLibraryMessage('Loading…');
+  try {
+    if (margLibraryMode === 'files') {
+      var files = await client.listFiles();
+      if (token !== margLibraryToken) return true;
+      renderMargLibraryFiles(files);
+    } else {
+      var photos = await client.listPhotos();
+      if (token !== margLibraryToken) return true;
+      renderMargLibraryPhotos(photos, client, token);
+    }
+  } catch (_error) {
+    if (token === margLibraryToken) margLibraryMessage('This could not load right now. Please close it and try again.');
+  }
+  return true;
+}
+function renderMargLibraryFiles(files) {
+  var body = document.getElementById('marg-library-body');
+  if (!body) return;
+  body.textContent = '';
+  if (!files.length) { margLibraryMessage('Files you share with Marg will appear here.'); return; }
+  var list = margLibraryEl('div', 'marg-library-files');
+  files.forEach(function(file) {
+    var row = margLibraryEl('div', 'marg-library-file');
+    var info = margLibraryEl('div');
+    info.appendChild(margLibraryEl('div', 'marg-library-name', file.name));
+    var meta = [margLibrarySize(file.byteSize), margLibraryDate(file.createdAt), margLibraryStatusWord(file.status)].filter(Boolean).join(' · ');
+    info.appendChild(margLibraryEl('div', 'marg-library-meta', meta));
+    var actions = margLibraryEl('div', 'marg-library-actions');
+    var del = margLibraryEl('button', 'danger', 'Delete'); del.type = 'button';
+    del.onclick = function() { deleteMargLibraryItem('files', file.id, file.name); };
+    actions.appendChild(del);
+    row.appendChild(info); row.appendChild(actions); list.appendChild(row);
+  });
+  body.appendChild(list);
+}
+function renderMargLibraryPhotos(photos, client, token) {
+  var body = document.getElementById('marg-library-body');
+  if (!body) return;
+  body.textContent = '';
+  if (!photos.length) { margLibraryMessage('Photos you attach in a chat will appear here.'); return; }
+  var grid = margLibraryEl('div', 'marg-library-photos');
+  photos.forEach(function(photo) {
+    var card = margLibraryEl('div', 'marg-library-card');
+    var thumb = margLibraryEl('div', 'marg-library-thumb marg-library-thumb-empty', 'Loading…');
+    card.appendChild(thumb);
+    card.appendChild(margLibraryEl('div', 'marg-library-name', photo.name));
+    card.appendChild(margLibraryEl('div', 'marg-library-meta', [margLibraryDate(photo.createdAt), margLibrarySize(photo.byteSize)].filter(Boolean).join(' · ')));
+    var actions = margLibraryEl('div', 'marg-library-actions');
+    var open = margLibraryEl('button', '', 'Open'); open.type = 'button';
+    open.onclick = async function() {
+      var url = await client.photoUrl(photo.id, { full:true });
+      if (url) window.open(url, '_blank', 'noopener'); else showComposerStatus('That photo could not be opened. Please try again.', 'error', true);
+    };
+    var del = margLibraryEl('button', 'danger', 'Delete'); del.type = 'button';
+    del.onclick = function() { deleteMargLibraryItem('photos', photo.id, photo.name); };
+    actions.appendChild(open); actions.appendChild(del);
+    card.appendChild(actions); grid.appendChild(card);
+    client.photoUrl(photo.id).then(function(url) {
+      if (token !== margLibraryToken || !thumb.parentNode) return;
+      if (!url) { thumb.textContent = 'Preview unavailable'; return; }
+      var img = document.createElement('img'); img.className = 'marg-library-thumb'; img.alt = photo.name; img.loading = 'lazy'; img.src = url;
+      thumb.parentNode.replaceChild(img, thumb);
+    }).catch(function() { thumb.textContent = 'Preview unavailable'; });
+  });
+  body.appendChild(grid);
+}
+async function deleteMargLibraryItem(kind, id, name) {
+  var client = getMargLibraryClient();
+  if (!client) return false;
+  var label = kind === 'files' ? 'file' : 'photo';
+  if (!window.confirm('Delete this ' + label + (name ? ' (' + name + ')' : '') + '? This cannot be undone.')) return false;
+  var result = kind === 'files' ? await client.deleteFile(id) : await client.deletePhoto(id);
+  if (!result || !result.ok) { showComposerStatus('That ' + label + ' could not be deleted. Please try again.', 'error', true); return false; }
+  showComposerStatus('Deleted.', 'info');
+  return openMargLibrary(kind);
+}
+function closeMargLibrary() {
+  margLibraryToken++;
+  var backdrop = document.getElementById('marg-library-backdrop');
+  if (backdrop) { backdrop.classList.remove('open'); backdrop.setAttribute('aria-hidden', 'true'); }
+}
+function handleMargLibraryBackdrop(event) { if (event && event.target && event.target.id === 'marg-library-backdrop') closeMargLibrary(); }
 function getMargObservabilityLog(){
   var uid=currentUser&&currentUser.id;if(!uid||!window.MargObservability)return null;
   if(margObservabilityLog&&margObservabilityLog.ownerId===uid)return margObservabilityLog.log;
@@ -9444,6 +9573,16 @@ async function handleImageSelection(event) {
           catch(uploadError) {
             placeholder.status = 'local_ready';
             placeholder.error = uploadError && uploadError.message || 'Library sync failed.';
+          }
+        } else if (typeof getMargLibraryClient === 'function' && getMargLibraryClient()) {
+          /* General chat: the CAT question-library code is not loaded, so save the photo to the student's own library. */
+          try {
+            var savedPhoto = await getMargLibraryClient().savePhoto(placeholder, { conversationId:typeof margActiveThreadId !== 'undefined' ? margActiveThreadId : 'general', pageOrder:pendingImageAttachments.indexOf(placeholder) + 1 });
+            placeholder.libraryId = savedPhoto.libraryId; placeholder.storagePath = savedPhoto.storagePath; placeholder.thumbnailPath = savedPhoto.thumbnailPath;
+            placeholder.status = 'attached'; placeholder.statusMessage = 'Attached and saved';
+          } catch(photoError) {
+            placeholder.status = 'local_ready';
+            placeholder.error = photoError && photoError.message || 'Saving this photo failed.';
           }
         } else placeholder.status = 'local_ready';
       } catch(error) {
@@ -20575,7 +20714,10 @@ async function runHypothesisExperimentLoopTests() {
     );
 
     // 6c. resume: the saved test comes back as the same exercise for the same hypothesis, without a model call
+    var priorHomeScope = margActiveScope;
+    margActiveScope = { kind:'goal', domain:'cat', goalKind:'exam', goalTitle:'CAT' };
     var home = buildHomeRecommendation();
+    margActiveScope = priorHomeScope;
     modelCalls.length = 0;
     scriptDraft(durable);
     homeRecommendationAction = home && home.action;
@@ -28259,6 +28401,8 @@ async function runReliabilityRepairTests() {
   alignUpcomingQuestionWithLearning(practiceData.qa, 'qa');
   var nextItem = practiceData.qa.questions[1];
   check('the next exercise stays on the missed skill', !!nextItem && practiceSkillOf(nextItem) === practiceSkillOf(alloy) && nextItem.q !== alloy.q && !/election/i.test(nextItem.q));
+  var priorReliabilityScope = margActiveScope;
+  margActiveScope = { kind:'goal', domain:'cat', goalKind:'exam', goalTitle:'CAT' };
   var home = buildHomeRecommendation();
   check('home leaves the generic stuck-score card', home.title.indexOf('Not sure why') === -1 && /observation|evidence/i.test(home.title + ' ' + home.copy));
   var turn = buildMentorTurnContext('What should I practise next?', { diagnosis:{ intent:'general_mentor', submittedAnswerText:'What should I practise next?' }, directive:'' });
@@ -28267,7 +28411,9 @@ async function runReliabilityRepairTests() {
   var measured = loadLearningRecord();
   check('one correct fresh item is not mastery', !!(measured.outcome && measured.outcome.correct === true && measured.outcome.mastery === false));
   var measuredHome = buildHomeRecommendation();
+  margActiveScope = priorReliabilityScope;
   check('home says the fresh correct item is not mastery', /not mastery/i.test(measuredHome.title));
+  check('outside a CAT goal, home is goal-neutral and shows no CAT evidence or section names', (function(){ var neutral = buildHomeRecommendation(); return !/\b(CAT|VARC|DILR|QA|mock|score)\b/i.test(neutral.title + ' ' + neutral.copy + ' ' + neutral.label + ' ' + neutral.cta); })());
 
   noteLearningReport('I do not understand why the percentage base changes.');
   var concept = loadLearningRecord();
@@ -36490,7 +36636,22 @@ function openLearningEvidenceExercise() {
   return false;
 }
 
+/* Home is goal-neutral. CAT practice evidence, the weekly CAT priorities and the CAT-flavoured prompts below
+   appear only while a CAT goal is the active goal; otherwise Home offers a plain next step for any goal. */
+function margHomeCatWorkspaceActive() {
+  try {
+    return typeof MargCatLoader !== 'undefined' && !!margActiveScope && MargCatLoader.shouldLoad(margActiveScope) === true;
+  } catch (_error) { return false; }
+}
+
 function buildHomeRecommendation() {
+  if (!margHomeCatWorkspaceActive()) {
+    return {
+      title:'What would you like help with today?',
+      copy:'Tell Marg what you are working on or where you feel stuck. Marg will ask a few questions first, then suggest one small next step.',
+      label:'Start here', cta:'Start a chat →', action:{ destination:'chat' }
+    };
+  }
   loadPendingDiagnosticExercise();
   loadActiveGeneratedExercise();
   if (typeof loadActiveMentorPlan === 'function') loadActiveMentorPlan();
@@ -36617,6 +36778,7 @@ function renderHomePriorityStrip() {
   }
   if (!strip || !list) return;
   list.innerHTML = '';
+  if (!margHomeCatWorkspaceActive()) { strip.classList.remove('visible'); return; }
   if (!mentorExecutionLoop || !mentorExecutionLoop.loaded) { strip.classList.remove('visible'); return; }
   var sectionOrder = ['varc','dilr','qa','mock'];
   var openStatuses = ['evidence_ready','in_progress','generating','ready'];

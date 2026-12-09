@@ -202,6 +202,7 @@ const files = (process.env.MARG_FILES || [
   'marg-knowledge.js',
   'marg-knowledge-client.js',
   'marg-response-verifier.js',
+  'marg-cat-loader.js',
   'chat-topics.js',
   'study-context.js',
   'question-library.js',
