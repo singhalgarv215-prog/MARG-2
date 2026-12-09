@@ -3,3 +3,6 @@ staging-config.local.js
 
 # Generated frontend-only Vercel artifact. Rebuild from frontend-artifact.json.
 dist/
+
+# Wrangler local state
+.wrangler/

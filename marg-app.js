@@ -20575,7 +20575,10 @@ async function runHypothesisExperimentLoopTests() {
     );
 
     // 6c. resume: the saved test comes back as the same exercise for the same hypothesis, without a model call
+    var priorHomeScope = margActiveScope;
+    margActiveScope = { kind:'goal', domain:'cat', goalKind:'exam', goalTitle:'CAT' };
     var home = buildHomeRecommendation();
+    margActiveScope = priorHomeScope;
     modelCalls.length = 0;
     scriptDraft(durable);
     homeRecommendationAction = home && home.action;
@@ -28259,6 +28262,8 @@ async function runReliabilityRepairTests() {
   alignUpcomingQuestionWithLearning(practiceData.qa, 'qa');
   var nextItem = practiceData.qa.questions[1];
   check('the next exercise stays on the missed skill', !!nextItem && practiceSkillOf(nextItem) === practiceSkillOf(alloy) && nextItem.q !== alloy.q && !/election/i.test(nextItem.q));
+  var priorReliabilityScope = margActiveScope;
+  margActiveScope = { kind:'goal', domain:'cat', goalKind:'exam', goalTitle:'CAT' };
   var home = buildHomeRecommendation();
   check('home leaves the generic stuck-score card', home.title.indexOf('Not sure why') === -1 && /observation|evidence/i.test(home.title + ' ' + home.copy));
   var turn = buildMentorTurnContext('What should I practise next?', { diagnosis:{ intent:'general_mentor', submittedAnswerText:'What should I practise next?' }, directive:'' });
@@ -28267,7 +28272,9 @@ async function runReliabilityRepairTests() {
   var measured = loadLearningRecord();
   check('one correct fresh item is not mastery', !!(measured.outcome && measured.outcome.correct === true && measured.outcome.mastery === false));
   var measuredHome = buildHomeRecommendation();
+  margActiveScope = priorReliabilityScope;
   check('home says the fresh correct item is not mastery', /not mastery/i.test(measuredHome.title));
+  check('outside a CAT goal, home is goal-neutral and shows no CAT evidence or section names', (function(){ var neutral = buildHomeRecommendation(); return !/\b(CAT|VARC|DILR|QA|mock|score)\b/i.test(neutral.title + ' ' + neutral.copy + ' ' + neutral.label + ' ' + neutral.cta); })());
 
   noteLearningReport('I do not understand why the percentage base changes.');
   var concept = loadLearningRecord();
@@ -36490,7 +36497,22 @@ function openLearningEvidenceExercise() {
   return false;
 }
 
+/* Home is goal-neutral. CAT practice evidence, the weekly CAT priorities and the CAT-flavoured prompts below
+   appear only while a CAT goal is the active goal; otherwise Home offers a plain next step for any goal. */
+function margHomeCatWorkspaceActive() {
+  try {
+    return typeof MargCatLoader !== 'undefined' && !!margActiveScope && MargCatLoader.shouldLoad(margActiveScope) === true;
+  } catch (_error) { return false; }
+}
+
 function buildHomeRecommendation() {
+  if (!margHomeCatWorkspaceActive()) {
+    return {
+      title:'What would you like help with today?',
+      copy:'Tell Marg what you are working on or where you feel stuck. Marg will ask a few questions first, then suggest one small next step.',
+      label:'Start here', cta:'Start a chat →', action:{ destination:'chat' }
+    };
+  }
   loadPendingDiagnosticExercise();
   loadActiveGeneratedExercise();
   if (typeof loadActiveMentorPlan === 'function') loadActiveMentorPlan();
@@ -36617,6 +36639,7 @@ function renderHomePriorityStrip() {
   }
   if (!strip || !list) return;
   list.innerHTML = '';
+  if (!margHomeCatWorkspaceActive()) { strip.classList.remove('visible'); return; }
   if (!mentorExecutionLoop || !mentorExecutionLoop.loaded) { strip.classList.remove('visible'); return; }
   var sectionOrder = ['varc','dilr','qa','mock'];
   var openStatuses = ['evidence_ready','in_progress','generating','ready'];

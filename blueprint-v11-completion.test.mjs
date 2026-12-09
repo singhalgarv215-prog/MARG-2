@@ -111,7 +111,13 @@ check('WP8 CAT loader is explicit and never loads on General', () => {
 });
 check('WP8 index contains no eager CAT implementation scripts', () => {
   const html=read('index.html');
-  ['chat-topics.js','study-context.js','question-library.js','marg-training.js','slash-tools.js','time-mock-blueprints.js','cat-bank-verification.js'].forEach(name=>assert.doesNotMatch(html,new RegExp('<script[^>]+src="/'+name.replace('.','\\.'))));
+  ['study-context.js','question-library.js','marg-training.js','slash-tools.js','time-mock-blueprints.js','cat-bank-verification.js'].forEach(name=>assert.doesNotMatch(html,new RegExp('<script[^>]+src="/'+name.replace('.','\\.'))));
+});
+check('WP8 chat-topics.js is the general thread manager: eager in index, never behind the CAT loader', () => {
+  /* New chat and the chat list live in chat-topics.js. Lazy-loading it left New chat undefined and the chat list empty for General chat. */
+  assert.match(read('index.html'),/<script[^>]+src="\/chat-topics\.js/);
+  assert.ok(!CatLoader.ASSETS.some(asset=>/chat-topics\.js/.test(asset)));
+  assert.match(read('chat-topics.js'),/function createQuickTopicChat\s*\(/);
 });
 check('WP8 new universal modules contain no CAT-specific identifiers', () => {
   ['marg-user-controls.js','marg-observability.js','marg-adult-gate.js','marg-follow-through.js','marg-response-verifier.js','marg-knowledge.js'].forEach(name=>assert.doesNotMatch(read(name),/\bCAT\b|\bVARC\b|\bDILR\b|\bQA\b/,name));
