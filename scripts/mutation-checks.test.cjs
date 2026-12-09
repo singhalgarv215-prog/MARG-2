@@ -10,7 +10,7 @@ const result=spawnSync(process.execPath,[script],{cwd:path.resolve(__dirname,'..
 process.stdout.write(String(result.stdout||''));process.stderr.write(String(result.stderr||''));
 if(result.error)throw result.error;
 if(result.status!==0)process.exit(result.status||1);
-if(!/MUTATION RESULT: (?:7[0-9]|[89]\d+) mutations, 0 survivors, 0 errored\./.test(result.stdout||''))throw new Error('mutation result was incomplete or treated an errored mutation as killed');
+if(!/MUTATION RESULT: (?:7[0-9]|[89]\d+|[1-9]\d{2,}) mutations, 0 survivors, 0 errored\./.test(result.stdout||''))throw new Error('mutation result was incomplete or treated an errored mutation as killed');
 if(/ERRORED /.test(result.stdout||''))throw new Error('mutation run contained an errored mutation');
 const total=Number((String(result.stdout||'').match(/MUTATION RESULT: (\d+) mutations/)||[])[1]);
 console.log('RESULT '+total+' real mutation checks passed');

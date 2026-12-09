@@ -22,14 +22,13 @@ function check(name, passed) {
 const cssStart = app.indexOf("style.id = 'qcard-styles';");
 const css = app.slice(cssStart, app.indexOf('document.head.appendChild(style);', cssStart));
 const sizes = [...css.matchAll(/font-size:(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]));
-const chipCss = html.slice(html.indexOf('#composer-chips{'), html.indexOf('</style>', html.indexOf('#composer-chips{')));
 
 check('C1 the card is switched on as shipped', /var BETA_INLINE_CARDS = true;/.test(app));
 check('C2 every font size in the card styles is 15px or larger', sizes.length >= 8 && sizes.every((size) => size >= 15), JSON.stringify(sizes));
-check('C3 the chip text is 15px or larger and the chip is a tappable size', /font-size:15px/.test(chipCss) && /min-height:4\d px|min-height:40px/.test(chipCss.replace(/\s/g, '')));
+check('C3 the composer has no chip row under it (the "Give me a question" chip was removed on request): no chip styles remain in the page', !/#composer-chips|#question-chip/.test(html));
 check('C4 the card cannot be wider than the screen: it is capped at 100%, wraps long words and has no fixed pixel width except the 24px letter badge', /\.qcard\{[^}]*max-width:560px/.test(css) && /@media\(max-width:600px\)\{\.qcard\{max-width:100%/.test(css) && /overflow-wrap:anywhere/.test(css) && [...css.matchAll(/[^-]width:(\d+)px/g)].every((match) => Number(match[1]) <= 24));
 check('C5 options are buttons with a tap height of at least 44px and the check button too', /\.qcard-opt\{[^}]*min-height:48px/.test(css) && /\.qcard-check,\.qcard-action\{[^}]*min-height:44px/.test(css));
-check('C6 the "Give me a question" chip sits beside the composer and opens the card chooser', /id="composer-chips"/.test(html) && /id="question-chip"[^>]*onclick="openQuestionChip\(\)"/.test(html) && html.indexOf('id="composer-chips"') > html.indexOf('id="input-row"') && html.indexOf('id="composer-chips"') < html.indexOf('id="composer-status"'));
+check('C6 the chip is gone from the composer, but the question card chooser is still reachable from the /question command and openQuestionChip is still defined', !/id="composer-chips"|id="question-chip"/.test(html) && /function openQuestionChip\(/.test(app) && /id:'question', command:'\/question'/.test(slash));
 check('C7 the question tool is registered as a slash command and in the tool opener', /id:'question', command:'\/question'/.test(slash) && /id === 'question'\) showQuestionCardConfigurator/.test(slash) && /requestQuestionCard\(\{ topic:topic\.select\.value \}\)/.test(slash));
 check('C8 the older Practice screen and its entry points are all still present', ['id="practice-tab"', 'id="ptab-rc"', 'id="ptab-qa"'].every((needle) => html.includes(needle)) && ['function loadDailyPractice(', 'function renderPractice(', 'function selectAnswer(', 'function showPracticeSummary('].every((needle) => app.includes('async ' + needle) || app.includes('\n' + needle)) && /get\('tab'\) === 'practice'/.test(app));
 check('C9 the /practice command and its timed-test forms are untouched', /id:'practice', command:'\/practice'/.test(slash) && /window\.startTimedTest\('qa'/.test(slash) && /window\.startTimedTest\('dilr'/.test(slash));
