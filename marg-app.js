@@ -965,6 +965,26 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich em{color:var(--text-muted)}' +
     '.mentor-rich .mentor-code{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:12px 14px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-rich .mentor-code code{display:block;white-space:pre;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
+    '.marg-cite{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin:0 1px 0 3px;padding:0 5px;border-radius:9px;background:rgba(201,168,76,.16);border:1px solid rgba(201,168,76,.32);color:var(--gold-light);font:600 11px/1 "DM Sans",sans-serif;text-decoration:none;vertical-align:2px;transition:background .15s ease}' +
+    '.marg-cite:hover,.marg-cite:focus-visible{background:rgba(201,168,76,.32);outline:none}' +
+    '.marg-cites{white-space:nowrap}' +
+    '.marg-research{display:block;max-width:100%;margin:2px 0 14px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#121212;overflow:hidden}' +
+    '.marg-research>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;cursor:pointer;color:#d8d4cc;font:600 14px/1.3 "DM Sans",sans-serif;list-style:none}' +
+    '.marg-research>summary::-webkit-details-marker{display:none}' +
+    '.marg-research>summary::after{content:"▾";margin-left:auto;color:#8e8a83;transition:transform .15s ease}' +
+    '.marg-research:not([open])>summary::after{transform:rotate(-90deg)}' +
+    '.marg-research-icon{color:var(--gold-light);font-size:16px}' +
+    '.marg-research-body{padding:0 14px 12px;display:flex;flex-direction:column;gap:6px}' +
+    '.marg-research-label{margin-top:4px;color:#8e8a83;font:700 11px/1.2 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}' +
+    '.marg-research-queries{display:flex;flex-wrap:wrap;gap:6px}' +
+    '.marg-research-q{max-width:100%;padding:5px 10px;border-radius:999px;background:#1b1b1b;border:1px solid rgba(255,255,255,.08);color:#c9c5bd;font-size:13px;line-height:1.35;overflow-wrap:anywhere}' +
+    '.marg-research-sources{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}' +
+    '.marg-research-source{display:flex;align-items:flex-start;gap:10px;min-height:40px;padding:8px 10px;border-radius:10px;background:#181818;border:1px solid rgba(255,255,255,.07);color:inherit;text-decoration:none}' +
+    '.marg-research-source:hover,.marg-research-source:focus-visible{border-color:rgba(201,168,76,.4);outline:none}' +
+    '.marg-research-num{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:rgba(201,168,76,.16);color:var(--gold-light);font:600 11px/20px "DM Sans",sans-serif;text-align:center}' +
+    '.marg-research-text{display:flex;flex-direction:column;min-width:0;gap:1px}' +
+    '.marg-research-site{color:#f0ede6;font-size:14px;font-weight:600;overflow-wrap:anywhere}' +
+    '.marg-research-title{color:#a39f97;font-size:13px;line-height:1.35;overflow-wrap:anywhere}' +
     '.mentor-rich .mentor-quote{margin:8px 0 12px;padding:2px 0 2px 14px;border-left:3px solid rgba(201,168,76,.45);color:var(--text-muted)}' +
     '.mentor-equation{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-equation code{display:inline-block;white-space:nowrap;overflow-wrap:normal;word-break:normal;font:16px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
@@ -9018,11 +9038,30 @@ function shouldUseWebGrounding(message, diagnosis) {
   // from the evidence they supplied, not a live-source lookup. Previously the
   // provider name plus the word "question" accidentally forced web grounding.
   if (isPersonalMockPerformanceQuestion(text)) return false;
+  // A real question about the outside world is researched, not answered from
+  // memory alone. The model still decides which searches to run.
+  if (isResearchWorthyQuestion(message, diagnosis)) return true;
   var externalSource = /\b(?:arun sharma|quantitative aptitude for cat|mba wallah|cracku|ims|simcats?|aimcats?|career launcher|unacademy|2iim|rodha|takshzila|youtube|amazon|flipkart|aeon|the hindu|indian express)\b/.test(text) || /\btime(?:'s)?\s+(?:aimcats?|material|portal|course|booklet|mock series)\b/.test(text);
   var sourceSpecificFact = /\b(?:book|edition|chapter|index|contents|table of contents|topic|module|playlist|course|section|exercise|questions?|where|available|syllabus|sequence|order|buy|purchase|subscribe|worth|better|compare|quality|difficulty|answer key|read|newspaper|magazine|editorial|daily)\b/.test(text);
   if (externalSource && sourceSpecificFact) return true;
   var currentExternalFact = /\b(?:latest|current|currently|today|this year|202[4-9])\b/.test(text) && /\b(?:book|edition|chapter|index|contents|registration|exam date|admit card|fee|fees|eligibility|cutoff|cut-off|schedule|notification|result date|rules?|policy|model|price)\b/.test(text);
   return currentExternalFact || /\b(?:cat|iim)\b[\s\S]{0,60}\b(?:registration|exam date|admit card|fee|fees|eligibility|pattern|duration|cutoff|cut-off|criteria|policy|schedule|notification|result date)\b/.test(text);
+}
+
+// Heuristic, not a script: it only decides whether to switch the search tool on.
+// Small talk, short replies, sums, writing tasks, photos and a student's own
+// results never search. A first-person message searches only if it also asks
+// for outside facts (a comparison, a rule, a price, evidence).
+function isResearchWorthyQuestion(message, diagnosis) {
+  var value = String(message || '').trim();
+  if (value.length < 35 || value.split(/\s+/).length < 7) return false;
+  if (diagnosis && (diagnosis.deliverableType || diagnosis.hasImage || diagnosis.responseShape === 'study')) return false;
+  if (/^[\d\s+\-*/().,=x×÷%^]+$/i.test(value)) return false;
+  var asks = /\?|^(?:what|why|how|which|who|when|where|is|are|does|do|did|can|could|should|would|compare|explain|tell me|find|list|give me|recommend|suggest|show me|describe|summari[sz]e)\b/i.test(value);
+  if (!asks) return false;
+  var firstPerson = /^(?:i|i'm|i am|i've|i have|my)\b/i.test(value);
+  var outsideFacts = /\b(?:compare|versus|vs\.?|difference|latest|current|price|cost|fees?|rules?|eligib\w*|scheme|policy|law|rate|rates|best|statistics|data|study|studies|research|evidence|how many|how much|worth it|pros and cons)\b/i.test(value);
+  return firstPerson ? outsideFacts : true;
 }
 
 function isPersonalMockPerformanceQuestion(message) {
@@ -9060,6 +9099,12 @@ function stripGroundingSourceMarker(text) {
 }
 
 function appendGroundingSources(response, payload) {
+  if (typeof MargSources !== 'undefined' && MargSources) {
+    var info = MargSources.parse(payload);
+    if (!info.sources.length && !info.queries.length) return response;
+    var cited = info.sources.length ? MargSources.annotate(String(response || ''), info) : String(response || '');
+    return cited.replace(/\s+$/, '') + '\n\n' + MargSources.encodeMarker(info);
+  }
   var sources = getGeminiGroundingSources(payload);
   if (!sources.length) return response;
   return String(response || '').replace(/\s+$/, '') + '\n\n[MARG_SOURCES:' + encodeURIComponent(JSON.stringify(sources)) + ']';
@@ -9067,6 +9112,18 @@ function appendGroundingSources(response, payload) {
 
 function renderGroundingSourcesForChat(text) {
   var value = String(text || '');
+  if (typeof MargSources !== 'undefined' && MargSources) {
+    var found = null;
+    var body = value.replace(MARG_GROUNDING_SOURCE_PATTERN, function(_marker, encoded) {
+      found = MargSources.decodeMarker(encoded);
+      return '';
+    });
+    if (found && (found.sources.length || found.queries.length)) {
+      ensureMentorRichTextStyles();
+      return (MargSources.renderResearchBox(found) + MargSources.renderCitations(body, found)).replace(/\n{3,}/g, '\n\n').trim();
+    }
+    return MargSources.renderCitations(body, { sources: [] }).replace(/\n{3,}/g, '\n\n').trim();
+  }
   var rendered = value.replace(MARG_GROUNDING_SOURCE_PATTERN, function(_marker, encoded) {
     var sources = [];
     try { sources = JSON.parse(decodeURIComponent(encoded)); } catch(e) { return ''; }

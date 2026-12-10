@@ -12,7 +12,7 @@
     return[
       {id:'understand',label:options.hasImage?'Reading your photo':'Reading your message'},
       {id:'context',label:'Looking at your saved context and files'},
-      {id:'write',label:options.webGrounded?'Checking sources and writing your answer':'Writing your answer'},
+      {id:'write',label:options.webGrounded?'Searching the web and checking sources':'Writing your answer'},
       {id:'check',label:'Checking the answer before showing it'}
     ];
   }

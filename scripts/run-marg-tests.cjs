@@ -214,6 +214,8 @@ const files = (process.env.MARG_FILES || [
   'dilr-engine.js',
   'cat-bank-verification.js',
   'marg-vision.js',
+  'marg-reply-format.js',
+  'marg-sources.js',
   'marg-app.js'
 ].join(',')).split(',');
 
