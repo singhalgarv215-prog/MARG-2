@@ -35,4 +35,31 @@ check('AD3 the guidance is attached to the turn context the model receives', () 
   assert.match(extract('buildMargAdaptiveTurnContext'), /discouragementGuidance\(/);
 });
 
+check('AD4 plausible one-word topics are guided to the model while the local guard stays narrow', () => {
+  assert.match(extract('buildMargAdaptiveTurnContext'), /oneWordTopicGuidance\(/);
+  const shortGuard = extract('ambiguousShortInputClarification');
+  assert.match(shortGuard, /noVowel \|\| repeatedKey/);
+  assert.doesNotMatch(shortGuard, /return 'I may be reading[\s\S]*What did you mean\?';\s*\n}\s*$/);
+});
+
+check('AD5 current CAT duration questions are no longer answered by the pre-model fixed handler', () => {
+  const send = extract('sendMessage');
+  assert.doesNotMatch(send, /maybeHandleDirectTask\(text\) \|\| maybeHandleCatDurationQuestion\(text\)/);
+  assert.match(send, /maybeHandleStopSummary\(text\) \|\| maybeHandleDirectTask\(text\)/);
+});
+
+check('AD6 active length instructions adapt to the task without a hard sentence or word target', () => {
+  assert.doesNotMatch(app, /Your replies run one to three sentences by default/);
+  const turnContract = app.slice(app.indexOf('function describeTurnResponseContract'), app.indexOf('function removeMentorProcessMetaLanguage'));
+  assert.doesNotMatch(turnContract, /about 40-90 words/);
+  assert.match(turnContract, /Match the response length to the work required/);
+});
+
+check('AD7 a valid model ending is parsed before fallback selection', () => {
+  const apply = extract('applyConversationClose');
+  assert.match(apply, /parseModelConversationClose\(text\)/);
+  assert.match(apply, /if \(modelClose\)/);
+  assert.match(extract('conversationCloseInstruction'), /write the fitting ending yourself/);
+});
+
 console.log('RESULT ' + passed + ' adaptive-chat checks passed (extracted functions; no live model)');

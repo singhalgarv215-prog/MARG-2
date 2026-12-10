@@ -4538,9 +4538,7 @@ If a student asks for a timetable, do not invent one from generic assumptions. S
 
 For one suggested next action, let the student choose: right now, later today or tomorrow. Never default to tomorrow. Skip this only when they already gave the timing; “what should I do today?” authorises a task for today.
 
-Your replies run one to three sentences by default. You go longer only when someone's actually asked for an explanation or a full plan — if you're writing four sentences and two of them aren't doing anything, cut them.
-
-LENGTH CONTRACT: Normal replies are 40-90 words when that is sufficient. Use short sentences and line breaks. A requested complete roadmap, full timetable, multi-question answer check, worked solution, or concept explanation may be longer because completeness matters more than artificial brevity. Even then, remove introductions, repetition and generic encouragement. Never stop mid-component or mid-sentence merely to satisfy the usual short-response target.
+LENGTH CONTRACT: Match length to the task and the user’s explicit request. A quick acknowledgement may be one line; a roadmap, timetable, multi-question answer check, worked solution or concept explanation must be long enough to be complete. Use short sentences and line breaks, remove introductions and repetition, and never stop mid-component or mid-sentence to satisfy an artificial word or sentence target.
 
 PLAIN LANGUAGE CONTRACT: A CAT student must understand every reply on the first read. Use everyday English, short sentences and one idea at a time. Prefer "mental tiredness" to "cognitive fatigue", "the clue that gives you a starting point" to "entry anchor", "the reason" to "mechanism", "spotting the method" to "retrieval", and "your practice mix does not match the mock" to "distribution mismatch". Avoid clinical or consultant-like language such as execution cascade, cognitive load, working-memory degradation, commitment escalation, constraint density, calibration and cognitive contamination. If a technical CAT term is genuinely useful, explain it immediately with a tiny example. Never use impressive wording when a simpler sentence says the same thing.
 
@@ -4821,7 +4819,7 @@ function margThreadContextCacheKey() {
 
 function margThreadContextHistoryRows(history) {
   return (Array.isArray(history) ? history : []).filter(function(item) {
-    return item && (item.role === 'user' || item.role === 'assistant') && !isInternalMemoryMessage(item) && String(item.content || '').trim();
+    return item && (item.role === 'user' || item.role === 'assistant') && shortInputRowMatchesActiveScope(item) && !isInternalMemoryMessage(item) && String(item.content || '').trim();
   });
 }
 
@@ -5455,7 +5453,7 @@ function buildMargFollowThroughPromptContract() {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message);
+  return buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -6267,7 +6265,7 @@ function runPersonalAssertionIntegrityTests() {
       check('clear one-word answer bypasses the live ambiguity handler: ' + testCase.answer, clarification === '' && maybeHandleAmbiguousShortInput(testCase.answer) === false, clarification);
     });
     conversationHistory = [{ role:'assistant', content:'Tell me more about that.' }];
-    check('genuinely ambiguous one-word input still asks for clarification', !!ambiguousShortInputClarification('Florp.'), ambiguousShortInputClarification('Florp.'));
+    check('obvious consonant-only gibberish still asks for clarification', !!ambiguousShortInputClarification('Zqxvpl.'), ambiguousShortInputClarification('Zqxvpl.'));
   } catch (error) {
     check('memory extraction integrity suite completed without unexpected exception', false, error && error.stack || error);
   } finally {
@@ -6394,21 +6392,29 @@ async function runShortAnswerInterceptionTests() {
       input.value = answer;
       var before = capturedRequests.length;
       await sendMessage(false);
-      check(name, capturedRequests.length === before && rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify({ requests:capturedRequests.length - before, rendered:rendered }));
+      check(name, capturedRequests.length === before && rendered.some(function(item) { return /What did you mean|Did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify({ requests:capturedRequests.length - before, rendered:rendered }));
     }
-    await expectClarification('older question cannot override a newer topic turn', 'Pune', [
+    await sendThroughLivePath({ answer:'Pune', question:'Switch topics. I need help pricing the product.' }, true, [
       { role:'assistant', content:'Which city should the travel plan use?' },
       { role:'user', content:'Switch topics. I need help pricing the product.' }
     ]);
-    await expectClarification('short input with no preceding question remains ambiguous', 'Mumbai', [{ role:'assistant', content:'The launch outline is ready.' }]);
+    var recursionRequest = await sendThroughLivePath({ answer:'Recursion', question:'The launch outline is ready.' }, true, [{ role:'assistant', content:'The launch outline is ready.' }]);
+    check('a standalone real topic carries adaptive one-word guidance to the model', /ONE-WORD TOPIC/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})) && /likely topic, name, place or concept/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})), JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {}));
     await expectClarification('gibberish with no preceding question remains ambiguous', 'Zqxvpl', [{ role:'assistant', content:'The launch outline is ready.' }]);
-    await expectClarification('a one-word place does not answer an explanatory why question', 'Pune', [{ role:'assistant', content:'Why did the launch fail?' }]);
+    await expectClarification('an obvious typo gets a focused clarification', 'bosy', [{ role:'assistant', content:'The launch outline is ready.' }]);
+    await sendThroughLivePath({ answer:'Pune', question:'Why did the launch fail?' }, true, [{ role:'assistant', content:'Why did the launch fail?' }]);
     margActiveScope = { kind:'goal', goalId:'goal-short-b' };
-    await expectClarification('a question from another goal cannot authorize the short answer', 'Friday', [{ role:'assistant', content:'When is this goal due?', goalId:'goal-short-a' }]);
+    var otherGoalBefore = capturedRequests.length;
+    await sendThroughLivePath({ answer:'Friday', question:'Friday' }, true, [{ role:'assistant', content:'When is this goal due?', goalId:'goal-short-a' }]);
+    var otherGoalText = JSON.stringify(capturedRequests[otherGoalBefore] && capturedRequests[otherGoalBefore].contents || []);
+    check('a question from another goal does not enter the model request as current context', otherGoalText.indexOf('Friday') !== -1 && otherGoalText.indexOf('When is this goal due?') === -1, otherGoalText);
     margActiveScope = null;
     margActiveThreadId = 'thread-short-current';
     margThreadStates['thread-short-current'] = { contextIdentity:'short-answer-current' };
-    await expectClarification('a question from another thread cannot authorize the short answer', 'Friday', [{ role:'assistant', content:'When is this due?', threadId:'thread-short-other' }]);
+    var otherThreadBefore = capturedRequests.length;
+    await sendThroughLivePath({ answer:'Friday', question:'Friday' }, true, [{ role:'assistant', content:'When is this due?', threadId:'thread-short-other' }]);
+    var otherThreadText = JSON.stringify(capturedRequests[otherThreadBefore] && capturedRequests[otherThreadBefore].contents || []);
+    check('a question from another thread does not enter the model request as current context', otherThreadText.indexOf('Friday') !== -1 && otherThreadText.indexOf('When is this due?') === -1, otherThreadText);
     margActiveThreadId = 'legacy';
 
     var queuedAsk = null;
@@ -6426,11 +6432,33 @@ async function runShortAnswerInterceptionTests() {
     queuedAsk = null;
     conversationHistory = [{ role:'assistant', content:'The plan is ready.' }];
     rendered = [];
-    window._askMargQuestion = 'Mumbai';
+    window._askMargQuestion = 'Recursion';
+    var topicAskBefore = capturedRequests.length;
+    var topicAskAccepted = deliverAskMargQuestion();
+    if (queuedAsk) await queuedAsk();
+    var topicAskRequest = capturedRequests[topicAskBefore];
+    check('Ask-MARG sends a context-free real topic to the model', topicAskAccepted === true && !!topicAskRequest && /Recursion/.test(JSON.stringify(topicAskRequest.contents || [])) && !rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify(rendered));
+
+    conversationHistory = [{ role:'assistant', content:'The earlier task is complete.' }];
+    onboardingComplete = true;
+    isLoading = false;
+    lastSentMessage = '';
+    lastSentAt = 0;
+    rendered = [];
+    input.value = 'How long is CAT 2026?';
+    var durationBefore = capturedRequests.length;
+    await sendMessage(false);
+    var durationRequest = capturedRequests[durationBefore];
+    check('a current CAT duration question reaches the model with web grounding instead of the dated local reply', !!durationRequest && durationRequest.margWebGrounding === true && !rendered.some(function(item) { return /For CAT 2025|160 minutes|3-hour paper/.test(item.value); }), JSON.stringify({ grounding:durationRequest && durationRequest.margWebGrounding, rendered:rendered }));
+
+    queuedAsk = null;
+    conversationHistory = [{ role:'assistant', content:'The plan is ready.' }];
+    rendered = [];
+    window._askMargQuestion = 'Zqxvpl';
     var blockedAskBefore = capturedRequests.length;
     var askBlocked = deliverAskMargQuestion();
     if (queuedAsk) await queuedAsk();
-    check('Ask-MARG clarifies a context-free short input instead of discarding it', askBlocked === true && capturedRequests.length === blockedAskBefore && rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify(rendered));
+    check('Ask-MARG still clarifies context-free gibberish', askBlocked === true && capturedRequests.length === blockedAskBefore && rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify(rendered));
   } catch (error) {
     check('short-answer interception suite completed without unexpected exception', false, error && error.stack || error);
   } finally {
@@ -9044,8 +9072,8 @@ function shouldUseWebGrounding(message, diagnosis) {
   var externalSource = /\b(?:arun sharma|quantitative aptitude for cat|mba wallah|cracku|ims|simcats?|aimcats?|career launcher|unacademy|2iim|rodha|takshzila|youtube|amazon|flipkart|aeon|the hindu|indian express)\b/.test(text) || /\btime(?:'s)?\s+(?:aimcats?|material|portal|course|booklet|mock series)\b/.test(text);
   var sourceSpecificFact = /\b(?:book|edition|chapter|index|contents|table of contents|topic|module|playlist|course|section|exercise|questions?|where|available|syllabus|sequence|order|buy|purchase|subscribe|worth|better|compare|quality|difficulty|answer key|read|newspaper|magazine|editorial|daily)\b/.test(text);
   if (externalSource && sourceSpecificFact) return true;
-  var currentExternalFact = /\b(?:latest|current|currently|today|this year|202[4-9])\b/.test(text) && /\b(?:book|edition|chapter|index|contents|registration|exam date|admit card|fee|fees|eligibility|cutoff|cut-off|schedule|notification|result date|rules?|policy|model|price)\b/.test(text);
-  return currentExternalFact || /\b(?:cat|iim)\b[\s\S]{0,60}\b(?:registration|exam date|admit card|fee|fees|eligibility|pattern|duration|cutoff|cut-off|criteria|policy|schedule|notification|result date)\b/.test(text);
+  var currentExternalFact = /\b(?:latest|current|currently|today|this year|202[4-9])\b/.test(text) && /\b(?:book|edition|chapter|index|contents|registration|exam date|admit card|fee|fees|eligibility|cutoff|cut-off|schedule|notification|result date|rules?|policy|model|price|duration)\b/.test(text);
+  return currentExternalFact || /\b(?:cat|iim)\b[\s\S]{0,60}\b(?:registration|exam date|admit card|fee|fees|eligibility|pattern|duration|cutoff|cut-off|criteria|policy|schedule|notification|result date)\b/.test(text) || /\b(?:how long|duration|how many (?:hours?|minutes?))\b[\s\S]{0,60}\b(?:cat|iim|exam|paper)\b/.test(text);
 }
 
 // Heuristic, not a script: it only decides whether to switch the search tool on.
@@ -9721,7 +9749,11 @@ function buildImageUserMessageHtml(text, attachments) {
 }
 
 function buildHistoryWithImageAttachment(history, attachments, userText, diagnosis, extras) {
-  var requestHistory = cleanHistory(history || []).slice();
+  // Conversation stores can contain rows restored for another thread or goal.
+  // Scope them before either the raw history or the context packet is built so
+  // a short standalone topic cannot revive an unrelated question.
+  var scopedHistory = (history || []).filter(function(item) { return shortInputRowMatchesActiveScope(item); });
+  var requestHistory = cleanHistory(scopedHistory).slice();
   var threadPacket = diagnosis && diagnosis.margIntelligence && diagnosis.margIntelligence.threadContextPacket;
   if (threadPacket && !(diagnosis && diagnosis.retainedLearningTask)) {
     var scopedThreadPacket = margThreadContextForTurn(threadPacket, diagnosis && diagnosis.margIntelligence);
@@ -25530,10 +25562,10 @@ function describeTurnResponseContract(message, diagnosis) {
   var presentation = decideMentorPresentation(message, diagnosis, shape, budget);
   shape = presentation.shape;
   budget = presentation.budget;
-  var shapeLine = shape === 'short' ? 'Keep this reply to a few sentences.'
+  var shapeLine = shape === 'short' ? 'Answer directly and proportionately; one line is enough when it completes the request.'
     : shape === 'complete' ? 'Finish the requested explanation, check or solution.'
       : shape === 'plan' ? 'Give the full plan that was requested.'
-        : 'Use a normal mentoring reply, about 40-90 words, unless the requested explanation needs the next sentence to finish.';
+        : 'Match the response length to the work required. Be concise, but finish every necessary explanation or action.';
   var questionLine = budget === 0 ? 'Question budget: 0. Do not ask a question. A [[MARG_NEXT]] next step is allowed and is not a question.' : 'Question budget: 1. Ask at most one question, and only if its answer changes the next action. A [[MARG_NEXT]] next step does not count as that question.';
   var suppliedLine = supplied
     ? 'Supplied material outranks section coaching. Solve or review the supplied image, stem or pasted set, including DILR. Do not invent a new DILR set.'
@@ -26778,13 +26810,15 @@ function decideConversationClose(message, diagnosis, budget) {
 }
 
 function conversationCloseInstruction(close) {
-  if (!close || close.kind === 'none') return 'Ending: this turn already has its own next step. Do not append a stock menu or “anything else?”.';
-  var payload = JSON.stringify({ kind:close.kind, pattern:close.pattern, line:close.line || '', options:(close.options || []).slice(0, 3) });
-  if (close.kind === 'stop') return 'Ending: stop. One line that leaves the conversation. No question, no new topic, and no scheduled task. Use [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
-  if (close.kind === 'unresolved' && close.pattern === 'diagnostic') return 'Ending: unresolved. Give the partial help first, then this one question inside [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]. Do not ask anything else.';
-  if (close.kind === 'uncertain') return 'Ending: uncertain. Do not ask whether it helped. Verify with this no-hint check: [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
-  if (close.kind === 'unresolved') return 'Ending: the question budget for this problem is used. Do not ask another question. Offer this next step: [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
-  return 'Ending: resolved from this turn’s evidence. One specific bridge, not “anything else?”. Use [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
+  if (!close || close.kind === 'none') return 'Ending: choose the natural ending for this answer. A complete answer may end with no follow-up. Do not append a stock menu, “anything else?”, or “did that help?”.';
+  if (close.kind === 'stop') return 'Ending: stop in one natural line. No question, no options, no new topic, no scheduled task, and no [[MARG_NEXT]] block.';
+  var purpose = close.kind === 'uncertain'
+    ? 'If a check is genuinely useful, make it a specific no-hint check grounded in this turn.'
+    : close.kind === 'unresolved' && close.pattern === 'diagnostic'
+      ? 'If one missing answer changes the help, ask one focused question grounded in the user’s words.'
+      : 'If a next step is genuinely useful, make it specific to this answer and this user.';
+  return 'Ending: write the fitting ending yourself, or use none when the answer is complete. ' + purpose +
+    ' Never use a generic invitation. Ask at most one question in the whole reply. When a visible next-step control is useful, emit exactly one block using this schema with your own concise line and up to three specific options: [[MARG_NEXT]]{"kind":"' + close.kind + '","pattern":"' + (close.pattern || 'adaptive') + '","line":"...","options":["..."]}[[/MARG_NEXT]]. The application fallback is not wording for you to copy.';
 }
 
 function genericMentorCloseSentence(sentence) {
@@ -26821,26 +26855,60 @@ function formatConversationCloseTag(close) {
   return '\n\n[[MARG_NEXT]]' + JSON.stringify({ kind:close.kind, pattern:close.pattern, line:line, options:options }) + '[[/MARG_NEXT]]';
 }
 
+function parseModelConversationClose(text) {
+  var matches = String(text || '').match(/\[\[MARG_NEXT\]\]([\s\S]*?)\[\[\/MARG_NEXT\]\]/gi) || [];
+  if (matches.length !== 1) return null;
+  var inner = matches[0].replace(/^\[\[MARG_NEXT\]\]/i, '').replace(/\[\[\/MARG_NEXT\]\]$/i, '').trim();
+  var parsed;
+  try { parsed = JSON.parse(inner); } catch (error) { return null; }
+  if (!parsed || ['resolved','unresolved','uncertain'].indexOf(String(parsed.kind || '')) === -1) return null;
+  var line = String(parsed.line || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  var options = (Array.isArray(parsed.options) ? parsed.options : []).map(function(option) {
+    return String(option || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  }).filter(Boolean).slice(0, 3);
+  if ((!line && !options.length) || genericMentorCloseSentence(line) || (line.match(/\?/g) || []).length > 1) return null;
+  if (options.some(function(option) { return /\[\[|\]\]|\[OPTIONS:|\[CONTEXT:/i.test(option); })) return null;
+  return { kind:String(parsed.kind), pattern:String(parsed.pattern || 'adaptive').replace(/[^a-z0-9_-]/gi, '').slice(0, 48) || 'adaptive', line:line, options:options };
+}
+
 function applyConversationClose(text, diagnosis) {
   if (!diagnosis || !diagnosis.attachConversationClose) return String(text || '');
   var request = diagnosis.submittedAnswerText || '';
+  var modelClose = parseModelConversationClose(text);
   if (explicitResponseConstraint(request) || wantsBookQuestionSelection(request) || looksLikeBookQuestionSelection(text)) {
     noteConversationAssistantTurn(text, false);
     return String(text || '').replace(/\s*\[\[MARG_NEXT\]\][\s\S]*?\[\[\/MARG_NEXT\]\]/gi, '').trim();
   }
   var close = diagnosis.conversationClose || decideConversationClose(request, diagnosis, diagnosis.questionBudget);
-  if (!close || close.kind === 'none') {
-    noteConversationAssistantTurn(text, false);
-    return String(text || '');
-  }
-  if (close.kind === 'resolved' && replyContradictsAttempt(text)) close = directHelpClose(closeTopicLabel(request, diagnosis), close.pattern);
   var body = stripGenericMentorClose(text);
   var visible = body.replace(/\[\[MARG_NEXT\]\][\s\S]*?\[\[\/MARG_NEXT\]\]/gi, '');
+  var agency = typeof agencyOf === 'function' ? agencyOf(diagnosis) : '';
+  var mustStop = close && close.kind === 'stop' || studentWantsToStopTurn(request) || agency === 'acknowledgement' || agency === 'stop_unsolicited' || agency === 'finished';
+  if (mustStop) {
+    body = visible.replace(/[^.!?\n]*\?\s*/g, '').trim();
+    noteConversationAssistantTurn(body, false);
+    return body;
+  }
+  if (modelClose) {
+    var visibleQuestions = (visible.match(/\?/g) || []).length;
+    if (visibleQuestions && /\?/.test(modelClose.line)) modelClose.line = modelClose.line.replace(/[^.!?]*\?/g, '').trim();
+    if (diagnosis.questionBudget === 0 && /\?/.test(modelClose.line)) modelClose.line = '';
+    if (!modelClose.line && !modelClose.options.length) modelClose = null;
+  }
+  if (modelClose) {
+    var adaptiveTagged = (visible.trim() + formatConversationCloseTag(modelClose)).trim();
+    noteConversationAssistantTurn(adaptiveTagged, true);
+    return adaptiveTagged;
+  }
+  if (!close || close.kind === 'none') {
+    noteConversationAssistantTurn(visible, false);
+    return visible.trim();
+  }
+  if (close.kind === 'resolved' && replyContradictsAttempt(text)) close = directHelpClose(closeTopicLabel(request, diagnosis), close.pattern);
   var alreadySpecific = /\?/.test(visible) || /\b(?:next|tomorrow|similar|check|try)\b/i.test((visible.split(/\n/).pop() || ''));
   if (close.pattern === 'diagnostic' && /\?/.test(visible)) close = { kind:'unresolved', pattern:'diagnostic', line:'', options:close.options || [] };
   if (alreadySpecific && (close.kind === 'resolved' || close.kind === 'uncertain')) close = { kind:close.kind, pattern:close.pattern, line:'', options:close.options || [] };
-  if (close.kind === 'stop') body = visible.replace(/[^.!?\n]*\?\s*/g, '').trim();
-  else body = visible;
+  body = visible;
   var tagged = (body + formatConversationCloseTag(close)).trim();
   noteConversationAssistantTurn(tagged, true);
   return tagged;
@@ -27877,6 +27945,22 @@ async function runConversationEndingTests() {
     var clean = applyMentorResponseGuard('The selling price is 600.', analyzeMentorInput('What is the selling price?'));
     check('a completed answer does not keep duplicate closers or generic options', duplicated === 'The selling price is 600.' && clean === 'The selling price is 600.' && !/\[OPTIONS:|Let me know|Send that question|Try a new situation/i.test(duplicated + '\n' + clean), duplicated + ' || ' + clean);
 
+    var adaptiveDiagnosis = analyzeMentorInput('I understand the formula but I still mix up the base value.');
+    adaptiveDiagnosis.attachConversationClose = true;
+    adaptiveDiagnosis.conversationClose = { kind:'unresolved', pattern:'diagnostic', line:'Which part of percentages is still open?', options:['The setup','The last step','Show the worked example'] };
+    var modelChosenClose = 'Use the original amount as the base before applying the percentage.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"diagnostic","line":"Which number did you treat as the original amount in your last attempt?","options":["I used the first number","I used the larger number"]}[[/MARG_NEXT]]';
+    var adaptiveReply = applyConversationClose(modelChosenClose, adaptiveDiagnosis);
+    check('a specific model-written ending survives instead of being replaced by the canned fallback', /Which number did you treat as the original amount/.test(adaptiveReply) && /I used the first number/.test(adaptiveReply) && !/Which part of percentages|The setup|The last step|Show the worked example/.test(adaptiveReply), adaptiveReply);
+    var closePrompt = conversationCloseInstruction(adaptiveDiagnosis.conversationClose);
+    check('the close instruction gives constraints but not the exact fallback payload', /choose|write|fitting|specific/i.test(closePrompt) && !/Which part of percentages|The setup|The last step|Show the worked example/.test(closePrompt), closePrompt);
+    var fallbackReply = applyConversationClose('Use the original amount as the base before applying the percentage.', adaptiveDiagnosis);
+    check('the fixed close remains available only when the model supplies no ending', /Which part of percentages/.test(fallbackReply) && /The setup/.test(fallbackReply), fallbackReply);
+    var limitedDiagnosis = analyzeMentorInput('Answer in one sentence only: what is NPV?');
+    limitedDiagnosis.attachConversationClose = true;
+    limitedDiagnosis.conversationClose = { kind:'unresolved', pattern:'diagnostic', line:'What part is unclear?', options:['Formula','Meaning'] };
+    var limitedReply = applyConversationClose('NPV is the present value of future cash flows minus the initial investment.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"diagnostic","line":"Which part should we explore?","options":["Formula","Example"]}[[/MARG_NEXT]]', limitedDiagnosis);
+    check('an explicit response limit removes model and fallback endings', limitedReply === 'NPV is the present value of future cash flows minus the initial investment.', limitedReply);
+
     conversationHistory = [
       { role:'user', content:profitStem },
       { role:'assistant', content:'Selling price = 500 × 1.2 = 600.' },
@@ -28214,7 +28298,7 @@ function runConversationCloseTests() {
     { name:'a resolved attempt ends in a specific bridge with taps', passed:resolved.close.kind === 'resolved' && resolved.guarded.indexOf('[[MARG_NEXT]]') !== -1 && resolved.guarded.indexOf('f(x) = 2x') !== -1 && resolved.guarded.indexOf('anything else') === -1 && resolved.guarded.indexOf('Use this on the next') === -1 && /"options":\[/.test(resolved.guarded) },
     { name:'the same ending pattern is not used twice in a row', passed:!!resolved.close.pattern && !!again.close.pattern && again.close.pattern !== resolved.close.pattern && again.close.kind === 'resolved' },
     { name:'an unresolved explanation asks one narrow question', passed:unresolved.close.kind === 'unresolved' && unresolved.close.pattern === 'diagnostic' && (unresolved.guarded.match(/\?/g) || []).length === 1 && unresolved.guarded.indexOf('The setup') !== -1 },
-    { name:'a goodbye closes in one line without a new question', passed:goodbye.close.kind === 'stop' && goodbye.guarded.indexOf('leave it here') !== -1 && goodbye.guarded.indexOf('Please stop') === -1 && goodbye.guarded.indexOf('?') === -1 && goodbye.guarded.indexOf('Anything else') === -1 && /"options":\[\]/.test(goodbye.guarded) },
+    { name:'a goodbye keeps the model-written one-line close without a new question or control block', passed:goodbye.close.kind === 'stop' && /glad that one is finished|good night|got it/i.test(goodbye.guarded) && goodbye.guarded.indexOf('Please stop') === -1 && goodbye.guarded.indexOf('?') === -1 && goodbye.guarded.indexOf('Anything else') === -1 && goodbye.guarded.indexOf('MARG_NEXT') === -1 },
     { name:'a frustrated student gets direct help and no question', passed:frustrated.close.kind === 'unresolved' && frustrated.close.pattern !== 'diagnostic' && frustrated.guarded.indexOf('?') === -1 && frustrated.guarded.indexOf('Does that help') === -1 && frustrated.guarded.indexOf('[[MARG_NEXT]]') !== -1 },
     { name:'got it ends the turn without a new question', passed:gotIt.close.kind === 'none' && gotIt.guarded === 'Got it.' && gotIt.guarded.indexOf('MARG_NEXT') === -1 && gotIt.guarded.indexOf('?') === -1 },
     { name:'just the answer strips the next step', passed:answerOnly.close.kind === 'none' && answerOnly.guarded.indexOf('MARG_NEXT') === -1 && answerOnly.guarded.indexOf('f(x) = 2x') !== -1 },
@@ -28262,7 +28346,7 @@ async function runAuditRepairTests() {
     return applyMentorResponseGuard(reply, analysis.diagnosis);
   }
   var stopped = closed(stop, 'Got it. Have a good night. Anything else?');
-  check('stop does not recycle the student words into a next task', stopped.indexOf('leave it here') !== -1 && stopped.indexOf('Please stop') === -1 && stopped.indexOf('?') === -1);
+  check('stop keeps the model-written acknowledgement without recycling student words into a next task', /Got it|good night/i.test(stopped) && stopped.indexOf('Please stop') === -1 && stopped.indexOf('?') === -1 && stopped.indexOf('MARG_NEXT') === -1);
   check('a hopeless CAT sentence is not turned into a guessed section', directDiscouragementReply(discouraged).indexOf('?') === -1 && directDiscouragementReply(discouraged).indexOf('VARC') === -1 && directDiscouragementReply('I will never clear CAT.').indexOf('bad set') === -1 && parseInChatQuestionRequest(discouraged) === null);
   check('discouraged and useless turns do not invent a topic', closed(discouraged, 'Three attempts at 70 percentile is a result, not a verdict.').indexOf('will never clear') === -1 && closed(useless, 'Say what felt useless and I’ll answer that.').indexOf('This useless') === -1);
   check('a section correction is not turned into a similar question', closed(sections, 'CAT has three sections: VARC, DILR and QA. Each gets 40 minutes.').indexOf('five sections right') === -1);
@@ -30562,7 +30646,25 @@ function ambiguousShortInputClarification(message) {
   ]);
   if (known.has(normalized) || normalized.length < 3) return '';
   if (['bosy','bisy','bussy','buzy'].indexOf(normalized) !== -1) return 'Did you mean busy, or something else? What’s going on?';
-  return 'I may be reading “' + original.slice(0, 24) + '” wrong. What did you mean?';
+  // Do not maintain a dictionary of topics. A normal alphabetic word may be a
+  // person, place, technology or concept the model understands. Intercept only
+  // strong orthographic signals: no vowel in a non-acronym, or a repeated-key
+  // run. This deliberately favours model interpretation over false rejection.
+  var looksLikeAcronym = /^[A-Z][A-Z0-9-]{1,9}$/.test(original.replace(/[.!?]+$/, ''));
+  var noVowel = normalized.length >= 4 && !/[aeiou]/.test(normalized);
+  var repeatedKey = /(.)\1\1/.test(normalized);
+  if (!looksLikeAcronym && (noVowel || repeatedKey)) return 'I may be reading “' + original.slice(0, 24) + '” wrong. What did you mean?';
+  return '';
+}
+
+function oneWordTopicGuidance(message) {
+  var original = String(message || '').trim();
+  var normalized = original.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!normalized || original.split(/\s+/).length !== 1 || normalized.length > 24) return '';
+  var immediateQuestion = immediateAssistantQuestionForShortInput(original);
+  if (shortInputPlausiblyAnswersQuestion(original, immediateQuestion) || ambiguousShortInputClarification(original)) return '';
+  if (/^(?:hi|hey|hello|help|yes|no|yep|nope|ok|okay|continue|resume|stop|cancel|thanks)$/i.test(normalized)) return '';
+  return '\n\nONE-WORD TOPIC: Treat “' + original.slice(0, 24) + '” as a likely topic, name, place or concept—not as an emotional diagnosis and not as an answer to a stale question. Briefly state the most likely interpretation. If the requested task is still unclear, ask one focused question about what the user wants to know or do with it.';
 }
 
 function maybeHandleAmbiguousShortInput(message) {
@@ -32900,7 +33002,11 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
 
-  if (!effectiveHasImages && !studyOwned && (maybeHandleStopSummary(text) || maybeHandleDirectTask(text) || maybeHandleCatDurationQuestion(text))) {
+  // Current exam-format questions go through the model and the existing web-
+  // grounding decision instead of a date-stamped local sentence. Deterministic
+  // arithmetic, explicit stop-summary commands and verified privacy operations
+  // remain local boundaries.
+  if (!effectiveHasImages && !studyOwned && (maybeHandleStopSummary(text) || maybeHandleDirectTask(text))) {
     if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
     return;
   }
