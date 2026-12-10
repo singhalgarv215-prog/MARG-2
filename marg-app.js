@@ -5455,7 +5455,7 @@ function buildMargFollowThroughPromptContract() {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return buildMargGeneralTurnContext(message, mentorAnalysis, extras);
+  return buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -32204,6 +32204,11 @@ function directDiscouragementReply(message) {
   return 'That is a fear, not a result that decides CAT. I will not guess a section or a skill from this sentence. Paste one mock or one question when you want to look at what actually happened.';
 }
 
+function discouragementGuidance(message) {
+  if (!directDiscouragementReply(message)) return '';
+  return '\n\nThis student sounds discouraged about their exam. Reply to what they actually said, in your own words: acknowledge the feeling briefly and without drama. A fear is not a result: do not guess a weak section or a cause from this sentence, and do not promise an outcome. Ask for one concrete thing to look at (one mock, one question or one week of practice) and say what you would do with it.';
+}
+
 function directCutoffLimitReply(message) {
   var text = String(message || '');
   if (!/\bexact\b/i.test(text) || !/\bcut-?off\b/i.test(text)) return '';
@@ -32243,7 +32248,9 @@ function maybeHandleVisionTurn(message) {
 
 function maybeHandleDirectTask(message) {
   if (maybeHandleVisionTurn(message)) return true;
-  var reply = directCatScoreReply(message) || directPercentOfReply(message) || directTrainPlatformReply(message) || directCutoffLimitReply(message) || directDiscouragementReply(message);
+  var reply = directCatScoreReply(message) || directPercentOfReply(message) || directTrainPlatformReply(message) || directCutoffLimitReply(message);
+  // A discouraged student is answered by the model, in their own words, not by
+  // a fixed sentence. discouragementGuidance() keeps the evidence rules.
   if (!reply) return false;
   return finishLocalFactReply(reply);
 }
