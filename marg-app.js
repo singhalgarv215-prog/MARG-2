@@ -29429,12 +29429,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     );
     enableWebGrounding(mentorRequest, useWebGrounding);
     margWorkStage('write');
-    var res = await fetchWithTimeout(WORKER_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(mentorRequest)
-    }, mentorTimeout);
-    var data = await res.json();
+    var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
     var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
     margWorkStage('check');
     rememberResolvedReply(mentorAnalysis.diagnosis);
@@ -30248,6 +30243,7 @@ function ensureMargWorkCardStyles() {
     + '.mentor-work-dots i{width:4px;height:4px;border-radius:50%;background:var(--gold,#c9a84c);animation:margWorkDot 1.2s ease-in-out infinite}'
     + '.mentor-work-dots i:nth-child(2){animation-delay:.15s}.mentor-work-dots i:nth-child(3){animation-delay:.3s}'
     + '.mentor-work-now{min-width:0;overflow-wrap:anywhere}.mentor-work-time{margin-left:auto;flex:0 0 auto;font-variant-numeric:tabular-nums;color:#7d7a73}'
+    + '.marg-live-feed{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid rgba(201,168,76,.2);border-radius:9px;background:rgba(201,168,76,.055);font-size:12px;line-height:1.4;color:#aaa69e;overflow-wrap:anywhere}.marg-live-feed-row span{color:var(--gold,#c9a84c);font-weight:600}.marg-live-feed-row a{color:inherit;text-decoration:underline;text-decoration-color:rgba(201,168,76,.45);text-underline-offset:2px}'
     + '@keyframes margWorkSpin{to{transform:rotate(360deg)}}@keyframes margWorkDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}'
     + '@media(prefers-reduced-motion:reduce){.mentor-work-dots i,li[data-state="active"] .mentor-work-mark{animation:none}}';
   document.head.appendChild(style);
@@ -30271,6 +30267,37 @@ function margWorkStage(id) {
   var moved = margWorkTracker.begin(id);
   if (moved) margWorkRender();
   return moved;
+}
+
+function margLiveFeedStatus(status) {
+  var card = document.querySelector('#typing-wrap .mentor-work-card');
+  if (!card || !window.MargLiveFeed || typeof window.MargLiveFeed.mount !== 'function') return false;
+  var changed = window.MargLiveFeed.mount(card, status);
+  if (changed) {
+    var container = document.getElementById('messages');
+    if (container) container.scrollTop = container.scrollHeight;
+  }
+  return changed;
+}
+
+function margLiveFeedReset() {
+  var card = document.querySelector('#typing-wrap .mentor-work-card');
+  if (card && window.MargLiveFeed && typeof window.MargLiveFeed.mount === 'function') window.MargLiveFeed.mount(card, { queries:[], sites:[] });
+}
+
+async function fetchMargModelJson(request, timeoutMs, options) {
+  options = options || {};
+  var init = { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) };
+  if (options.telemetry) init.margTelemetry = options.telemetry;
+  if (options.webGrounded && window.MargLiveFeed && typeof window.MargLiveFeed.request === 'function') {
+    return window.MargLiveFeed.request(WORKER_URL, init, {
+      fetch:function(url, nextInit) { return fetchWithTimeout(url, nextInit, timeoutMs); },
+      onStatus:margLiveFeedStatus,
+      onReset:margLiveFeedReset
+    });
+  }
+  var response = await fetchWithTimeout(WORKER_URL, init, timeoutMs);
+  return response.json();
 }
 
 function showTyping(message, diagnosis, webGrounded) {
@@ -33178,8 +33205,10 @@ async function sendMessage(fromQueue, submissionOptions) {
     // Reasoning shares the output cap. Study text is long, so keep reasoning light.
     if (studyReply) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'low' };
     enableWebGrounding(mentorRequest, useWebGrounding);
-    const response = await fetchWithTimeout(WORKER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mentorRequest), margTelemetry:{responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel} }, mentorTimeout);
-    const data = await response.json();
+    const data = await fetchMargModelJson(mentorRequest, mentorTimeout, {
+      webGrounded:useWebGrounding,
+      telemetry:{ responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel }
+    });
     var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
     rememberResolvedReply(mentorAnalysis.diagnosis);
     if (mentorModelText == null) {

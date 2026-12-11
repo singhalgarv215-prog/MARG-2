@@ -127,6 +127,12 @@ const mutations=[
   {id:"S1-resume-deleted-goal",file:"marg-decision-engine.js",from:"if(scope.kind==='goal'&&(input.deletedGoalIds||[]).map(String).indexOf(String(scope.goalId))!==-1)return null;",to:"",test:"blueprint-v12-slice1.test.mjs"},
   {id:"S1-verifier-exhaustive-claim",file:"marg-response-verifier.js",from:"if (input.decisionMode === true && EXHAUSTIVE_DECISION_CLAIM.test(text))",to:"if (false && EXHAUSTIVE_DECISION_CLAIM.test(text))",test:"blueprint-v12-slice1.test.mjs"},
   {id:"S1-verifier-market-claim",file:"marg-response-verifier.js",from:"if (input.decisionMode === true && NUMERIC_MARKET_CLAIM.test(text)",to:"if (false && NUMERIC_MARKET_CLAIM.test(text)",test:"blueprint-v12-slice1.test.mjs"},
+  {id:"LF-stream-opt-in-disabled",file:"cloudflare-worker.js",from:"const streamRequested = !!(payload && payload.margStream === true && !validation.compatibilityMode);",to:"const streamRequested = false;",test:"worker-live-feed.test.mjs"},
+  {id:"LF-status-not-emitted",file:"cloudflare-worker.js",from:"safeEnqueue(sseEvent('status', status));",to:"void status;",test:"worker-live-feed.test.mjs"},
+  {id:"LF-stream-not-ledger-settled",file:"cloudflare-worker.js",from:"const billed = await settleOrRelease(generated);",to:"const billed = { tokens:0, micros:0 };",test:"worker-live-feed.test.mjs"},
+  {id:"LF-unsafe-site-link",file:"marg-live-feed.js",from:"if(!isHttps(uri)||seen[uri]||sites.length>=12)return;",to:"if(seen[uri]||sites.length>=12)return;",test:"marg-live-feed.test.mjs"},
+  {id:"LF-no-clean-nonstream-fallback",file:"marg-live-feed.js",from:"var fallbackBody=Object.assign({},originalBody);delete fallbackBody.margStream;",to:"var fallbackBody=Object.assign({},originalBody,{margStream:false});",test:"marg-live-feed.test.mjs"},
+  {id:"LF-app-never-streams",file:"marg-app.js",from:"if (options.webGrounded && window.MargLiveFeed",to:"if (false && window.MargLiveFeed",test:"marg-live-feed.test.mjs"},
   {id:"S1-shortcut-skips-confirm",file:"marg-app.js",from:"if(action==='proceed'){var result=await persistMargDecisionConfirmation();",to:"if(false){var result=await persistMargDecisionConfirmation();",test:"scripts/run-marg-tests.cjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}
