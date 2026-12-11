@@ -6399,7 +6399,7 @@ async function runShortAnswerInterceptionTests() {
       { role:'user', content:'Switch topics. I need help pricing the product.' }
     ]);
     var recursionRequest = await sendThroughLivePath({ answer:'Recursion', question:'The launch outline is ready.' }, true, [{ role:'assistant', content:'The launch outline is ready.' }]);
-    check('a standalone real topic carries adaptive one-word guidance to the model', /ONE-WORD TOPIC/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})) && /likely topic, name, place or concept/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})), JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {}));
+    check('a standalone real topic carries adaptive one-word guidance to the model', /ONE-WORD TOPIC/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})) && /likely topic, name, place or concept/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})) && /If you do not recognise the word, say so and ask what they meant\. Never invent a meaning\./.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})), JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {}));
     await expectClarification('gibberish with no preceding question remains ambiguous', 'Zqxvpl', [{ role:'assistant', content:'The launch outline is ready.' }]);
     await expectClarification('an obvious typo gets a focused clarification', 'bosy', [{ role:'assistant', content:'The launch outline is ready.' }]);
     await sendThroughLivePath({ answer:'Pune', question:'Why did the launch fail?' }, true, [{ role:'assistant', content:'Why did the launch fail?' }]);
@@ -26871,6 +26871,28 @@ function parseModelConversationClose(text) {
   return { kind:String(parsed.kind), pattern:String(parsed.pattern || 'adaptive').replace(/[^a-z0-9_-]/gi, '').slice(0, 48) || 'adaptive', line:line, options:options };
 }
 
+function normalizedConversationCloseLine(line) {
+  return String(line || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function modelCloseRepeatsRecent(modelClose, turns) {
+  if (!modelClose) return false;
+  var recentPatterns = recentClosePatterns(turns || CLOSE_RECENT_TURNS);
+  if (modelClose.pattern && modelClose.pattern !== 'adaptive' && recentPatterns.indexOf(modelClose.pattern) !== -1) return true;
+  var normalizedLine = normalizedConversationCloseLine(modelClose.line);
+  if (!normalizedLine) return false;
+  var history = typeof conversationHistory !== 'undefined' && conversationHistory ? conversationHistory : [];
+  var checked = 0;
+  for (var i = history.length - 1; i >= 0 && checked < (turns || CLOSE_RECENT_TURNS); i--) {
+    var item = history[i];
+    if (!item || item.role !== 'assistant') continue;
+    checked++;
+    var recentClose = parseModelConversationClose(item.content);
+    if (recentClose && normalizedConversationCloseLine(recentClose.line) === normalizedLine) return true;
+  }
+  return false;
+}
+
 function applyConversationClose(text, diagnosis) {
   if (!diagnosis || !diagnosis.attachConversationClose) return String(text || '');
   var request = diagnosis.submittedAnswerText || '';
@@ -26889,20 +26911,25 @@ function applyConversationClose(text, diagnosis) {
     noteConversationAssistantTurn(body, false);
     return body;
   }
+  // The application decision is authoritative. A model-emitted control cannot
+  // override turns where product state, recent checks or user state require the
+  // answer to end without another prompt.
+  if (!close || close.kind === 'none') {
+    noteConversationAssistantTurn(visible, false);
+    return visible.trim();
+  }
   if (modelClose) {
     var visibleQuestions = (visible.match(/\?/g) || []).length;
     if (visibleQuestions && /\?/.test(modelClose.line)) modelClose.line = modelClose.line.replace(/[^.!?]*\?/g, '').trim();
     if (diagnosis.questionBudget === 0 && /\?/.test(modelClose.line)) modelClose.line = '';
-    if (!modelClose.line && !modelClose.options.length) modelClose = null;
+    if (modelClose.kind === 'resolved' && replyContradictsAttempt(text)) modelClose = null;
+    if (modelClose && modelCloseRepeatsRecent(modelClose, CLOSE_RECENT_TURNS)) modelClose = null;
+    if (modelClose && !modelClose.line && !modelClose.options.length) modelClose = null;
   }
   if (modelClose) {
     var adaptiveTagged = (visible.trim() + formatConversationCloseTag(modelClose)).trim();
     noteConversationAssistantTurn(adaptiveTagged, true);
     return adaptiveTagged;
-  }
-  if (!close || close.kind === 'none') {
-    noteConversationAssistantTurn(visible, false);
-    return visible.trim();
   }
   if (close.kind === 'resolved' && replyContradictsAttempt(text)) close = directHelpClose(closeTopicLabel(request, diagnosis), close.pattern);
   var alreadySpecific = /\?/.test(visible) || /\b(?:next|tomorrow|similar|check|try)\b/i.test((visible.split(/\n/).pop() || ''));
@@ -27951,6 +27978,39 @@ async function runConversationEndingTests() {
     var modelChosenClose = 'Use the original amount as the base before applying the percentage.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"diagnostic","line":"Which number did you treat as the original amount in your last attempt?","options":["I used the first number","I used the larger number"]}[[/MARG_NEXT]]';
     var adaptiveReply = applyConversationClose(modelChosenClose, adaptiveDiagnosis);
     check('a specific model-written ending survives instead of being replaced by the canned fallback', /Which number did you treat as the original amount/.test(adaptiveReply) && /I used the first number/.test(adaptiveReply) && !/Which part of percentages|The setup|The last step|Show the worked example/.test(adaptiveReply), adaptiveReply);
+
+    conversationHistory = [];
+    var frustratedResultDiagnosis = analyzeMentorInput('I got the same result again and I am frustrated.');
+    frustratedResultDiagnosis.attachConversationClose = true;
+    frustratedResultDiagnosis.conversationClose = { kind:'none', pattern:'', line:'', options:[] };
+    var frustratedResultReply = applyConversationClose('That result gives us one useful data point.\n\n[[MARG_NEXT]]{"kind":"resolved","pattern":"adaptive","line":"Try the same thing once more.","options":["Try it again"]}[[/MARG_NEXT]]', frustratedResultDiagnosis);
+    check('an app decision of no ending discards a model-written ending for a frustrated result report', frustratedResultReply === 'That result gives us one useful data point.' && !/MARG_NEXT|Try the same thing|Try it again/.test(frustratedResultReply), frustratedResultReply);
+
+    conversationHistory = [
+      { role:'assistant', content:'Earlier reply.\n\n[[MARG_NEXT]]{"kind":"uncertain","pattern":"micro_check","line":"One similar percentage question is the check.","options":["Send it"]}[[/MARG_NEXT]]' }
+    ];
+    var recentMicroDiagnosis = analyzeMentorInput('I understand percentages now.');
+    recentMicroDiagnosis.attachConversationClose = true;
+    recentMicroDiagnosis.conversationClose = { kind:'none', pattern:'', line:'', options:[] };
+    var recentMicroReply = applyConversationClose('Good—the base value is now clear.\n\n[[MARG_NEXT]]{"kind":"uncertain","pattern":"adaptive","line":"One more question will confirm it.","options":["Send one"]}[[/MARG_NEXT]]', recentMicroDiagnosis);
+    check('a recently used micro-check decision of no ending cannot be overridden by a model ending', recentMicroReply === 'Good—the base value is now clear.' && !/MARG_NEXT|One more question|Send one/.test(recentMicroReply), recentMicroReply);
+
+    conversationHistory = [];
+    var contradictionDiagnosis = analyzeMentorInput('I tried the percentage question and chose 625.');
+    contradictionDiagnosis.attachConversationClose = true;
+    contradictionDiagnosis.conversationClose = { kind:'resolved', pattern:'similar_check', line:'Try one similar percentage question.', options:['Send one'] };
+    var contradictionReply = applyConversationClose('That is not correct because profit is on cost, so the answer is 600.\n\n[[MARG_NEXT]]{"kind":"resolved","pattern":"adaptive","line":"This is resolved, so move to another topic.","options":["Move on"]}[[/MARG_NEXT]]', contradictionDiagnosis);
+    check('a contradictory reply cannot keep a resolved model ending', !/This is resolved|Move on/.test(contradictionReply) && (!/MARG_NEXT/.test(contradictionReply) || /"kind":"unresolved"/.test(contradictionReply)), contradictionReply);
+
+    conversationHistory = [
+      { role:'assistant', content:'Earlier explanation.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"adaptive","line":"Which number did you use as the base?","options":["The first number","The larger number"]}[[/MARG_NEXT]]' }
+    ];
+    var repeatedCloseDiagnosis = analyzeMentorInput('I still mix up the base value.');
+    repeatedCloseDiagnosis.attachConversationClose = true;
+    repeatedCloseDiagnosis.conversationClose = { kind:'unresolved', pattern:'diagnostic', line:'Which part is still open?', options:['The setup'] };
+    var repeatedCloseReply = applyConversationClose('Use the original amount as the base.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"adaptive","line":"Which number did you use as the base?","options":["The first number","The larger number"]}[[/MARG_NEXT]]', repeatedCloseDiagnosis);
+    check('a repeated model-written ending is dropped instead of appearing twice in a row', !/Which number did you use as the base/.test(repeatedCloseReply) && !/The first number|The larger number/.test(repeatedCloseReply), repeatedCloseReply);
+
     var closePrompt = conversationCloseInstruction(adaptiveDiagnosis.conversationClose);
     check('the close instruction gives constraints but not the exact fallback payload', /choose|write|fitting|specific/i.test(closePrompt) && !/Which part of percentages|The setup|The last step|Show the worked example/.test(closePrompt), closePrompt);
     var fallbackReply = applyConversationClose('Use the original amount as the base before applying the percentage.', adaptiveDiagnosis);
@@ -30664,7 +30724,7 @@ function oneWordTopicGuidance(message) {
   var immediateQuestion = immediateAssistantQuestionForShortInput(original);
   if (shortInputPlausiblyAnswersQuestion(original, immediateQuestion) || ambiguousShortInputClarification(original)) return '';
   if (/^(?:hi|hey|hello|help|yes|no|yep|nope|ok|okay|continue|resume|stop|cancel|thanks)$/i.test(normalized)) return '';
-  return '\n\nONE-WORD TOPIC: Treat “' + original.slice(0, 24) + '” as a likely topic, name, place or concept—not as an emotional diagnosis and not as an answer to a stale question. Briefly state the most likely interpretation. If the requested task is still unclear, ask one focused question about what the user wants to know or do with it.';
+  return '\n\nONE-WORD TOPIC: Treat “' + original.slice(0, 24) + '” as a likely topic, name, place or concept—not as an emotional diagnosis and not as an answer to a stale question. Briefly state the most likely interpretation. If you do not recognise the word, say so and ask what they meant. Never invent a meaning. If the requested task is still unclear, ask one focused question about what the user wants to know or do with it.';
 }
 
 function maybeHandleAmbiguousShortInput(message) {
