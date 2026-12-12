@@ -133,6 +133,10 @@ const mutations=[
   {id:"LF-unsafe-site-link",file:"marg-live-feed.js",from:"if(!isHttps(uri)||seen[uri]||sites.length>=12)return;",to:"if(seen[uri]||sites.length>=12)return;",test:"marg-live-feed.test.mjs"},
   {id:"LF-no-clean-nonstream-fallback",file:"marg-live-feed.js",from:"var fallbackBody=Object.assign({},originalBody);delete fallbackBody.margStream;",to:"var fallbackBody=Object.assign({},originalBody,{margStream:false});",test:"marg-live-feed.test.mjs"},
   {id:"LF-app-never-streams",file:"marg-app.js",from:"if (options.webGrounded && window.MargLiveFeed",to:"if (false && window.MargLiveFeed",test:"marg-live-feed.test.mjs"},
+  {id:"LF-refusal-falls-back-anyway",file:"marg-live-feed.js",from:"if(!(error&&error.margStreamFailure)&&!isNetworkFailure(error))throw error;",to:"if(false)throw error;",test:"marg-live-feed.test.mjs"},
+  {id:"LF-refusal-error-replaced",file:"marg-live-feed.js",from:"if(!(error&&error.margStreamFailure)&&!isNetworkFailure(error))throw error;",to:"if(!(error&&error.margStreamFailure)&&!isNetworkFailure(error))throw new Error('replacement_error');",test:"marg-live-feed.test.mjs"},
+  {id:"LF-wait-until-removed",file:"cloudflare-worker.js",from:"try { ctx.waitUntil(streamWork); } catch (_error) { streamWork.catch(() => {}); }",to:"try { void streamWork; } catch (_error) { streamWork.catch(() => {}); }",test:"worker-live-feed.test.mjs"},
+  {id:"LF-double-settlement-restored",file:"cloudflare-worker.js",from:"if (!settled) {\n                await settleOrRelease(generated);",to:"if (true) {\n                await settleOrRelease(generated);",test:"worker-live-feed.test.mjs"},
   {id:"S1-shortcut-skips-confirm",file:"marg-app.js",from:"if(action==='proceed'){var result=await persistMargDecisionConfirmation();",to:"if(false){var result=await persistMargDecisionConfirmation();",test:"scripts/run-marg-tests.cjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}

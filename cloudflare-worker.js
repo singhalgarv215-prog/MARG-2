@@ -2499,7 +2499,7 @@ async function readBoundedBody(request) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const configuration = workerEnvironmentConfiguration(env);
     const cors = requestCorsHeaders(request, configuration);
     if (request.method === 'OPTIONS') {
@@ -2817,11 +2817,13 @@ export default {
         if (clientCancelled || streamFinished || !outputController) return false;
         try { outputController.enqueue(encoder.encode(value)); return true; } catch (_error) { return false; }
       };
+      let streamWork = null;
       const body = new ReadableStream({
         start(controller) {
           outputController = controller;
-          (async () => {
+          streamWork = (async () => {
             let generated = { upstreamStarted:true, upstreamCalls:1, attempts:[{ model:modelFromEndpoint(GEMINI_ENDPOINT), uncertain:true, usage:null }] };
+            let settled = false;
             try {
               const upstream = await fetch(streamingEndpoint(GEMINI_ENDPOINT), {
                 method:'POST',
@@ -2855,6 +2857,7 @@ export default {
                 attempts:[{ model:modelFromEndpoint(GEMINI_ENDPOINT), uncertain:!usageMetadata, usage:usageMetadata }]
               };
               const billed = await settleOrRelease(generated);
+              settled = true;
               record.upstreamCalls = 1;
               record.usageMetadata = usageCounts(usageMetadata);
               afterUpstream(seamContext, { usageMetadata:record.usageMetadata, upstreamCalls:1, ok:true, status:200 });
@@ -2871,7 +2874,10 @@ export default {
               await finish(new Response(null, { status:200 }), { settledMicros:billed.micros });
             } catch (error) {
               generated.attempts = generated.attempts && generated.attempts.length ? generated.attempts : [{ model:modelFromEndpoint(GEMINI_ENDPOINT), uncertain:true, usage:null }];
-              await settleOrRelease(generated);
+              if (!settled) {
+                await settleOrRelease(generated);
+                settled = true;
+              }
               record.upstreamCalls = 1;
               record.usageMetadata = null;
               const status = error && error.name === 'AbortError' ? 499 : Number(error && error.status) || 502;
@@ -2892,6 +2898,13 @@ export default {
           upstreamController.abort();
         }
       });
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        try { ctx.waitUntil(streamWork); } catch (_error) { streamWork.catch(() => {}); }
+      } else {
+        // Node tests and non-Cloudflare runtimes do not supply an execution
+        // context. The response stream still owns the work while connected.
+        streamWork.catch(() => {});
+      }
       const streamHeaders = Object.assign({
         'Content-Type':'text/event-stream; charset=utf-8',
         'Cache-Control':'no-cache, no-transform',

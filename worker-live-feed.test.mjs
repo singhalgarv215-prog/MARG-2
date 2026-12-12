@@ -74,6 +74,28 @@ function makeEnv(extra = {}) {
   }, extra);
 }
 
+function trackedLedgerBinding() {
+  const ledger = createMemoryUsageLedger(UsageLedger, { strict: true });
+  const actions = [];
+  return {
+    actions,
+    binding: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async (request) => {
+          actions.push((await request.clone().json()).action);
+          return ledger.fetch(request);
+        }
+      })
+    }
+  };
+}
+
+function waitUntilContext() {
+  const promises = [];
+  return { promises, waitUntil(promise) { promises.push(Promise.resolve(promise)); } };
+}
+
 function payload(stream = true) {
   return {
     contents: [{ role: 'user', parts: [{ text: 'What is the current official rule?' }] }],
@@ -83,7 +105,7 @@ function payload(stream = true) {
   };
 }
 
-function post(body, env, extraHeaders = {}) {
+function post(body, env, extraHeaders = {}, ctx) {
   return worker.fetch(new Request('https://worker.test/', {
     method: 'POST',
     headers: Object.assign({
@@ -92,7 +114,7 @@ function post(body, env, extraHeaders = {}) {
       'X-Marg-Idempotency-Key': crypto.randomUUID()
     }, extraHeaders),
     body: JSON.stringify(body)
-  }), env);
+  }), env, ctx);
 }
 
 async function readEvents(response) {
@@ -167,6 +189,36 @@ try {
     response = await post(payload(true), prod, { Origin: 'https://trymarg.com' });
     assert.equal(response.status, 403);
     assert.equal(providerCalls, before);
+  });
+
+  await check('WS6 stream work is registered with waitUntil and cancellation still finishes settlement', async () => {
+    logs.length = 0; streamMode = 'ok';
+    const tracked = trackedLedgerBinding();
+    const ctx = waitUntilContext();
+    const response = await post(payload(true), makeEnv({ MARG_USAGE_LEDGER: tracked.binding }), {}, ctx);
+    assert.equal(ctx.promises.length, 1);
+    const reader = response.body.getReader();
+    await reader.read();
+    await reader.cancel('simulated client disconnect');
+    await ctx.promises[0];
+    assert.equal(tracked.actions.filter((action) => action === 'settle').length, 1);
+  });
+
+  await check('WS7 a post-settlement failure never settles the same reservation twice', async () => {
+    logs.length = 0; streamMode = 'ok';
+    const tracked = trackedLedgerBinding();
+    const ctx = waitUntilContext();
+    const savedLog = console.log;
+    console.log = () => { throw new Error('simulated finish failure after settlement'); };
+    try {
+      const response = await post(payload(true), makeEnv({ MARG_USAGE_LEDGER: tracked.binding }), {}, ctx);
+      await response.text().catch(() => '');
+      assert.equal(ctx.promises.length, 1);
+      await assert.rejects(ctx.promises[0], /simulated finish failure/);
+    } finally {
+      console.log = savedLog;
+    }
+    assert.equal(tracked.actions.filter((action) => action === 'settle').length, 1);
   });
 } finally {
   globalThis.fetch = originalFetch;

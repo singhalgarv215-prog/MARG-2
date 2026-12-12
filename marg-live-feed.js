@@ -5,6 +5,14 @@
 
   function isHttps(value){try{return new URL(String(value||'')).protocol==='https:';}catch(_error){return false;}}
   function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function streamFailure(code,cause){var error=new Error(code);error.margStreamFailure=true;error.margStreamCode=code;if(cause)error.cause=cause;return error;}
+  function hasWorkerHttpFailure(error){
+    if(!error||typeof error!=='object')return false;
+    if(error.name==='GeminiAPIError'||error.name==='MargEligibilityError')return true;
+    if(Number.isFinite(Number(error.status))||Number.isFinite(Number(error.httpStatus))||Number.isFinite(Number(error.statusCode)))return true;
+    return typeof error.code==='number'||(typeof error.code==='string'&&(/^(?:HTTP[_-]?)?\d{3}$/i.test(error.code)||/^(?:QUOTA|SERVICE|SESSION|AUTH|ORIGIN|ADULT|ELIGIBILITY|SPENDING|RATE_LIMIT)/i.test(error.code)));
+  }
+  function isNetworkFailure(error){return !!error&&!hasWorkerHttpFailure(error)&&(error.name==='TypeError'||error.name==='NetworkError');}
   function unique(values,cap){var out=[],seen={};(Array.isArray(values)?values:[]).forEach(function(value){var text=String(value||'').trim();if(!text||seen[text]||out.length>=cap)return;seen[text]=true;out.push(text);});return out;}
   function sanitizeStatus(input){
     input=input&&typeof input==='object'?input:{};
@@ -32,9 +40,9 @@
   }
   async function read(response,options){
     options=options||{};
-    if(!response||!response.body||typeof response.body.getReader!=='function')throw new Error('stream_unsupported');
+    if(!response||!response.body||typeof response.body.getReader!=='function')throw streamFailure('stream_unsupported');
     var type=String(response.headers&&response.headers.get&&response.headers.get('Content-Type')||'').toLowerCase();
-    if(type.indexOf('text/event-stream')!==0)throw new Error('stream_response_required');
+    if(type.indexOf('text/event-stream')!==0)throw streamFailure('stream_response_required');
     var reader=response.body.getReader(),decoder=new TextDecoder(),buffer='',finalValue,ended=false;
     function handle(raw){
       var parsed=parseBlock(raw);if(!parsed.data)return;
@@ -42,9 +50,9 @@
         try{var status=sanitizeStatus(JSON.parse(parsed.data));if((status.queries.length||status.sites.length)&&typeof options.onStatus==='function')options.onStatus(status);}catch(_error){}
         return;
       }
-      if(parsed.event==='error')throw new Error('stream_error');
+      if(parsed.event==='error')throw streamFailure('stream_error');
       if(parsed.event==='final'){
-        try{finalValue=JSON.parse(parsed.data);}catch(_error){throw new Error('invalid_final_event');}
+        try{finalValue=JSON.parse(parsed.data);}catch(_error){throw streamFailure('invalid_final_event',_error);}
       }
     }
     try{
@@ -57,8 +65,8 @@
       }
       buffer+=decoder.decode();
       if(buffer.trim())handle(buffer);
-    }catch(error){try{await reader.cancel();}catch(_cancel){}throw error;}
-    if(!ended||finalValue===undefined)throw new Error('stream_closed_without_final');
+    }catch(error){try{await reader.cancel();}catch(_cancel){}if(error&&error.margStreamFailure)throw error;throw streamFailure('stream_closed_without_final',error);}
+    if(!ended||finalValue===undefined)throw streamFailure('stream_closed_without_final');
     return finalValue;
   }
   async function request(url,init,options){
@@ -68,10 +76,11 @@
     var streamInit=Object.assign({},init,{body:JSON.stringify(Object.assign({},originalBody,{margStream:true}))});
     try{
       var streamed=await fetcher(url,streamInit);
-      if(!streamed.ok)throw new Error('stream_http_'+streamed.status);
+      if(!streamed.ok){var refusal=new Error('Worker refused the streaming request');refusal.status=streamed.status;refusal.code='HTTP_'+streamed.status;throw refusal;}
       return await read(streamed,{onStatus:options.onStatus});
     }catch(error){
       if(typeof options.onReset==='function')options.onReset();
+      if(!(error&&error.margStreamFailure)&&!isNetworkFailure(error))throw error;
       var fallbackBody=Object.assign({},originalBody);delete fallbackBody.margStream;
       var fallback=await fetcher(url,Object.assign({},init,{body:JSON.stringify(fallbackBody)}));
       if(!fallback.ok)throw error;

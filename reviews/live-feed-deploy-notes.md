@@ -6,12 +6,15 @@ This branch adds an **opt-in** SSE path. Ordinary requests remain JSON/non-strea
 
 - The Worker still performs environment validation, origin checks, authentication, both distributed rate limits, request validation, the adult gate, pause checks, pricing checks and the `MARG_USAGE_LEDGER` reservation **before** opening an upstream stream.
 - Successful streaming uses provider usage metadata and the same `billAttempts`/ledger settlement path as JSON responses.
+- The stream's background promise is registered with Cloudflare's `ctx.waitUntil`, so settlement, completion logging and idempotency storage are allowed to finish after a browser disconnect. The Node-test fallback keeps the promise handled when no execution context exists.
 - An upstream error or client cancellation after the provider call starts is conservatively settled; it is not released as unused.
 - Only grounding queries and HTTPS sites present in Gemini `groundingMetadata` become live status events.
 - The final SSE event contains the ordinary Gemini JSON shape used by the existing response guards, citations and chat persistence.
 - The existing JSON path remains the default and was not replaced.
 
 All provider, authentication, limiter and ledger dependencies in the new tests are fakes. No live Gemini call and no real browser/network deployment was tested.
+
+If an invocation ever ends before settlement despite that protection, the reservation remains held until recovery. `cloudflare-worker.js:2115-2133` checks open reservations against their TTL and moves an expired hold to spent at its full reserved token/micro estimate before deleting it. `worker-cost-protection.md:74` documents the same recovery rule; the configured default is three minutes (`MARG_RESERVATION_TTL_MS=180000`, documented at `worker-cost-protection.md:159`). Recovery runs on the next ledger operation, so an abandoned reservation is not made free.
 
 ## Current Gemini contract checked
 
@@ -45,6 +48,7 @@ Do not run that command from this task automatically. `--keep-vars` is required 
 - **Fallback cost:** when a stream starts upstream and then fails, the ledger conservatively charges that attempt. The browser's JSON fallback is a new request and can also be billed. This protects spend accounting but may cost two attempts for one visible answer.
 - **Disconnect semantics:** cancellation is tested with Web Streams fakes. Production edge behavior on a tab close must be observed; the Worker is designed to abort upstream and conservatively settle.
 - **Usage headers:** token/cost response headers cannot be updated after SSE headers are sent. Authoritative billing remains in the Worker ledger/log completion record, not the early response headers.
+- **Local telemetry under-counting:** streamed replies do not carry the final `X-Marg-Input-Tokens`, `X-Marg-Output-Tokens` or `X-Marg-Estimated-Cost-Micros` headers, so browser-local telemetry under-counts streamed usage; Worker ledger and completion logs remain authoritative.
 - **No live-provider proof:** local fixtures prove parsing and control flow, not Gemini's precise chunk boundaries in production.
 
 ## Rollback

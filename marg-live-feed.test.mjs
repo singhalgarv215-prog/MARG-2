@@ -78,6 +78,73 @@ await check('LF4 request falls back once to the unchanged non-stream request whe
   assert.equal(Object.hasOwn(bodies[1], 'margStream'), false);
 });
 
+await check('LF4a Worker quota and busy refusals are rethrown unchanged without a JSON retry', async () => {
+  for (const refusal of [
+    Object.assign(new Error('quota'), { name: 'GeminiAPIError', code: 'QUOTA_EXCEEDED', status: 429, signInRequired: true }),
+    Object.assign(new Error('busy'), { name: 'GeminiAPIError', code: 'HTTP_429', status: 429 })
+  ]) {
+    let calls = 0;
+    let resets = 0;
+    const fetcher = async () => { calls += 1; throw refusal; };
+    await assert.rejects(
+      LiveFeed.request('https://worker.test', { method: 'POST', body: JSON.stringify({ contents: [] }) }, {
+        fetch: fetcher,
+        onReset: () => { resets += 1; }
+      }),
+      (error) => error === refusal
+    );
+    assert.equal(calls, 1);
+    assert.equal(resets, 1);
+  }
+});
+
+await check('LF4b adult eligibility refusals are rethrown unchanged without a JSON retry', async () => {
+  const refusal = Object.assign(new Error('adult confirmation required'), { name: 'MargEligibilityError', code: 'ADULT_CONFIRMATION_REQUIRED', status: 403 });
+  let calls = 0;
+  const fetcher = async () => { calls += 1; throw refusal; };
+  await assert.rejects(
+    LiveFeed.request('https://worker.test', { method: 'POST', body: JSON.stringify({ contents: [] }) }, { fetch: fetcher }),
+    (error) => error === refusal
+  );
+  assert.equal(calls, 1);
+});
+
+await check('LF4c every explicit stream-protocol failure falls back exactly once', async () => {
+  const failures = [
+    () => new Response(null, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    () => streamResponse(['event: error\ndata: {"status":"UPSTREAM_FAILURE"}\n\n']),
+    () => streamResponse(['event: status\ndata: {"queries":["q"]}\n\n']),
+    () => streamResponse(['event: final\ndata: not-json\n\n'])
+  ];
+  for (const makeFailure of failures) {
+    let calls = 0;
+    const fetcher = async (_url, init) => {
+      calls += 1;
+      const body = JSON.parse(init.body);
+      if (body.margStream) return makeFailure();
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'fallback' }] } }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    };
+    const data = await LiveFeed.request('https://worker.test', { method: 'POST', body: JSON.stringify({ contents: [] }) }, { fetch: fetcher });
+    assert.equal(data.candidates[0].content.parts[0].text, 'fallback');
+    assert.equal(calls, 2);
+  }
+});
+
+await check('LF4d a network failure before any Worker response falls back once', async () => {
+  let calls = 0;
+  const fetcher = async (_url, init) => {
+    calls += 1;
+    if (JSON.parse(init.body).margStream) throw new TypeError('network connection lost');
+    return new Response(JSON.stringify({ candidates: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  assert.deepEqual(await LiveFeed.request('https://worker.test', { method: 'POST', body: JSON.stringify({ contents: [] }) }, { fetch: fetcher }), { candidates: [] });
+  assert.equal(calls, 2);
+});
+
 await check('LF5 status sanitation never invents sites, escapes text and keeps only https links', async () => {
   const status = LiveFeed.sanitizeStatus({
     queries: ['<img src=x>', '<img src=x>'],
