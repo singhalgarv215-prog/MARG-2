@@ -139,8 +139,9 @@ const mutations=[
   {id:"LF-double-settlement-restored",file:"cloudflare-worker.js",from:"if (!settled) {\n                await settleOrRelease(generated);",to:"if (true) {\n                await settleOrRelease(generated);",test:"worker-live-feed.test.mjs"},
   {id:"LC-truncation-treated-complete",file:"marg-app.js",from:"return finishReason === 'MAX_TOKENS' || !!(payload && payload.margRequest && payload.margRequest.truncated);",to:"return false;",test:"length-cutoff.test.mjs"},
   {id:"LC-continuation-not-applied",file:"marg-app.js",from:"round < continuationLimit && noProgress < 2",to:"round < 0 && noProgress < 2",test:"length-cutoff.test.mjs"},
-  {id:"LC-cutoff-note-missing",file:"marg-app.js",from:"This reply was cut short. Use Continue and I will resume from the saved conversation context.",to:"Use Continue.",test:"length-cutoff.test.mjs"},
+  {id:"LC-cutoff-note-missing",file:"marg-app.js",from:"var notice = 'This reply was cut short.' + endpoint",to:"var notice = 'Use Continue.' + endpoint",test:"length-cutoff.test.mjs"},
   {id:"LC-partial-source-marker-kept",file:"marg-app.js",from:"    .replace(/\\[MARG_SOURCES:[^\\]]*(?:\\]|$)/gi, '')\n",to:"",test:"length-cutoff.test.mjs"},
+  {id:"LC-study-continuation-budget-forced-short",file:"marg-app.js",from:"return longForm ? 4 : 1;",to:"return 1;",test:"continuation-budget.test.mjs"},
   {id:"S1-shortcut-skips-confirm",file:"marg-app.js",from:"if(action==='proceed'){var result=await persistMargDecisionConfirmation();",to:"if(false){var result=await persistMargDecisionConfirmation();",test:"scripts/run-marg-tests.cjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}

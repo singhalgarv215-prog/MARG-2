@@ -10926,7 +10926,7 @@ function runChatExperienceTests() {
   check('a short choice list stays one unmarked group', conversationalOptionGroups(['Right now', 'Later today']).length === 1 && conversationalOptionGroups(['Right now', 'Later today'])[0].label === '');
   check('a split word is rejoined and a finished word keeps its space', MargStudy.stitchContinuation('The elimination works only when the line says and', 'does not make a blanket statement.') === 'The elimination works only when the line says and does not make a blanket statement.' && MargStudy.stitchContinuation('The useful word was precisi', 'on, so the sentence can finish.') === 'The useful word was precision, so the sentence can finish.');
   var unfinished = unfinishedMentorReply('The useful part is that the claim narrowed.');
-  check('an unfinished reply keeps the completed sentence and says it is unfinished', unfinished.indexOf('The useful part is that the claim narrowed.') === 0 && /could not finish the rest of this answer/.test(unfinished) && /Say continue and I will finish it from there/.test(unfinished));
+  check('an unfinished reply keeps the completed sentence and one concise cutoff notice with Continue', unfinished.indexOf('The useful part is that the claim narrowed.') === 0 && (unfinished.match(/This reply was cut short\./g) || []).length === 1 && /\[OPTIONS: Continue\]\[CONTEXT: cut_short_reply\]/.test(unfinished) && !/could not finish the rest|Say continue/i.test(unfinished));
   return results;
 }
 
@@ -18662,7 +18662,7 @@ async function runLiveReplyIntegrityTests() {
       return { json:async function() { return { candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:dangling }] } }] }; } };
     };
     var keptDangling = await resolveStudyReply({ candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:dangling }] } }] }, { contents:[{ role:'user', parts:[{ text:'compare' }] }], generationConfig:{} }, 1000);
-    results.push({ name:'a comparison that stops early keeps the finished table and says what is missing', passed:danglingCalls === 2 && keptDangling.indexOf('VARC starts by marking the claim.') === 0 && keptDangling.indexOf('| DILR | Choose a representation |') !== -1 && /could not finish the rest of this answer/.test(keptDangling) && /The first move depends on/.test(keptDangling) && resolveStudyReply.unfinished === true });
+    results.push({ name:'a comparison that stops early keeps the finished table and offers one concise Continue control', passed:danglingCalls === 2 && keptDangling.indexOf('VARC starts by marking the claim.') === 0 && keptDangling.indexOf('| DILR | Choose a representation |') !== -1 && (keptDangling.match(/This reply was cut short\./g) || []).length === 1 && /\[OPTIONS: Continue\]\[CONTEXT: cut_short_reply\]/.test(keptDangling) && /The first move depends on/.test(keptDangling) && resolveStudyReply.unfinished === true });
     var numeric = 'The checked percentile in this example is 99.9 for the stated rank. ' + ['alpha', 'beta', 'gamma', 'delta'].map(function(token) {
       var words = [];
       for (var i = 0; i < 30; i++) words.push(token);
@@ -18947,7 +18947,7 @@ async function runStudyExperienceTests() {
       return { json:async function() { return { candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:'The useful part is that the claim narrowed.' }] } }] }; } };
     };
     var keptPartial = await resolveStudyReply({ candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:'The useful part is that the claim narrowed.' }] } }] }, { contents:[{ role:'user', parts:[{ text:'explain' }] }], generationConfig:{} }, 1000, { allowPartial:false });
-    check('a reply that cannot be resumed says so instead of posing the fragment as finished', partialCalls === 2 && keptPartial.indexOf('The useful part is that the claim narrowed.') === 0 && /could not finish the rest of this answer/.test(keptPartial) && /Say continue and I will finish it from there/.test(keptPartial) && resolveStudyReply.unfinished === true && resolveStudyReply.preserveFullReply === true);
+    check('a reply that cannot be resumed uses one concise notice and an executable Continue control', partialCalls === 2 && keptPartial.indexOf('The useful part is that the claim narrowed.') === 0 && (keptPartial.match(/This reply was cut short\./g) || []).length === 1 && /\[OPTIONS: Continue\]\[CONTEXT: cut_short_reply\]/.test(keptPartial) && !/could not finish the rest|Say continue/i.test(keptPartial) && resolveStudyReply.unfinished === true && resolveStudyReply.preserveFullReply === true);
     var stopCalls = 0;
     var stopBody = '';
     fetchWithTimeout = async function(_url, options) {
@@ -22455,7 +22455,7 @@ async function regenerateAssistantMessage(wrap) {
     }, getMentorRequestTimeout(diagnosis, false));
     if (!response.ok) throw new Error('Worker status ' + response.status);
     var payload = await response.json();
-    var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), { maxContinuationRounds:1 });
+    var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), { maxContinuationRounds:continuationRoundsFor(diagnosis) });
     if (resolveStudyReply.unfinished) throw new Error('Regenerated mentor output hit the token ceiling');
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
@@ -23163,7 +23163,7 @@ function deliverAskMargQuestion() {
           body: JSON.stringify(pathRequest)
         }, 45000);
         var data = await res.json();
-        var reply = await resolveStudyReply(data, pathRequest, 45000, { maxContinuationRounds:1 });
+        var reply = await resolveStudyReply(data, pathRequest, 45000, { maxContinuationRounds:continuationRoundsFor(askMargTurn.analysis.diagnosis) });
         rememberResolvedReply(askMargTurn.analysis.diagnosis);
         hideTyping();
         if (reply) {
@@ -24586,7 +24586,7 @@ function profileQuestionExcerpt(response) {
 function replyMayEnterProfileState(response) {
   var text = String(response || '');
   if (!text.trim() || hasUnclosedMentorMarker(text)) return false;
-  if (/could not finish the rest of this answer/i.test(text)) return false;
+  if (/could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(text)) return false;
   if (typeof MargStudy !== 'undefined' && MargStudy.looksCutOff && MargStudy.looksCutOff(text)) return false;
   return true;
 }
@@ -27794,6 +27794,22 @@ function getMentorResponseMaxTokens(diagnosis) {
   return 2048;
 }
 
+// Short conversational turns get one automatic repair attempt. Long-form
+// work keeps the historical four-round ceiling so a passage, question set,
+// plan or answer review is not silently reduced to the short-chat budget.
+function continuationRoundsFor(diagnosis) {
+  diagnosis = diagnosis || {};
+  var longForm = diagnosis.responseShape === 'study' ||
+    diagnosis.studyTurnType === 'generate_questions' ||
+    diagnosis.studyTurnType === 'continue' ||
+    diagnosis.bookQuestionList === true ||
+    diagnosis.comprehensivePlanning === true ||
+    diagnosis.responseShape === 'plan' ||
+    diagnosis.intent === 'planning' ||
+    diagnosis.intent === 'answer_review';
+  return longForm ? 4 : 1;
+}
+
 function getMentorRequestTimeout(diagnosis, useWebGrounding) {
   if (diagnosis && diagnosis.responseShape === 'study') return 120000;
   if (diagnosis && diagnosis.comprehensivePlanning) return 90000;
@@ -29438,7 +29454,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     enableWebGrounding(mentorRequest, useWebGrounding);
     margWorkStage('write');
     var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
-    var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:1 });
+    var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     margWorkStage('check');
     rememberResolvedReply(mentorAnalysis.diagnosis);
     var response = geminiText
@@ -31307,7 +31323,7 @@ function inferBookMaterialGroupsFromHistory() {
     var list = collectSelectedBookQuestions(content);
     if (!list.total) return;
     if (!current) open('');
-    if (/could not finish the rest of this answer/i.test(content)) current.sourceText = content;
+    if (/could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(content)) current.sourceText = content;
     addQuestionsToBookGroup(current, list);
   });
   return groups;
@@ -31564,9 +31580,9 @@ function assistantBookRosterTexts() {
 function bookRosterWasCutOff() {
   var available = bookMaterialMemory.filter(function(entry) { return entry && entry.extractionAvailable !== false && entry.sourceText; });
   var latest = available[available.length - 1];
-  if (latest) return /could not finish the rest of this answer/i.test(latest.sourceText);
+  if (latest) return /could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(latest.sourceText);
   var texts = assistantBookRosterTexts();
-  return /could not finish the rest of this answer/i.test(texts[texts.length - 1] || '');
+  return /could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(texts[texts.length - 1] || '');
 }
 
 function collectedBookQuestionList(extraText) {
@@ -31772,12 +31788,12 @@ async function requestCompactBookRoster(message, images) {
   try {
     var response = await fetchWithTimeout(WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) }, 90000);
     var data = await response.json();
-    var text = await resolveStudyReply(data, request, 90000, { maxContinuationRounds:1 });
+    var text = await resolveStudyReply(data, request, 90000, { maxContinuationRounds:continuationRoundsFor({ bookQuestionList:true }) });
     var raw = String(text || '');
-    var cutOff = /could not finish the rest of this answer/i.test(raw);
-    text = raw.replace(/\n*I could not finish the rest of this answer[\s\S]*$/i, '').trim();
+    var cutOff = /could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(raw);
+    text = raw.replace(/\n*(?:I could not finish the rest of this answer|This reply was cut short)[\s\S]*$/i, '').trim();
     if (!text || looksLikeGeneratedPracticeQuestion(text)) return '';
-    if (cutOff) text += '\nI could not finish the rest of this answer.';
+    if (cutOff) text += '\nThis reply was cut short.';
     return text;
   } catch (error) {
     return '';
@@ -31853,7 +31869,7 @@ async function maybeHandleBookQuestionPages(message, images) {
   }
   var limit = bookSelectionLimit(text);
   var list = limitBookQuestionList(listFromBookGroup(group), limit);
-  var limitation = /could not finish the rest of this answer|unreadable|could not read|not readable|unclear/i.test(roster || '')
+  var limitation = /could not finish the rest of this answer|This reply was cut short|unreadable|could not read|not readable|unclear/i.test(roster || '')
     ? 'Part of this page was unreadable, so this list includes only the numbers I could read.'
     : '';
   if (list.total >= 1) {
@@ -32684,7 +32700,7 @@ function preservedMentorPieces(text) {
 function redundantSolutionCloserLine(line) {
   var value = String(line || '').trim();
   if (!value) return false;
-  if (/could not finish the rest of this answer/i.test(value)) return true;
+  if (/could not finish the rest of this answer|This reply was cut short/i.test(value)) return true;
   if (/say continue and I will finish it from there/i.test(value)) return true;
   if (/\b(?:selected batch|completely covered above|fully batched|previous message)\b/i.test(value)) return true;
   if (/\bmove to\s+q\s*\d+/i.test(value)) return true;
@@ -32743,7 +32759,7 @@ function stripRedundantSolutionClosers(text) {
 function mentorSolutionAlreadyComplete(text) {
   var raw = String(text || '');
   if (hasUnclosedMentorMarker(raw)) return false;
-  if (/could not finish the rest of this answer/i.test(raw)) return false;
+  if (/could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(raw)) return false;
   var value = stripRedundantSolutionClosers(raw);
   if (!value || typeof MargStudy === 'undefined' || MargStudy.looksCutOff(value)) return false;
   if (statedSolutionAnswer(value) === null) return false;
@@ -32765,7 +32781,7 @@ function unfinishedMentorReply(text) {
   var trimmed = String(text || '').trim();
   var pieces = preservedMentorPieces(trimmed);
   var endpoint = pieces.dangling ? '\n\n[MARG_CUTOFF_POINT:' + pieces.dangling.slice(-180).replace(/[\[\]]/g, '') + ']' : '';
-  var notice = 'I could not finish the rest of this answer. This reply was cut short. Use Continue and I will resume from the saved conversation context. Say continue and I will finish it from there.' + endpoint + '\n\n[OPTIONS: Continue][CONTEXT: cut_short_reply]';
+  var notice = 'This reply was cut short.' + endpoint + '\n\n[OPTIONS: Continue][CONTEXT: cut_short_reply]';
   return pieces.preserved ? pieces.preserved + '\n\n' + notice : notice;
 }
 
@@ -33235,7 +33251,7 @@ async function sendMessage(fromQueue, submissionOptions) {
       webGrounded:useWebGrounding,
       telemetry:{ responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel }
     });
-    var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:1 });
+    var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     rememberResolvedReply(mentorAnalysis.diagnosis);
     if (mentorModelText == null) {
       var truncatedMentorError = new Error('Mentor output hit the token ceiling');
@@ -36145,7 +36161,7 @@ async function finishMockOnboarding() {
       body: JSON.stringify(mockRequest)
     }, 45000);
     const data = await res.json();
-    const geminiText = await resolveStudyReply(data, mockRequest, 45000, { maxContinuationRounds:1 });
+    const geminiText = await resolveStudyReply(data, mockRequest, 45000, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     rememberResolvedReply(mentorAnalysis.diagnosis);
     const response = geminiText
       ? (mentorAnalysis.diagnosis.replyUnfinished
