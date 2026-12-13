@@ -688,6 +688,25 @@ html,body,#landing-page{max-width:100%;overflow-x:hidden;}
 #desktop-nav.visible{display:none;}
 }
 </style>
+<style id="marg-a11y-patch">
+/* Keep the existing visual system while making frequent controls reliably tappable. */
+#send-btn{min-width:44px;min-height:44px;width:44px;height:44px}
+#app-menu-button{min-width:44px;min-height:44px;width:44px;height:44px}
+.app-menu-close{min-width:44px;min-height:44px;width:44px;height:44px}
+.marg-library-close{min-width:44px;min-height:44px;width:44px;height:44px}
+.marg-library-actions button{min-height:44px}
+.opt-btn{min-width:44px;min-height:44px}
+.chip{min-width:44px;min-height:44px}
+.ci-btn{min-width:44px;min-height:44px}
+.varc-close{min-width:44px;min-height:44px}
+.varc-topic{min-width:44px;min-height:44px}
+
+/* Essential instructions and state must remain readable on the darkest used card. */
+#hint,#composer-status,#checkin-date,.destination-sub,.home-section-note,.app-menu-user-note,.varc-article-meta,.marg-library-meta,.practice-submit-note,.practice-loading-text,.homepage-preview-note{color:var(--text-muted);font-size:12px}
+.home-rec-cta{background:linear-gradient(135deg,#2F8059,#2D7A55);color:#fff}
+
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--gold)!important;outline-offset:2px}
+</style>
 <div id="loading-screen">
 <div id="loading-logo"><img src="/logo-icon.png" alt="Marg"></div>
 <div id="loading-bar"><div id="loading-bar-fill"></div></div>
@@ -1423,7 +1442,7 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div class="practice-content" id="practice-content">
 <div class="practice-loading" id="practice-loading">
 <div class="practice-spinner"></div>
-<div class="practice-loading-text">Marg is generating today's personalised practice based on your profile...</div>
+<div class="practice-loading-text">Practice is still loading. Your choices are unchanged. Wait here for the checked questions.</div>
 </div>
 </div>
 </div>
