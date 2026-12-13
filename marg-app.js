@@ -1354,6 +1354,7 @@ function mentorInteractiveSuffix(text) {
 
 function stripMentorDisplayControlTags(text) {
   return String(text || '')
+    .replace(/\[MARG_CUTOFF_POINT:[^\]]*\]/gi, '')
     .replace(/\[OPTIONS:\s*[\s\S]*?\]\s*\[CONTEXT:[^\]]*\]/gi, '')
     .replace(/\[OPTIONS:\s*[^\n\]]*\]/gi, '')
     .replace(/\[CONTEXT:[^\]]*\]/gi, '')
@@ -22454,7 +22455,7 @@ async function regenerateAssistantMessage(wrap) {
     }, getMentorRequestTimeout(diagnosis, false));
     if (!response.ok) throw new Error('Worker status ' + response.status);
     var payload = await response.json();
-    var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), {});
+    var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), { maxContinuationRounds:1 });
     if (resolveStudyReply.unfinished) throw new Error('Regenerated mentor output hit the token ceiling');
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
@@ -23162,14 +23163,19 @@ function deliverAskMargQuestion() {
           body: JSON.stringify(pathRequest)
         }, 45000);
         var data = await res.json();
-        var reply = await resolveStudyReply(data, pathRequest, 45000, {});
+        var reply = await resolveStudyReply(data, pathRequest, 45000, { maxContinuationRounds:1 });
+        rememberResolvedReply(askMargTurn.analysis.diagnosis);
         hideTyping();
         if (reply) {
-          var askSources=getGeminiGroundingSources(data);reply = verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
-          var cleanReply = reply.replace(/\[OPTIONS:[^\]]*\]/g, '').replace(/\[START_TEST:[^\]]*\]/g, '').replace(/\[PRACTICE_LOG:[^\]]*\]/g, '').replace(/\[CONTEXT:[^\]]*\]/g, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1').replace(/^#{1,3}\s+/gm, '').replace(/^[-•*]\s+/gm, '').replace(/---+/g, '').trim();
-          addMessage('marg', cleanReply.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>'));
+          var askSources=getGeminiGroundingSources(data);
+          reply = askMargTurn.analysis.diagnosis.replyUnfinished
+            ? finalizeMentorSavedText(preventStructuredOutputLeak(reply), askMargTurn.analysis.diagnosis)
+            : verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
+          reply = appendGroundingSources(reply, data);
+          addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
-          if (!isGuestMode) saveChatMessage('assistant', cleanReply);
+          if (!isGuestMode) saveChatMessage('assistant', reply);
+          if (askMargTurn.analysis.diagnosis.replyUnfinished) checkAndRenderMargOptions(reply);
         }
       } catch(e) {
         hideTyping();
@@ -23229,7 +23235,7 @@ async function startFromAttemptContext(attempt) {
       body: JSON.stringify(attemptRequest)
     }, 45000);
     var data = await res.json();
-    var response = correctCalendarReferences(await resolveStudyReply(data, attemptRequest, 45000, {}));
+    var response = correctCalendarReferences(await resolveStudyReply(data, attemptRequest, 45000, { maxContinuationRounds:1 }));
     hideTyping();
     if (response) {
       addMargMessage(response);
@@ -29069,10 +29075,12 @@ function pendingOptionsFromAssistantText(text) {
   var optMatch = expanded.match(/\[OPTIONS:\s*([\s\S]*?)\]\s*\[CONTEXT:/i) || expanded.match(/\[OPTIONS:\s*([^\n\]]*)\]/i);
   if (!optMatch) return null;
   var options = optMatch[1].split('|').map(function(option) { return option.trim(); }).filter(Boolean);
-  if (options.length < 2) return null;
-  if (typeof isGenericConversationalOptionSet === 'function' && isGenericConversationalOptionSet(options)) return null;
   var contextMatch = expanded.match(/\[CONTEXT:\s*([^\]]+)\]/i);
-  return { options:options, context:contextMatch ? contextMatch[1].trim() : 'general', config:null };
+  var context = contextMatch ? contextMatch[1].trim() : 'general';
+  var isCutShortContinue = context === 'cut_short_reply' && options.length === 1 && normalizeConversationalOptionLabel(options[0]) === 'continue';
+  if (options.length < 2 && !isCutShortContinue) return null;
+  if (typeof isGenericConversationalOptionSet === 'function' && isGenericConversationalOptionSet(options)) return null;
+  return { options:options, context:context, config:null };
 }
 
 async function handleConversationalResponse(answer, context) {
@@ -29430,7 +29438,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     enableWebGrounding(mentorRequest, useWebGrounding);
     margWorkStage('write');
     var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
-    var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
+    var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:1 });
     margWorkStage('check');
     rememberResolvedReply(mentorAnalysis.diagnosis);
     var response = geminiText
@@ -29462,8 +29470,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       if (!isGuestMode) saveChatMessage('assistant', response);
 
 
+      if (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(response)) checkAndRenderMargOptions(response);
       if (!mentorAnalysis.diagnosis.replyUnfinished) {
-        checkAndRenderMargOptions(response);
         checkAndRenderTestPrompt(response);
         await maybeLaunchPromisedRCFromResponse(response);
         checkAndLogPracticeVolume(response);
@@ -29593,7 +29601,7 @@ async function sendPatternFallbackQuestion() {
       body: JSON.stringify(fallbackRequest)
     }, 45000);
     var data = await res.json();
-    var response = await resolveStudyReply(data, fallbackRequest, 45000, {});
+    var response = await resolveStudyReply(data, fallbackRequest, 45000, { maxContinuationRounds:1 });
     hideTyping();
 
     var guessText = response ? stripMarkdown(response) : ('no worries — ' + FAILURE_PATTERN_FALLBACK);
@@ -31764,7 +31772,7 @@ async function requestCompactBookRoster(message, images) {
   try {
     var response = await fetchWithTimeout(WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) }, 90000);
     var data = await response.json();
-    var text = await resolveStudyReply(data, request, 90000, {});
+    var text = await resolveStudyReply(data, request, 90000, { maxContinuationRounds:1 });
     var raw = String(text || '');
     var cutOff = /could not finish the rest of this answer/i.test(raw);
     text = raw.replace(/\n*I could not finish the rest of this answer[\s\S]*$/i, '').trim();
@@ -31870,6 +31878,7 @@ async function refillBookQuestionList(reply, request, timeoutMs) {
   try {
     var response = await fetchWithTimeout(WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(next) }, timeoutMs || 75000);
     var data = await response.json();
+    if (isGeminiStructuredResponseTruncated(data)) return reply;
     var text = getGeminiText(data);
     if (looksLikeBookQuestionSelection(text)) return text;
   } catch (error) {}
@@ -32609,8 +32618,20 @@ function applyContinuationOverride(request) {
   return copy;
 }
 
+function stripTruncatedMentorControls(text) {
+  return String(text || '')
+    .replace(/\[MARG_CITE:[^\]]*(?:\]|$)/gi, '')
+    .replace(/\[MARG_SOURCES:[^\]]*(?:\]|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}
+
 function preservedMentorPieces(text) {
-  var value = String(text || '').replace(/\s+$/, '');
+  var value = stripTruncatedMentorControls(text).replace(/\s+$/, '');
+  var fenceMatches = [];
+  value.replace(/^\s*```.*$/gm, function(match, offset) { fenceMatches.push(offset); return match; });
+  if (fenceMatches.length % 2 === 1) value = value.slice(0, fenceMatches[fenceMatches.length - 1]).replace(/\s+$/, '');
   var controls = [];
   value = value.replace(/(?:\n[ \t]*)?\[(?:OPTIONS|CONTEXT):\s*[^\]]+\]/gi, function(match) {
     controls.push(match.trim());
@@ -32634,8 +32655,17 @@ function preservedMentorPieces(text) {
       if (next && !/^\|/.test(next) && !/^\|?\s*:?-{3,}/.test(next)) break;
       i++;
     }
-    var table = lines.slice(start, i).join('\n').trim();
-    if ((table.match(/\|/g) || []).length >= 4) tables.push(table);
+    var tableRows = lines.slice(start, i).map(function(line) { return line.trim(); }).filter(Boolean);
+    var expectedColumns = 0;
+    var completeRows = [];
+    tableRows.forEach(function(line) {
+      if (!/^\|.*\|$/.test(line)) return;
+      var columns = line.split('|').length - 2;
+      if (!expectedColumns) expectedColumns = columns;
+      if (columns === expectedColumns) completeRows.push(line);
+    });
+    var table = completeRows.join('\n').trim();
+    if (completeRows.length >= 2 && (table.match(/\|/g) || []).length >= 4) tables.push(table);
     else proseLines.push(table);
     i--;
   }
@@ -32734,16 +32764,9 @@ function continuationChunkIsRedundant(previous, chunk) {
 function unfinishedMentorReply(text) {
   var trimmed = String(text || '').trim();
   var pieces = preservedMentorPieces(trimmed);
-  var notice = 'I could not finish the rest of this answer.';
-  if (!pieces.preserved) {
-    var stopped = pieces.dangling || trimmed;
-    if (stopped) notice += '\nIt stopped here: "' + stopped.slice(-180).replace(/"/g, "'") + '"';
-    notice += '\nSay continue and I will finish it from there.';
-    return notice;
-  }
-  if (pieces.dangling) notice += '\nIt stopped here: "' + pieces.dangling.slice(-180).replace(/"/g, "'") + '"';
-  notice += '\nSay continue and I will finish it from there.';
-  return pieces.preserved + '\n\n' + notice;
+  var endpoint = pieces.dangling ? '\n\n[MARG_CUTOFF_POINT:' + pieces.dangling.slice(-180).replace(/[\[\]]/g, '') + ']' : '';
+  var notice = 'I could not finish the rest of this answer. This reply was cut short. Use Continue and I will resume from the saved conversation context. Say continue and I will finish it from there.' + endpoint + '\n\n[OPTIONS: Continue][CONTEXT: cut_short_reply]';
+  return pieces.preserved ? pieces.preserved + '\n\n' + notice : notice;
 }
 
 function rememberResolvedReply(diagnosis) {
@@ -32763,6 +32786,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
   var truncated = isGeminiStructuredResponseTruncated(payload);
   var text = '';
   try { text = getGeminiText(payload); } catch (error) { if (!truncated) throw error; }
+  if (!jsonMode && truncated) text = stripTruncatedMentorControls(text);
   async function call(body) {
     var init = { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) };
     if (options.signal) init.signal = options.signal;
@@ -32784,7 +32808,8 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
   }
   var continued = false;
   var noProgress = 0;
-  for (var round = 0; text && mentorReplyLooksUnfinished(text, truncated, jsonMode) && round < 4 && noProgress < 2; round++) {
+  var continuationLimit = jsonMode ? 4 : (Number.isFinite(Number(options.maxContinuationRounds)) ? Math.max(0, Math.min(4, Math.floor(Number(options.maxContinuationRounds)))) : 4);
+  for (var round = 0; text && mentorReplyLooksUnfinished(text, truncated, jsonMode) && round < continuationLimit && noProgress < 2; round++) {
     var next = applyContinuationOverride(request);
     next.contents = next.contents.concat([
       { role:'model', parts:[{ text:text }] },
@@ -32795,6 +32820,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
     truncated = isGeminiStructuredResponseTruncated(payloadNext);
     var chunk = '';
     try { chunk = getGeminiText(payloadNext); } catch (error) { noProgress++; continue; }
+    if (!jsonMode && truncated) chunk = stripTruncatedMentorControls(chunk);
     if (!jsonMode && continuationChunkIsRedundant(text, chunk)) {
       noProgress++;
       continue;
@@ -33209,7 +33235,7 @@ async function sendMessage(fromQueue, submissionOptions) {
       webGrounded:useWebGrounding,
       telemetry:{ responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel }
     });
-    var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
+    var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:1 });
     rememberResolvedReply(mentorAnalysis.diagnosis);
     if (mentorModelText == null) {
       var truncatedMentorError = new Error('Mentor output hit the token ceiling');
@@ -33243,8 +33269,8 @@ async function sendMessage(fromQueue, submissionOptions) {
     const formatted = renderGroundingSourcesForChat(renderMentorStructuredText(reply));
     addMessage('marg', formatted);
     lastFailedOutgoingMessage = null;
+    if (!studyReply && (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(reply))) checkAndRenderMargOptions(reply);
     if (!studyReply && !mentorAnalysis.diagnosis.replyUnfinished) {
-      checkAndRenderMargOptions(reply);
       checkAndRenderTestPrompt(reply);
       checkAndLogPracticeVolume(reply);
       if (establishedFollowThroughProposal) renderFollowThroughProposal(establishedFollowThroughProposal);
@@ -34116,6 +34142,7 @@ async function getGroundedArticleSourceBrief(article, timeoutMs) {
     }, Math.max(2500, Math.min(30000, Number(timeoutMs) || 4500)));
     if (!response.ok) throw new Error('Article source lookup returned ' + response.status);
     var payload = await response.json();
+    if (isGeminiStructuredResponseTruncated(payload)) throw new Error('Article source brief was cut short');
     var brief = stripGroundingSourceMarker(getGeminiText(payload)).trim();
     if (brief === 'SOURCE_UNAVAILABLE' || brief.length < 450) throw new Error('Exact article source was unavailable');
     try { localStorage.setItem(cacheKey, JSON.stringify({ brief:brief, savedAt:Date.now() })); } catch(e) {}
@@ -35898,7 +35925,7 @@ async function sendReturningUserGreeting() {
       body: JSON.stringify(greetingRequest)
     }, 45000);
     const data = await res.json();
-    greeting = enforceIndiaTimeGreeting(correctCalendarReferences(await resolveStudyReply(data, greetingRequest, 45000, {})));
+    greeting = enforceIndiaTimeGreeting(correctCalendarReferences(await resolveStudyReply(data, greetingRequest, 45000, { maxContinuationRounds:1 })));
   } catch(e) {}
 
   if (!greeting) {
@@ -36038,7 +36065,7 @@ Scores alone cannot reveal why the result happened or what the student is capabl
     }, 45000);
 
     const data = await response.json();
-    const diagnosis = await resolveStudyReply(data, scoreRequest, 45000, {});
+    const diagnosis = await resolveStudyReply(data, scoreRequest, 45000, { maxContinuationRounds:1 });
     if (!diagnosis) throw new Error('No response');
 
     diagnosisEl.className = 'mob-diagnosis';
@@ -36118,7 +36145,7 @@ async function finishMockOnboarding() {
       body: JSON.stringify(mockRequest)
     }, 45000);
     const data = await res.json();
-    const geminiText = await resolveStudyReply(data, mockRequest, 45000, {});
+    const geminiText = await resolveStudyReply(data, mockRequest, 45000, { maxContinuationRounds:1 });
     rememberResolvedReply(mentorAnalysis.diagnosis);
     const response = geminiText
       ? (mentorAnalysis.diagnosis.replyUnfinished
@@ -41933,7 +41960,7 @@ async function completeOnboarding() {
       body: JSON.stringify(openingRequest)
     }, 45000);
     var data = await res.json();
-    var response = await resolveStudyReply(data, openingRequest, 45000, {});
+    var response = await resolveStudyReply(data, openingRequest, 45000, { maxContinuationRounds:1 });
     hideTyping();
     if (response) {
       response = reduceAssistantStyleLanguage(enforceIndiaTimeGreeting(correctCalendarReferences(response)));
