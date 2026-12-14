@@ -31,9 +31,11 @@ assert.deepEqual(derive('Should I summarise the risks?').options, ['Yes', 'Not n
 assert.deepEqual(derive('Can we continue with the next step?').options, ['Yes', 'Not now']); assertions += 1;
 assert.deepEqual(derive('Do you want to start with VARC or DILR?').options, ['VARC', 'DILR']); assertions += 1;
 assert.deepEqual(derive('Email, phone, or chat?').options, ['Email', 'phone', 'chat']); assertions += 1;
+assert.deepEqual(derive('Which do you prefer: morning or evening?').options, ['morning', 'evening']); assertions += 1;
 assert.deepEqual(derive('Is this urgent or optional?').options, ['urgent', 'optional']); assertions += 1;
 assert.deepEqual(derive('Should I use the short draft or the detailed draft?').options, ['the short draft', 'the detailed draft']); assertions += 1;
 assert.equal(derive('What feels hardest right now?'), null); assertions += 1;
+assert.equal(derive('Which part feels hardest right now?'), null); assertions += 1;
 assert.equal(derive('Is the deadline fixed? Should I build the plan around Friday?'), null); assertions += 1;
 assert.equal(derive('Here is an example:\n```text\nWant me to continue?\n```'), null); assertions += 1;
 assert.equal(derive('| Prompt |\n|---|\n| Want me to continue? |'), null); assertions += 1;

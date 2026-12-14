@@ -29668,7 +29668,7 @@ function deriveYesNoOptions(reply, diagnosis) {
   if (lines.some(function(line) { return /^(?:>|[-*+]\s|\d+[.)]\s)/.test(line) || (line.match(/\|/g) || []).length >= 2; })) return null;
   if (/[“"][^”"]*\?[^”"]*[”"]/.test(lastParagraph) || /(?:^|\s)'[^']+\?'(?:\s|$)/.test(lastParagraph)) return null;
   var question = lastQuestionMatch[1].trim();
-  if (!question || !/\?$/.test(question) || /^(?:what|why|how|when|where|who|which|tell me|describe|explain)\b/i.test(question)) return null;
+  if (!question || !/\?$/.test(question) || /^(?:what|why|how|when|where|who|tell me|describe|explain)\b/i.test(question)) return null;
   if (/\b(?:who knows|isn['’]t that obvious|aren['’]t we all|what else could|why would anyone|how could anyone)\b/i.test(question)) return null;
 
   var core = question.replace(/\?\s*$/, '').trim();
@@ -29676,7 +29676,8 @@ function deriveYesNoOptions(reply, diagnosis) {
     var clause = '';
     var eitherPatterns = [
       /^(?:do you want to|would you like to)\s+(?:start|begin|focus|work|continue|go)\s+(?:with|on|from)\s+(.+)$/i,
-      /^(?:would you prefer|do you want|would you like|which do you prefer)\s+(.+)$/i,
+      /^(?:would you prefer|do you want|would you like)\s+(.+)$/i,
+      /^which do you prefer(?:[:,])?\s+(.+)$/i,
       /^(?:should|shall)\s+(?:i|we)\s+(?:use|choose|pick|start with|focus on|review|try|send|build)\s+(.+)$/i,
       /^(?:should|shall)\s+we\s+(?:meet|schedule|continue)\s+(?:on|at|with)?\s*(.+)$/i,
       /^(?:is|was|are|were)\s+(?:this|that|it|these|those)\s+(.+)$/i
