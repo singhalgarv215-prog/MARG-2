@@ -1417,6 +1417,17 @@ function normalizeReplyMarkdownForDisplay(text) {
 function renderMentorStructuredText(text) {
   if (looksLikeBookQuestionSelection(text)) return renderSelectedQuestionList(collectSelectedBookQuestions(stripMentorDisplayControlTags(text)));
   ensureMentorRichTextStyles();
+  var canvasPrepared = null, canvasCards = '';
+  if (window.MargCanvas) {
+    window.MargCanvas.configure({
+      getOwnerId:function(){ return currentUser && currentUser.id || 'guest'; },
+      saveArtifact:async function(artifact,version){ var client=getMargLibraryClient();return client?client.saveCreatedArtifact({id:artifact.id,type:artifact.type,title:artifact.title,sourceConversationId:artifact.sourceConversationId,sourceMessageId:artifact.sourceMessageId,version:version}):{ok:false,reason:'save_unavailable'}; },
+      deleteArtifact:async function(id){ var client=getMargLibraryClient();return client?client.deleteCreatedArtifact(id):{ok:false,reason:'delete_unavailable'}; }
+    });
+    canvasPrepared = window.MargCanvas.prepareResponse(String(text || ''), { conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general' });
+    text = canvasPrepared.visibleText;
+    canvasCards = (canvasPrepared.cards || []).join('');
+  }
   var visualBlocks = [];
   function hold(rendered) {
     if (!rendered) return '';
@@ -1453,7 +1464,7 @@ function renderMentorStructuredText(text) {
     .replace(/\n{3,}/g, '\n\n')
     .trim());
   var interactive = mentorInteractiveSuffix(text);
-  if (!value) return interactive ? '<div class="mentor-rich">' + interactive + '</div>' : '';
+  if (!value) return (interactive || canvasCards) ? '<div class="mentor-rich">' + interactive + canvasCards + '</div>' : '';
 
   function inline(source) {
     var escaped = String(source || '')
@@ -1465,7 +1476,7 @@ function renderMentorStructuredText(text) {
   }
 
   if (mentorTextIsCatExercise(value)) {
-    return '<div class="mentor-rich study-rich">' + MargStudy.renderBlocks(value, { inline: inline, raw: visualBlocks }) + interactive + '</div>';
+    return '<div class="mentor-rich study-rich">' + MargStudy.renderBlocks(value, { inline: inline, raw: visualBlocks }) + interactive + canvasCards + '</div>';
   }
 
   var blocks = [];
@@ -1601,7 +1612,7 @@ function renderMentorStructuredText(text) {
     } else paragraph.push(line);
   }
   flushParagraph();
-  return '<div class="mentor-rich">' + blocks.join('') + interactive + '</div>';
+  return '<div class="mentor-rich">' + blocks.join('') + interactive + canvasCards + '</div>';
 }
 
 function convertLatexToPlainText(text) {
@@ -2482,7 +2493,10 @@ function renderMargLibraryFiles(files) {
   body.textContent = '';
   if (!files.length) { margLibraryMessage('Files you share with Marg will appear here.'); return; }
   var list = margLibraryEl('div', 'marg-library-files');
-  files.forEach(function(file) {
+  function renderGroup(label,items){
+    if(!items.length)return;
+    list.appendChild(margLibraryEl('h3','marg-library-group-title',label));
+    items.forEach(function(file) {
     var row = margLibraryEl('div', 'marg-library-file');
     var info = margLibraryEl('div');
     info.appendChild(margLibraryEl('div', 'marg-library-name', file.name));
@@ -2490,10 +2504,13 @@ function renderMargLibraryFiles(files) {
     info.appendChild(margLibraryEl('div', 'marg-library-meta', meta));
     var actions = margLibraryEl('div', 'marg-library-actions');
     var del = margLibraryEl('button', 'danger', 'Delete'); del.type = 'button';
-    del.onclick = function() { deleteMargLibraryItem('files', file.id, file.name); };
+    del.onclick = function() { deleteMargLibraryItem(file.source === 'created' ? 'created' : 'files', file.id, file.name); };
     actions.appendChild(del);
     row.appendChild(info); row.appendChild(actions); list.appendChild(row);
-  });
+    });
+  }
+  renderGroup('Created by MARG',files.filter(function(file){return file.source==='created';}));
+  renderGroup('Shared with MARG',files.filter(function(file){return file.source!=='created';}));
   body.appendChild(list);
 }
 function renderMargLibraryPhotos(photos, client, token) {
@@ -2530,12 +2547,12 @@ function renderMargLibraryPhotos(photos, client, token) {
 async function deleteMargLibraryItem(kind, id, name) {
   var client = getMargLibraryClient();
   if (!client) return false;
-  var label = kind === 'files' ? 'file' : 'photo';
+  var label = kind === 'files' || kind === 'created' ? 'file' : 'photo';
   if (!window.confirm('Delete this ' + label + (name ? ' (' + name + ')' : '') + '? This cannot be undone.')) return false;
-  var result = kind === 'files' ? await client.deleteFile(id) : await client.deletePhoto(id);
+  var result = kind === 'created' ? await client.deleteCreatedArtifact(id) : kind === 'files' ? await client.deleteFile(id) : await client.deletePhoto(id);
   if (!result || !result.ok) { showComposerStatus('That ' + label + ' could not be deleted. Please try again.', 'error', true); return false; }
   showComposerStatus('Deleted.', 'info');
-  return openMargLibrary(kind);
+  return openMargLibrary(kind === 'created' ? 'files' : kind);
 }
 function closeMargLibrary() {
   margLibraryToken++;
@@ -5440,6 +5457,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   // delimited user-role data below the Worker-owned trusted instruction.
   body += mentorAnalysis && mentorAnalysis.directive || (typeof MargIntelligence !== 'undefined' ? MargIntelligence.buildTurnDirective(plan) : '');
   if (window.MargDecisionEngine) body += window.MargDecisionEngine.promptContract(message);
+  if (window.MargCanvas) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general'});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
@@ -23056,6 +23074,7 @@ function addMessage(role, html, showAvatar) {
   if (role === 'user') bindSentImagePreviews(wrap);
   if (role === 'marg') decoratePassageMessage(wrap);
   if (role === 'marg') bindMentorInteractiveControls(wrap);
+  if (role === 'marg' && window.MargCanvas) window.MargCanvas.bind(wrap);
   if (role === 'marg') attachRecoveryButtons(wrap);
   if (role === 'marg' || role === 'user') addMessageActions(wrap, role);
   if (!isRestoringConversation) scrollChatToLatest();

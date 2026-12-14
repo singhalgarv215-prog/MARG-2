@@ -6,7 +6,7 @@
  * security in the database is the real boundary, and every query here also names the owner explicitly. */
 (function(root){
   'use strict';
-  var FILE_BUCKET='user-knowledge', PHOTO_BUCKET='question-images';
+  var FILE_BUCKET='user-knowledge', CREATED_BUCKET='marg-created-files', PHOTO_BUCKET='question-images';
   var PHOTO_MAX_COUNT=500, PHOTO_MAX_TOTAL_BYTES=1024*1024*1024, PHOTO_MAX_BYTES=15728640;
   var LIST_LIMIT=200, SIGN_SECONDS=300;
   var PHOTO_TYPES={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/heic':'heic','image/heif':'heif'};
@@ -32,8 +32,42 @@
 
     async function listFiles(){
       var uid=owner();if(!uid)return[];
-      var rows=await deps.request('/rest/v1/knowledge_files?select=id,display_name,mime_type,byte_size,processing_status,created_at&user_id=eq.'+enc(uid)+'&order=created_at.desc&limit='+LIST_LIMIT);
-      return(Array.isArray(rows)?rows:[]).map(function(row){return{id:row.id,name:row.display_name,mimeType:row.mime_type,byteSize:row.byte_size,status:row.processing_status,createdAt:row.created_at};});
+      var sharedRows=await deps.request('/rest/v1/knowledge_files?select=id,display_name,mime_type,byte_size,processing_status,created_at&user_id=eq.'+enc(uid)+'&order=created_at.desc&limit='+LIST_LIMIT),createdRows=[];
+      try{createdRows=await deps.request('/rest/v1/marg_artifacts?select=id,title,current_format,current_filename,current_byte_size,current_version_id,updated_at&user_id=eq.'+enc(uid)+'&status=eq.active&order=updated_at.desc&limit='+LIST_LIMIT);}catch(_error){createdRows=[];}
+      var created=(Array.isArray(createdRows)?createdRows:[]).filter(function(row){return row&&row.current_version_id;}).map(function(row){return{id:row.id,name:row.current_filename||row.title,mimeType:row.current_format,byteSize:row.current_byte_size,status:'created',createdAt:row.updated_at,source:'created',versionId:row.current_version_id,title:row.title};});
+      var shared=(Array.isArray(sharedRows)?sharedRows:[]).filter(function(row){return row&&row.display_name;}).map(function(row){return{id:row.id,name:row.display_name,mimeType:row.mime_type,byteSize:row.byte_size,status:row.processing_status,createdAt:row.created_at,source:'shared'};});
+      return created.concat(shared);
+    }
+
+    async function saveCreatedArtifact(artifact){
+      var uid=owner();if(!uid||!artifact||!validId(artifact.id)||!artifact.version||!validId(artifact.version.id))return{ok:false,reason:'not_allowed'};
+      var version=artifact.version,bytes=version.bytes instanceof Uint8Array?version.bytes:new Uint8Array(version.bytes||[]);
+      if(!bytes.length||bytes.length>10*1024*1024)return{ok:false,reason:'size_limit'};
+      var filename=String(version.filename||'file').replace(/[\\/]/g,'_').slice(0,124),path=uid+'/'+artifact.id+'/'+version.id+'/'+filename;
+      try{await deps.request('/storage/v1/object/'+CREATED_BUCKET+'/'+safePath(path),{method:'POST',headers:{'Content-Type':String(version.mimeType||'application/octet-stream'),'x-upsert':'false','cache-control':'3600'},body:new Blob([bytes],{type:version.mimeType||'application/octet-stream'})});}
+      catch(_error){return{ok:false,reason:'storage_failed'};}
+      var artifactRow={id:artifact.id,user_id:uid,artifact_type:String(artifact.type||'document'),title:String(artifact.title||version.title||'File').slice(0,180),source_conversation_id:artifact.sourceConversationId||null,source_message_id:artifact.sourceMessageId||null,status:'active'};
+      var versionRow={id:version.id,artifact_id:artifact.id,user_id:uid,version_number:Number(version.versionNumber)||1,format:String(version.format||''),filename:filename,mime_type:String(version.mimeType||'application/octet-stream'),byte_size:bytes.length,storage_path:path,structured_content:version.content||{},verification:Array.isArray(version.verification)?version.verification:[],restored_from_version_id:version.restoredFromVersionId||null};
+      try{
+        await deps.request('/rest/v1/marg_artifacts',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal','Content-Type':'application/json'},body:JSON.stringify(artifactRow)});
+        await deps.request('/rest/v1/marg_artifact_versions',{method:'POST',headers:{Prefer:'return=minimal','Content-Type':'application/json'},body:JSON.stringify(versionRow)});
+        await deps.request('/rest/v1/rpc/marg_set_current_artifact_version',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_artifact_id:artifact.id,p_version_id:version.id})});
+      }catch(_error){await deps.request('/storage/v1/object/'+CREATED_BUCKET+'/'+safePath(path),{method:'DELETE'}).catch(function(){});return{ok:false,reason:'metadata_failed'};}
+      var cleanupPending=false,old=[];
+      try{old=await deps.request('/rest/v1/marg_artifact_versions?select=id,storage_path&artifact_id=eq.'+enc(artifact.id)+'&user_id=eq.'+enc(uid)+'&order=version_number.desc&offset=20');}catch(_error){cleanupPending=true;}
+      for(var i=0;i<(Array.isArray(old)?old:[]).length;i++){
+        try{if(old[i].storage_path)await deps.request('/storage/v1/object/'+CREATED_BUCKET+'/'+safePath(old[i].storage_path),{method:'DELETE'});await deps.request('/rest/v1/marg_artifact_versions?id=eq.'+enc(old[i].id)+'&artifact_id=eq.'+enc(artifact.id)+'&user_id=eq.'+enc(uid),{method:'DELETE',headers:{Prefer:'return=minimal'}});}catch(_error){cleanupPending=true;}
+      }
+      return{ok:true,id:artifact.id,versionId:version.id,cleanupPending:cleanupPending};
+    }
+
+    async function deleteCreatedArtifact(id){
+      var uid=owner();if(!uid||!validId(id))return{ok:false,reason:'not_allowed'};
+      var rows=await deps.request('/rest/v1/marg_artifact_versions?select=id,storage_path&artifact_id=eq.'+enc(id)+'&user_id=eq.'+enc(uid)+'&limit=20');
+      if(!Array.isArray(rows)||!rows.length)return{ok:false,reason:'not_found'};
+      for(var i=0;i<rows.length;i++)if(rows[i].storage_path){try{await deps.request('/storage/v1/object/'+CREATED_BUCKET+'/'+safePath(rows[i].storage_path),{method:'DELETE'});}catch(error){if(!ignoreMissing(error))return{ok:false,reason:'storage_failed'};}}
+      try{await deps.request('/rest/v1/marg_artifacts?id=eq.'+enc(id)+'&user_id=eq.'+enc(uid),{method:'DELETE',headers:{Prefer:'return=minimal'}});}catch(_error){return{ok:false,reason:'row_failed'};}
+      return{ok:true};
     }
 
     async function deleteFile(id){
@@ -120,7 +154,7 @@
       return{libraryId:id,storagePath:sourcePath,thumbnailPath:thumbnailPath,status:'attached'};
     }
 
-    return{listFiles:listFiles,deleteFile:deleteFile,listPhotos:listPhotos,photoUrl:photoUrl,deletePhoto:deletePhoto,savePhoto:savePhoto};
+    return{listFiles:listFiles,deleteFile:deleteFile,saveCreatedArtifact:saveCreatedArtifact,deleteCreatedArtifact:deleteCreatedArtifact,listPhotos:listPhotos,photoUrl:photoUrl,deletePhoto:deletePhoto,savePhoto:savePhoto};
   }
 
   var api={createClient:createClient,PHOTO_MAX_COUNT:PHOTO_MAX_COUNT};

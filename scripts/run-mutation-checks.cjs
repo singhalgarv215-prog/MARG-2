@@ -153,6 +153,14 @@ const mutations=[
   {id:"YN-drops-question-must-be-last",file:"marg-app.js",from:"var lastQuestionMatch = lastParagraph.match(/(?:^|[.!]\\s+)([^.!?\\n]*\\?)\\s*$/);",to:"var lastQuestionMatch = lastParagraph.match(/(?:^|[.!]\\s+)([^.!?\\n]*\\?)/);",test:"yes-no-buttons.test.mjs"},
   {id:"YN-restores-broken-either-labels",file:"marg-app.js",from:"var label = value.trim().replace(/^(?:me\\s+to|to)\\s+/i, '');",to:"var label = value.trim();",test:"yes-no-buttons.test.mjs"},
   {id:"YN-restores-judgment-buttons",file:"marg-app.js",from:"if (!offerAction || !offerActionPattern.test(offerAction)) return null;",to:"if (!offerAction) return null;",test:"yes-no-buttons.test.mjs"},
+  {id:"MC-drop-cell-sanitizer",file:"marg-canvas.js",from:"return/^[=+\\-@\\t\\r]/.test(value)?\"'\"+value:value;",to:"return value;",test:"marg-canvas.test.mjs"},
+  {id:"MC-show-raw-file-tag",file:"marg-canvas.js",from:"visible+=source.slice(at,start);",to:"visible+=source.slice(at,start)+open;",test:"marg-canvas.test.mjs"},
+  {id:"MC-save-guest",file:"marg-canvas.js",from:"if(input.isGuest)return{ok:false,reason:'guest_download_only'};",to:"if(false)return{ok:false,reason:'guest_download_only'};",test:"marg-canvas.test.mjs"},
+  {id:"MC-skip-source-cap",file:"marg-canvas.js",from:"if(source.length>MAX.sourceChars)return error('source_limit','The requested file is too large to create safely.');",to:"if(false)return error('source_limit','The requested file is too large to create safely.');",test:"marg-canvas.test.mjs"},
+  {id:"MC-wrong-extension",file:"marg-canvas.js",from:"return raw+'.'+ext;",to:"return raw+'.txt';",test:"marg-canvas.test.mjs"},
+  {id:"MC-html-preview",file:"marg-canvas.js",from:"htmlEscape(previewText(content))",to:"previewText(content)",test:"marg-canvas.test.mjs"},
+  {id:"MC-skip-total-recompute",file:"marg-canvas.js",from:"if(Number(cell.value)!==sum)failures.push",to:"if(false)failures.push",test:"marg-canvas.test.mjs"},
+  {id:"MC-report-unrun-check",file:"marg-canvas.js",from:"if(format==='docx')verification.push",to:"if(true)verification.push",test:"marg-canvas.test.mjs"},
   {id:"S1-shortcut-skips-confirm",file:"marg-app.js",from:"if(action==='proceed'){var result=await persistMargDecisionConfirmation();",to:"if(false){var result=await persistMargDecisionConfirmation();",test:"scripts/run-marg-tests.cjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}
