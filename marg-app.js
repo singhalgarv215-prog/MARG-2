@@ -29693,16 +29693,30 @@ function deriveYesNoOptions(reply, diagnosis) {
       if (directAlternatives.length >= 2 && directAlternatives.length <= 3) clause = core;
     }
     if (!clause) return null;
-    var alternatives = clause.split(/\s*,\s*(?:or\s+)?|\s+or\s+/i).map(function(value) { return value.trim(); }).filter(Boolean);
+    var alternatives = clause.split(/\s*,\s*(?:or\s+)?|\s+or\s+/i).map(function(value) {
+      var label = value.trim().replace(/^(?:me\s+to|to)\s+/i, '');
+      return label.trim();
+    }).filter(Boolean);
     if (alternatives.length === 2 && /^(?:right now|now|today|tomorrow|this (?:morning|afternoon|evening)|tomorrow (?:morning|afternoon|evening)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(alternatives[1])) {
       var firstTime = alternatives[0].match(/(?:^|\s)(right now|now|today|tomorrow|this (?:morning|afternoon|evening)|tomorrow (?:morning|afternoon|evening)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i);
       if (firstTime) alternatives[0] = firstTime[1];
     }
-    if (alternatives.length < 2 || alternatives.length > 3 || alternatives.some(function(value) { return value.length >= 40 || !/[a-z0-9]/i.test(value) || /[?\[\]\n]/.test(value); })) return null;
+    if (alternatives.length < 2 || alternatives.length > 3 || alternatives.some(function(value) {
+      if (value.length >= 40 || !/[a-z0-9]/i.test(value) || /[?\[\]\n]/.test(value)) return true;
+      if (/^(?:to|that|for|me|which|who|whose|whom|because|if|when|while|than|and|or)\b/i.test(value)) return true;
+      // A trailing relative or shared-context clause can modify the whole choice.
+      // Do not clip it into a misleading student message; omit the fallback instead.
+      return /\s+(?:that|which|who)\s+\S/i.test(value)
+        || /\s+for\s+(?:this|that|the)\s+\S/i.test(value);
+    })) return null;
     return { options:alternatives, context:'adaptive_reply_choice' };
   }
 
-  if (!/^(?:want me to|do you want(?: me)?(?: to)?|would you like(?: me)?(?: to)?|shall (?:i|we)|should (?:i|we)|can (?:i|we)|may i|would it help if i|are you ready to|is it okay if i)\b/i.test(core)) return null;
+  var offerMatch = core.match(/^(?:want me to|do you want me to|would you like me to|shall i|should i|can i|may i|would it help if i|is it okay if i)\s+(.+)$/i)
+    || core.match(/^(?:shall we|should we|can we|do you want to|would you like to|are you ready to)\s+(.+)$/i);
+  var offerAction = offerMatch ? offerMatch[1].trim() : '';
+  var offerActionPattern = /^(?:explain|show|walk(?:\s+you)?\s+through|build|make|start|try|go\s+through|review|check|give(?!\s+(?:up|in)\b)|draft|break\s+down|quiz|continue|look\s+at|compare|recap|summari[sz]e)\b/i;
+  if (!offerAction || !offerActionPattern.test(offerAction)) return null;
   return { options:['Yes', 'Not now'], context:'adaptive_reply_choice' };
 }
 

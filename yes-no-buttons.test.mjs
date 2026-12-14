@@ -25,8 +25,8 @@ const derive = (reply, diagnosis = {}) => {
 
 assert.deepEqual(derive('I can turn that into milestones. Want me to build you a 3-month plan?').options, ['Yes', 'Not now']); assertions += 1;
 assert.deepEqual(derive('Do you want to continue?').options, ['Yes', 'Not now']); assertions += 1;
-assert.deepEqual(derive('Would you like feedback on the draft?').options, ['Yes', 'Not now']); assertions += 1;
-assert.deepEqual(derive('Shall we schedule the review?').options, ['Yes', 'Not now']); assertions += 1;
+assert.equal(derive('Would you like feedback on the draft?'), null); assertions += 1;
+assert.equal(derive('Shall we schedule the review?'), null); assertions += 1;
 assert.deepEqual(derive('Should I summarise the risks?').options, ['Yes', 'Not now']); assertions += 1;
 assert.deepEqual(derive('Can we continue with the next step?').options, ['Yes', 'Not now']); assertions += 1;
 assert.deepEqual(derive('Do you want to start with VARC or DILR?').options, ['VARC', 'DILR']); assertions += 1;
@@ -34,6 +34,40 @@ assert.deepEqual(derive('Email, phone, or chat?').options, ['Email', 'phone', 'c
 assert.deepEqual(derive('Which do you prefer: morning or evening?').options, ['morning', 'evening']); assertions += 1;
 assert.deepEqual(derive('Is this urgent or optional?').options, ['urgent', 'optional']); assertions += 1;
 assert.deepEqual(derive('Should I use the short draft or the detailed draft?').options, ['the short draft', 'the detailed draft']); assertions += 1;
+assert.deepEqual(derive('Do you want me to be honest or nice?')?.options, ['be honest', 'nice']); assertions += 1;
+assert.deepEqual(derive('Do you want to quit CAT or keep going?')?.options, ['quit CAT', 'keep going']); assertions += 1;
+assert.deepEqual(derive('Do you want to take a break or push on?')?.options, ['take a break', 'push on']); assertions += 1;
+assert.equal(derive('Is it your reading speed or your accuracy that drops?'), null); assertions += 1;
+assert.equal(derive('Should we use a table or a graph for this set?'), null); assertions += 1;
+assert.deepEqual(derive('Is this about time or about understanding?').options, ['about time', 'about understanding']); assertions += 1;
+assert.equal(derive('Should I be worried about my percentile?'), null); assertions += 1;
+assert.equal(derive('Should I give up on DILR?'), null); assertions += 1;
+assert.equal(derive('Can I still clear CAT?'), null); assertions += 1;
+assert.equal(derive('Am I wasting my time?'), null); assertions += 1;
+assert.equal(derive('Do you think you can clear CAT this year?'), null); assertions += 1;
+assert.equal(derive('Does that make sense?'), null); assertions += 1;
+assert.equal(derive('Did you attempt it?'), null); assertions += 1;
+assert.equal(derive('Is that clear?'), null); assertions += 1;
+assert.equal(derive('Can I ask what happened?'), null); assertions += 1;
+assert.equal(derive('Would you like to share what you tried?'), null); assertions += 1;
+assert.equal(derive('May I guess what went wrong?'), null); assertions += 1;
+assert.equal(derive('Would it help if I assume the cause?'), null); assertions += 1;
+assert.equal(derive('Is it okay if I decide for you?'), null); assertions += 1;
+assert.deepEqual(derive('Want me to build you a 3-month plan?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('Should I explain with an example?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('Shall we try one similar question?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('Would you like me to explain why option C fails?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('Can I show the comparison?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('May I recap the decision?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('Would it help if I compare the two drafts?').options, ['Yes', 'Not now']); assertions += 1;
+assert.deepEqual(derive('Is it okay if I break down the calculation?').options, ['Yes', 'Not now']); assertions += 1;
+for (const [question, labels] of [
+  ['Do you want me to be honest or nice?', ['be honest', 'nice']],
+  ['Do you want to quit CAT or keep going?', ['quit CAT', 'keep going']],
+  ['Do you want to take a break or push on?', ['take a break', 'push on']]
+]) {
+  check(labels.every((label) => question.includes(label)), 'every cleaned alternative must remain a contiguous question substring');
+}
 assert.equal(derive('What feels hardest right now?'), null); assertions += 1;
 assert.equal(derive('Which part feels hardest right now?'), null); assertions += 1;
 assert.equal(derive('Is the deadline fixed? Should I build the plan around Friday?'), null); assertions += 1;

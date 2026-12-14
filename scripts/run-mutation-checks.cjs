@@ -151,6 +151,8 @@ const mutations=[
   {id:"YN-invents-option",file:"marg-app.js",from:"return { options:['Yes', 'Not now'], context:'adaptive_reply_choice' };",to:"return { options:['Yes', 'Maybe later'], context:'adaptive_reply_choice' };",test:"yes-no-buttons.test.mjs"},
   {id:"YN-duplicates-model-buttons",file:"marg-app.js",from:"if (!prepared) prepared = deriveYesNoOptions(response, diagnosis);",to:"if (prepared) showConversationalOptions(['Yes', 'Not now'], 'adaptive_reply_choice');\n  if (!prepared) prepared = deriveYesNoOptions(response, diagnosis);",test:"yes-no-buttons.test.mjs"},
   {id:"YN-drops-question-must-be-last",file:"marg-app.js",from:"var lastQuestionMatch = lastParagraph.match(/(?:^|[.!]\\s+)([^.!?\\n]*\\?)\\s*$/);",to:"var lastQuestionMatch = lastParagraph.match(/(?:^|[.!]\\s+)([^.!?\\n]*\\?)/);",test:"yes-no-buttons.test.mjs"},
+  {id:"YN-restores-broken-either-labels",file:"marg-app.js",from:"var label = value.trim().replace(/^(?:me\\s+to|to)\\s+/i, '');",to:"var label = value.trim();",test:"yes-no-buttons.test.mjs"},
+  {id:"YN-restores-judgment-buttons",file:"marg-app.js",from:"if (!offerAction || !offerActionPattern.test(offerAction)) return null;",to:"if (!offerAction) return null;",test:"yes-no-buttons.test.mjs"},
   {id:"S1-shortcut-skips-confirm",file:"marg-app.js",from:"if(action==='proceed'){var result=await persistMargDecisionConfirmation();",to:"if(false){var result=await persistMargDecisionConfirmation();",test:"scripts/run-marg-tests.cjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}
