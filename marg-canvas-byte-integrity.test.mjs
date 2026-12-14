@@ -138,6 +138,122 @@ test('XLSX formula allowlist recomputes values and keeps unsafe formulas static'
   check(formulaCheck && /model said wrong/i.test(formulaCheck.detail), 'text cached value must be flagged');
 });
 
+test('formula ranges are bounded, clamped to present cells and capped per workbook', () => {
+  const started = performance.now();
+  const bounded = Canvas.generate({ format: 'xlsx', title: 'Bounded', content: { kind: 'sheet', sheets: [{ name: 'Data', rows: [
+    [2, 4, { formula: 'SUM(A1:AY2001)', value: 17 }],
+    [null, null, { formula: 'SUM(A1:B400)', value: 6 }]
+  ] }] } });
+  const elapsed = performance.now() - started;
+  check(bounded.ok, 'a workbook with rejected and clamped ranges must still be produced');
+  check(elapsed < 1500, `bounded workbook generation must stay below 1500ms (was ${elapsed.toFixed(1)}ms)`);
+  const xml = worksheetXml(bounded);
+  check(!xml.includes('<f>SUM(A1:AY2001)</f>'), 'a range beyond row or column limits must not remain live');
+  check(xml.includes('<v>17</v>'), 'a rejected range must keep its static value');
+  check(xml.includes('<f>SUM(A1:B400)</f>') && xml.includes('<v>6</v>'), 'an allowed range must be evaluated from cells that actually exist');
+  const checkRow = bounded.verification.find((row) => row.id === 'formulas');
+  check(checkRow && /formula not allowed, value kept/i.test(checkRow.detail), 'rejected ranges must be disclosed');
+  check(checkRow && /across 4 existing cell reference/i.test(checkRow.detail), 'formula work must be clamped and disclosed using only present cells');
+  check(checkRow && /in 2 present range row/i.test(checkRow.detail), 'range iteration must be clamped to rows that actually exist');
+
+  const formulaRows = Array.from({ length: 501 }, (_, index) => [{ formula: '1+1', value: index === 500 ? 91 : 2 }]);
+  const capped = Canvas.generate({ format: 'xlsx', title: 'Formula cap', content: { kind: 'sheet', sheets: [{ name: 'Data', rows: formulaRows }] } });
+  check(capped.ok, 'formula-count cap must not prevent workbook generation');
+  const capXml = worksheetXml(capped);
+  assert.equal((capXml.match(/<f>1\+1<\/f>/g) || []).length, 500); assertions += 1;
+  check(capXml.includes('<v>91</v>'), 'formula beyond the cap must keep its static value');
+  check(capped.verification.some((row) => row.id === 'formulas' && /500.*cap|cap.*500/i.test(row.detail)), 'formula-count cap must be disclosed');
+
+  const denseRows = Array.from({ length: 399 }, () => Array(50).fill(1));
+  denseRows.push([
+    { formula: 'SUM(A1:AX399)', value: 19950 },
+    { formula: 'SUM(A1:AX399)', value: 222 }
+  ]);
+  const workCapped = Canvas.generate({ format: 'xlsx', title: 'Work cap', content: { kind: 'sheet', sheets: [{ name: 'Data', rows: denseRows }] } });
+  check(workCapped.ok, 'total formula-work cap must preserve workbook generation');
+  const workXml = worksheetXml(workCapped);
+  assert.equal((workXml.match(/<f>SUM\(A1:AX399\)<\/f>/g) || []).length, 1); assertions += 1;
+  check(workXml.includes('<v>222</v>'), 'the formula that exceeds total work must keep its static value');
+  check(workCapped.verification.some((row) => row.id === 'formulas' && /work cap reached at 20000/i.test(row.detail)), 'total formula-work cap must be disclosed');
+});
+
+test('normal range formulas still recompute after range hardening', () => {
+  const content = { kind: 'sheet', sheets: [{ name: 'Calc', rows: [[2, 4, 8], [
+    { formula: 'SUM(A1:C1)', value: 0 },
+    { formula: 'AVERAGE(A1:C1)', value: 0 },
+    { formula: 'MIN(A1:C1)', value: 0 },
+    { formula: 'MAX(A1:C1)', value: 0 },
+    { formula: 'COUNT(A1:C1)', value: 0 }
+  ]] }] };
+  const made = Canvas.generate({ format: 'xlsx', title: 'Functions', content });
+  check(made.ok, 'normal formulas must still generate');
+  const xml = worksheetXml(made);
+  for (const expected of ['<v>14</v>', '<v>4.666666666666667</v>', '<v>2</v>', '<v>8</v>', '<v>3</v>']) {
+    check(xml.includes(expected), `${expected} must be recomputed`);
+  }
+});
+
+test('ragged and empty table rows generate consistently across document and sheet formats', () => {
+  const content = doc([{ type: 'table', rows: [['a', 'b', 'c'], ['x'], [], [null, undefined, { label: 'kept' }]] }]);
+  for (const format of ['pdf', 'docx', 'txt', 'md']) {
+    const made = Canvas.generate({ format, title: 'Ragged table', content });
+    check(made.ok, `${format} must generate ragged and empty table rows`);
+    check(made.verification.some((row) => row.id === 'reopen' && row.status === 'pass'), `${format} must pass reopen verification`);
+    check(made.content.blocks[0].rows.every((row) => row.length === 3), `${format} must use the same padded table shape`);
+  }
+  const empty = doc([{ type: 'table', rows: [] }]);
+  for (const format of ['pdf', 'docx', 'txt', 'md']) {
+    const made = Canvas.generate({ format, title: 'Empty table', content: empty });
+    check(made.ok, `${format} must not crash on a table with zero usable rows`);
+  }
+  const sheet = Canvas.generate({ format: 'xlsx', title: 'Ragged sheet', content: { kind: 'sheet', sheets: [{ name: 'Rows', rows: [['a', 'b', 'c'], ['x'], []] }] } });
+  check(sheet.ok, 'XLSX must continue to accept ragged and empty worksheet rows');
+  check(sheet.verification.some((row) => row.id === 'reopen' && row.status === 'pass'), 'ragged XLSX must pass reopen verification');
+});
+
+test('document block cap accepts 180 blocks and clearly refuses 401 blocks', () => {
+  const blocks = [];
+  for (let index = 0; index < 60; index += 1) {
+    blocks.push({ type: 'heading', level: 2, text: `Section ${index + 1}` });
+    blocks.push({ type: 'paragraph', text: `Paragraph ${index + 1}` });
+    blocks.push({ type: 'bullet', text: `Action ${index + 1}` });
+  }
+  for (const format of ['pdf', 'docx']) {
+    const made = Canvas.generate({ format, title: 'Handbook', content: doc(blocks) });
+    check(made.ok, `${format} must generate a 180-block handbook`);
+    check(made.verification.some((row) => row.id === 'reopen' && row.status === 'pass'), `${format} content parsed from its bytes must equal the input`);
+  }
+  const refused = Canvas.generate({ format: 'docx', title: 'Too large', content: doc(Array.from({ length: 401 }, (_, index) => ({ type: 'paragraph', text: `Block ${index + 1}` }))) });
+  assert.equal(refused.ok, false); assertions += 1;
+  assert.equal(refused.code, 'block_limit'); assertions += 1;
+  assert.match(refused.message, /401|400 blocks/i); assertions += 1;
+});
+
+test('blank paragraphs normalise for reopen while real content mismatches still fail', () => {
+  const content = doc([
+    { type: 'heading', level: 1, text: 'Plan' },
+    { type: 'paragraph', text: '   ' },
+    { type: 'paragraph', text: '\t' },
+    { type: 'paragraph', text: 'Visible content' }
+  ]);
+  for (const format of ['pdf', 'docx']) {
+    const made = Canvas.generate({ format, title: 'Blank paragraphs', content });
+    check(made.ok, `${format} with whitespace-only paragraphs must generate`);
+    check(made.verification.some((row) => row.id === 'reopen' && row.status === 'pass'), `${format} blank paragraphs must not cause a false reopen failure`);
+  }
+  const blankOnlyPdf = Canvas.generate({ format: 'pdf', title: 'Blank page', content: doc([
+    { type: 'paragraph', text: '' },
+    { type: 'paragraph', text: '   ' }
+  ]) });
+  check(blankOnlyPdf.ok, 'a blank-only PDF must still generate its title page');
+  check(blankOnlyPdf.verification.some((row) => row.id === 'reopen' && row.status === 'pass'), 'visible blank blocks must not cause a false PDF reopen failure');
+  const made = Canvas.generate({ format: 'docx', title: 'Mismatch', content });
+  const files = Canvas._unzipOwn(made.bytes);
+  files['word/document.xml'] = Buffer.from(files['word/document.xml']).toString('utf8').replace('Visible content', 'Different content');
+  const checked = Canvas._verifyBytes('docx', Canvas._zipStore(files), made.content);
+  check(checked.reopen.status === 'fail', 'normalising blanks must not hide a real visible-content mismatch');
+});
+
 test('XLSX sheet names are valid, unique and disclosed', () => {
   const names = ['Q1/Q2: [plan]', 'Q1/Q2: [plan]', '', 'History', 'x'.repeat(40)];
   const made = Canvas.generate({ format: 'xlsx', title: 'Names', content: { kind: 'sheet', sheets: names.map((name) => ({ name, rows: [[1]] })) } });

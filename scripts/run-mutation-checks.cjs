@@ -170,6 +170,13 @@ const mutations=[
   {id:"MC2-skip-average-recompute",file:"marg-canvas.js",from:"rows[r][c]={formula:calculated.formula,value:calculated.value};",to:"rows[r][c]={formula:calculated.formula,value:/^AVERAGE/i.test(calculated.formula)?cell.value:calculated.value};",test:"marg-canvas-byte-integrity.test.mjs"},
   {id:"MC2-accept-unmapped-pdf-character",file:"marg-canvas.js",from:"if(code>=32&&code<=126||code>=160&&code<=255)return code;return null;",to:"if(code>=32&&code<=126||code>=160&&code<=255)return code;return 63;",test:"marg-canvas-byte-integrity.test.mjs"},
   {id:"MC2-drop-winansi-declaration",file:"marg-canvas.js",from:" /Encoding /WinAnsiEncoding >>';objects[4]",to:" >>';objects[4]",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-remove-formula-range-bounds",file:"marg-canvas.js",from:"if(firstRow<0||firstColumn<0||rowCount>MAX.rows||columnCount>MAX.columns||rowCount*columnCount>MAX.cells)throw new Error('range_limit');",to:"if(false)throw new Error('range_limit');",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-stop-clamping-formulas-to-present-rows",file:"marg-canvas.js",from:"lastRow=Math.min(lastRow,rows.length-1);",to:"lastRow=lastRow;",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-remove-table-row-padding",file:"marg-canvas.js",from:"while(padded.length<columns)padded.push('');",to:"while(false)padded.push('');",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-restore-old-document-block-limit",file:"marg-canvas.js",from:"blocks:400,sourceChars",to:"blocks:100,sourceChars",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-reopen-rejects-visible-blank-documents",file:"marg-canvas.js",from:"return expected.length===0||actual.indexOf(expected)!==-1;",to:"return expected.length>0&&actual.indexOf(expected)!==-1;",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-remove-formula-count-cap",file:"marg-canvas.js",from:"if(formulaCount>=MAX.formulas)",to:"if(false)",test:"marg-canvas-byte-integrity.test.mjs"},
+  {id:"MC3-remove-formula-work-cap",file:"marg-canvas.js",from:"if(limits.work>MAX.formulaWork)throw new Error('formula_work_limit');",to:"if(false)throw new Error('formula_work_limit');",test:"marg-canvas-byte-integrity.test.mjs"},
   {id:"S1-shortcut-skips-confirm",file:"marg-app.js",from:"if(action==='proceed'){var result=await persistMargDecisionConfirmation();",to:"if(false){var result=await persistMargDecisionConfirmation();",test:"scripts/run-marg-tests.cjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}

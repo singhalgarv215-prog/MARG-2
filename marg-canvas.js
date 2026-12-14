@@ -9,7 +9,7 @@
   var FORMATS=['pdf','docx','xlsx','csv','txt','md','json'];
   var EXT={pdf:'pdf',docx:'docx',xlsx:'xlsx',csv:'csv',txt:'txt',md:'md',json:'json'};
   var MIME={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv;charset=utf-8',txt:'text/plain;charset=utf-8',md:'text/markdown;charset=utf-8',json:'application/json;charset=utf-8'};
-  var MAX={files:2,blocks:100,sourceChars:250000,tableRows:200,pages:40,sheets:5,rows:2000,columns:50,cells:20000,bytes:10*1024*1024,versions:20,title:180,filename:120};
+  var MAX={files:2,blocks:400,sourceChars:250000,tableRows:200,pages:40,sheets:5,rows:2000,columns:50,cells:20000,formulas:500,formulaWork:20000,bytes:10*1024*1024,versions:20,title:180,filename:120};
   var TYPES={
     document:{formats:['pdf','docx','txt','md','json'],editable:true},
     sheet:{formats:['xlsx','csv','json'],editable:false},
@@ -88,11 +88,11 @@
     var type=typeOf(content),spec=TYPES[type];if(!spec||spec.formats.indexOf(format)===-1)return error('format_mismatch','That content does not match the requested file format.');
     if(type==='document'){
       if(!Array.isArray(content.blocks)||!content.blocks.length)return error('empty_content','The document has no content.');
-      if(content.blocks.length>MAX.blocks)return error('block_limit','The document has more than '+MAX.blocks+' blocks.');
+      if(content.blocks.length>MAX.blocks)return error('block_limit','The document has '+content.blocks.length+' blocks; the limit is '+MAX.blocks+' blocks.');
       var tableRows=0;
       for(var i=0;i<content.blocks.length;i++){
         var block=content.blocks[i];if(!block||['heading','paragraph','bullet','table'].indexOf(block.type)===-1)return error('invalid_block','The document contains an unsupported block.');
-        if(block.type==='table'){if(!Array.isArray(block.rows))return error('invalid_table','A table is not structured correctly.');tableRows+=block.rows.length;}
+        if(block.type==='table'){if(!Array.isArray(block.rows)||block.rows.some(function(row){return!Array.isArray(row);}))return error('invalid_table','A table is not structured correctly.');tableRows+=block.rows.length;}
       }
       if(tableRows>MAX.tableRows)return error('table_limit','The document tables exceed '+MAX.tableRows+' rows.');
     }
@@ -110,6 +110,17 @@
     return{ok:true,type:type};
   }
   function neutralizeCell(value){if(typeof value!=='string')return value;if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return value;return/^[=+\-@\t\r\n]/.test(value)?"'"+value:value;}
+  function normaliseDocumentContent(content){
+    if(typeOf(content)!=='document')return content;
+    content.blocks=(content.blocks||[]).map(function(block){
+      if(block.type==='table'){
+        var columns=(block.rows||[]).reduce(function(max,row){return Math.max(max,row.length);},0);
+        block.rows=(block.rows||[]).map(function(row){var padded=row.slice();while(padded.length<columns)padded.push('');return padded;});
+      }else if(typeof block.text==='string'&&!block.text.trim())block.text='';
+      return block;
+    });
+    return content;
+  }
   function sanitizeFilename(value,format,stats){
     var ext=EXT[format]||'txt',raw=cleanXmlText(value||'file',stats).split(/[\\/]/).pop().replace(/\.[A-Za-z0-9]{1,8}$/,'');
     raw=raw.replace(/[<>:"|?*\x00-\x1f]/g,'-').replace(/[. ]+$/g,'').trim();
@@ -145,19 +156,48 @@
   function colName(index){var out='';for(var n=index+1;n;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out;}
   function refPoint(ref){var m=/^([A-Z]+)(\d+)$/i.exec(ref||'');if(!m)return null;var c=0;for(var i=0;i<m[1].length;i++)c=c*26+m[1].toUpperCase().charCodeAt(i)-64;return{c:c-1,r:Number(m[2])-1};}
   function formulaTokens(source){var out=[],at=0,value=String(source||'').trim().replace(/^=/,'');while(at<value.length){var rest=value.slice(at),m;if(/^\s/.test(rest)){at++;continue;}if((m=/^(?:\d+(?:\.\d*)?|\.\d+)/.exec(rest))){out.push({type:'number',value:Number(m[0])});at+=m[0].length;continue;}if((m=/^[A-Z]{1,3}\d+/i.exec(rest))){out.push({type:'ref',value:m[0].toUpperCase()});at+=m[0].length;continue;}if((m=/^[A-Z]+/i.exec(rest))){out.push({type:'name',value:m[0].toUpperCase()});at+=m[0].length;continue;}if('+-*/(),:'.indexOf(rest.charAt(0))!==-1){out.push({type:rest.charAt(0),value:rest.charAt(0)});at++;continue;}throw new Error('unsupported_formula');}return{tokens:out,source:value.replace(/\s/g,'')};}
-  function evaluateFormula(formula,rows,seen){
-    var scanned=formulaTokens(formula),tokens=scanned.tokens,at=0,active=seen||{};
+  function evaluateFormula(formula,rows,seen,budget){
+    var scanned=formulaTokens(formula),tokens=scanned.tokens,at=0,active=seen||{},limits=budget||{work:0};
     function peek(type){return tokens[at]&&tokens[at].type===type;}
     function take(type){if(!peek(type))throw new Error('invalid_formula');return tokens[at++];}
-    function refValue(ref){var p=refPoint(ref);if(!p)throw new Error('invalid_ref');var key=p.r+':'+p.c;if(active[key])throw new Error('circular_ref');var cell=rows[p.r]&&rows[p.r][p.c];if(typeof cell==='number'&&isFinite(cell))return cell;if(cell&&typeof cell==='object'&&typeof cell.formula==='string'){var next=Object.assign({},active);next[key]=true;return evaluateFormula(cell.formula,rows,next).value;}throw new Error('nonnumeric_ref');}
-    function rangeValues(first,last){var a=refPoint(first),b=refPoint(last),values=[];if(!a||!b)throw new Error('invalid_range');for(var r=Math.min(a.r,b.r);r<=Math.max(a.r,b.r);r++)for(var c=Math.min(a.c,b.c);c<=Math.max(a.c,b.c);c++)try{values.push(refValue(colName(c)+(r+1)));}catch(_e){}return values;}
+    function refValue(ref){var p=refPoint(ref);if(!p||p.r<0||p.c<0)throw new Error('invalid_ref');limits.work+=1;if(limits.work>MAX.formulaWork)throw new Error('formula_work_limit');var key=p.r+':'+p.c;if(active[key])throw new Error('circular_ref');var cell=rows[p.r]&&rows[p.r][p.c];if(typeof cell==='number'&&isFinite(cell))return cell;if(cell&&typeof cell==='object'&&typeof cell.formula==='string'){var next=Object.assign({},active);next[key]=true;return evaluateFormula(cell.formula,rows,next,limits).value;}throw new Error('nonnumeric_ref');}
+    function rangeValues(first,last){
+      var a=refPoint(first),b=refPoint(last),values=[];if(!a||!b)throw new Error('invalid_range');
+      var firstRow=Math.min(a.r,b.r),lastRow=Math.max(a.r,b.r),firstColumn=Math.min(a.c,b.c),lastColumn=Math.max(a.c,b.c),rowCount=lastRow-firstRow+1,columnCount=lastColumn-firstColumn+1;
+      if(firstRow<0||firstColumn<0||rowCount>MAX.rows||columnCount>MAX.columns||rowCount*columnCount>MAX.cells)throw new Error('range_limit');
+      lastRow=Math.min(lastRow,rows.length-1);
+      limits.rangeRows=(limits.rangeRows||0)+Math.max(0,lastRow-firstRow+1);
+      for(var r=firstRow;r<=lastRow;r++){
+        var row=rows[r];if(!Array.isArray(row))continue;var presentLast=Math.min(lastColumn,row.length-1);
+        for(var c=firstColumn;c<=presentLast;c++)try{values.push(refValue(colName(c)+(r+1)));}catch(e){if(e&&e.message==='formula_work_limit')throw e;}
+      }
+      return values;
+    }
     function factor(){if(peek('+')){take('+');return factor();}if(peek('-')){take('-');return-factor();}if(peek('number'))return take('number').value;if(peek('ref'))return refValue(take('ref').value);if(peek('(')){take('(');var inner=expression();take(')');return inner;}if(peek('name')){var name=take('name').value;if(['SUM','AVERAGE','MIN','MAX','COUNT'].indexOf(name)===-1)throw new Error('unsupported_formula');take('(');var values=[];if(!peek(')')){while(true){if(peek('ref')&&tokens[at+1]&&tokens[at+1].type===':'){var first=take('ref').value;take(':');values=values.concat(rangeValues(first,take('ref').value));}else values.push(expression());if(!peek(','))break;take(',');}}take(')');if(name==='COUNT')return values.filter(function(item){return typeof item==='number'&&isFinite(item);}).length;if(!values.length)throw new Error('empty_formula');if(name==='SUM')return values.reduce(function(sum,item){return sum+item;},0);if(name==='AVERAGE')return values.reduce(function(sum,item){return sum+item;},0)/values.length;if(name==='MIN')return Math.min.apply(Math,values);return Math.max.apply(Math,values);}throw new Error('invalid_formula');}
     function term(){var value=factor();while(peek('*')||peek('/')){var op=tokens[at++].type,right=factor();value=op==='*'?value*right:value/right;}return value;}
     function expression(){var value=term();while(peek('+')||peek('-')){var op=tokens[at++].type,right=term();value=op==='+'?value+right:value-right;}return value;}
     var result=expression();if(at!==tokens.length||typeof result!=='number'||!isFinite(result))throw new Error('invalid_formula');return{ok:true,value:result,formula:scanned.source};
   }
   function safeSheetNames(sheets){var used={},changes=[];return sheets.map(function(sheet,index){var original=String(sheet.name||''),base=original.replace(/[\[\]:*?\/\\]/g,' ').replace(/\s+/g,' ').trim();if(!base||/^history$/i.test(base))base='Sheet'+(index+1);base=base.slice(0,31).trim()||('Sheet'+(index+1));var name=base,n=2;while(used[name.toLowerCase()]||/^history$/i.test(name)){var suffix=' ('+(n++)+')';name=base.slice(0,31-suffix.length).trim()+suffix;}used[name.toLowerCase()]=true;if(name!==original)changes.push(JSON.stringify(original)+' renamed to '+JSON.stringify(name));return name;});}
-  function prepareWorkbook(content){var names=safeSheetNames(content.sheets||[]),issues=[],sheets=(content.sheets||[]).map(function(sheet,si){var rows=(sheet.rows||[]).map(function(row){return row.slice();});for(var r=0;r<rows.length;r++)for(var c=0;c<rows[r].length;c++){var cell=rows[r][c];if(!cell||typeof cell!=='object'||typeof cell.formula!=='string')continue;try{var calculated=evaluateFormula(cell.formula,rows),cached=cell.value;if(typeof cached!=='number'||!isFinite(cached)||Math.abs(cached-calculated.value)>1e-9)issues.push('corrected: model said '+String(cached)+', computed '+String(calculated.value)+' for '+calculated.formula);rows[r][c]={formula:calculated.formula,value:calculated.value};}catch(_e){issues.push('formula not allowed, value kept: '+cell.formula);rows[r][c]=cell.value==null?'':cell.value;}}return{name:names[si],rows:rows};});var renames=[];(content.sheets||[]).forEach(function(sheet,i){if(String(sheet.name||'')!==names[i])renames.push(JSON.stringify(String(sheet.name||''))+' renamed to '+JSON.stringify(names[i]));});return{content:{kind:'sheet',sheets:sheets,assumptions:Array.isArray(content.assumptions)?content.assumptions.slice():[]},formulaCheck:issues.length?{id:'formulas',label:'Workbook formulas evaluated',status:'fail',detail:issues.join('; ')}:hasFormulas(content)?{id:'formulas',label:'Workbook formulas evaluated',status:'pass',detail:'Allowed formulas were recomputed and cached values matched.'}:null,sheetCheck:renames.length?{id:'sheet_names',label:'Excel sheet names normalised',status:'info',detail:renames.join('; ')}:null};}
+  function prepareWorkbook(content){
+    var names=safeSheetNames(content.sheets||[]),issues=[],formulaCount=0,budget={work:0,rangeRows:0},formulaCapHit=false,workCapHit=false;
+    var sheets=(content.sheets||[]).map(function(sheet,si){
+      var rows=(sheet.rows||[]).map(function(row){return row.slice();});
+      for(var r=0;r<rows.length;r++)for(var c=0;c<rows[r].length;c++){
+        var cell=rows[r][c];if(!cell||typeof cell!=='object'||typeof cell.formula!=='string')continue;
+        if(formulaCount>=MAX.formulas){formulaCapHit=true;rows[r][c]=cell.value==null?'':cell.value;continue;}
+        formulaCount+=1;
+        try{var calculated=evaluateFormula(cell.formula,rows,null,budget),cached=cell.value;if(typeof cached!=='number'||!isFinite(cached)||Math.abs(cached-calculated.value)>1e-9)issues.push('corrected: model said '+String(cached)+', computed '+String(calculated.value)+' for '+calculated.formula);rows[r][c]={formula:calculated.formula,value:calculated.value};}
+        catch(e){if(e&&e.message==='formula_work_limit')workCapHit=true;issues.push('formula not allowed, value kept: '+cell.formula);rows[r][c]=cell.value==null?'':cell.value;}
+      }
+      return{name:names[si],rows:rows};
+    });
+    if(formulaCapHit)issues.push('500-formula evaluation cap reached; remaining formula values kept');
+    if(workCapHit)issues.push('formula evaluation work cap reached at '+MAX.formulaWork+' existing cell references; remaining values kept');
+    var summary=formulaCount+' formula(s) evaluated across '+Math.min(budget.work,MAX.formulaWork)+' existing cell reference(s) in '+budget.rangeRows+' present range row(s).';
+    var renames=[];(content.sheets||[]).forEach(function(sheet,i){if(String(sheet.name||'')!==names[i])renames.push(JSON.stringify(String(sheet.name||''))+' renamed to '+JSON.stringify(names[i]));});
+    return{content:{kind:'sheet',sheets:sheets,assumptions:Array.isArray(content.assumptions)?content.assumptions.slice():[]},formulaCheck:issues.length?{id:'formulas',label:'Workbook formulas evaluated',status:'fail',detail:summary+' '+issues.join('; ')}:hasFormulas(content)?{id:'formulas',label:'Workbook formulas evaluated',status:'pass',detail:summary+' Allowed formulas were recomputed and cached values matched.'}:null,sheetCheck:renames.length?{id:'sheet_names',label:'Excel sheet names normalised',status:'info',detail:renames.join('; ')}:null};
+  }
   function hasFormulas(content){var found=false;(content.sheets||[]).forEach(function(sheet){(sheet.rows||[]).forEach(function(row){row.forEach(function(cell){if(cell&&typeof cell==='object'&&typeof cell.formula==='string')found=true;});});});return found;}
   function xlsxBytes(content){
     var files={'_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},sheetRefs=[],rels=[],overrides=[];
@@ -194,7 +234,7 @@
   function BufferLikeLatin1(bytes){var out='';for(var i=0;i<bytes.length;i++)out+=String.fromCharCode(bytes[i]);return out;}
   function generate(input){
     input=input||{};var format=String(input.format||'').toLowerCase();if(FORMATS.indexOf(format)===-1)return error('unsupported_format','That file format is not supported.');
-    var rawValid=validate(input.content,format);if(!rawValid.ok)return rawValid;var sanitation={removed:0},title=cleanXmlText(input.title||'',sanitation).trim().slice(0,MAX.title),content=sanitiseValue(input.content,sanitation);if(!title)return error('empty_title','The file needs a title.');
+    var rawValid=validate(input.content,format);if(!rawValid.ok)return rawValid;var sanitation={removed:0},title=cleanXmlText(input.title||'',sanitation).trim().slice(0,MAX.title),content=normaliseDocumentContent(sanitiseValue(input.content,sanitation));if(!title)return error('empty_title','The file needs a title.');
     var valid=validate(content,format);if(!valid.ok)return valid;var unsupported=format==='pdf'?unsupportedPdfCharacters(title+' '+JSON.stringify(content)):[];if(unsupported.length)return error('pdf_unicode_unsupported','PDF cannot encode '+unsupported.slice(0,8).join(', ')+(unsupported.length>8?' and '+(unsupported.length-8)+' more':'')+'. Choose DOCX to preserve these characters.');
     var bytes,pdfMeta=null,workbook=null;if(format==='xlsx'){workbook=prepareWorkbook(content);content=workbook.content;}
     try{
@@ -232,7 +272,7 @@
     if(format==='csv')return JSON.stringify(csvCanonical(a))===JSON.stringify(csvCanonical(b));
     if(format==='docx')return JSON.stringify(documentCanonical(a))===JSON.stringify(documentCanonical(b));
     if(format==='xlsx')return JSON.stringify(sheetCanonical(a))===JSON.stringify(sheetCanonical(b));
-    if(format==='pdf'){var actual=String(a&&a.text||'').replace(/\s+/g,''),expected=documentText(b,false).replace(/\s+/g,'');return expected.length>0&&actual.indexOf(expected)!==-1;}
+    if(format==='pdf'){var actual=String(a&&a.text||'').replace(/\s+/g,''),expected=documentText(b,false).replace(/\s+/g,'');return expected.length===0||actual.indexOf(expected)!==-1;}
     return JSON.stringify(a)===JSON.stringify(b);
   }
   function verifyFormulas(content){if(typeOf(content)!=='sheet')return null;return prepareWorkbook(sanitiseValue(content,{removed:0})).formulaCheck;}
