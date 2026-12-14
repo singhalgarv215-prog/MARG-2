@@ -45,7 +45,7 @@ for (const [format, content] of [
 
 assert.equal(Canvas.neutralizeCell('=2+2'), "'=2+2"); assertions += 1;
 assert.equal(Canvas.neutralizeCell('+SUM(A1:A2)'), "'+SUM(A1:A2)"); assertions += 1;
-assert.equal(Canvas.neutralizeCell('-1'), "'-1"); assertions += 1;
+assert.equal(Canvas.neutralizeCell('-1'), '-1'); assertions += 1;
 assert.equal(Canvas.neutralizeCell('@cmd'), "'@cmd"); assertions += 1;
 assert.equal(Canvas.neutralizeCell('\tcmd'), "'\tcmd"); assertions += 1;
 assert.equal(Canvas.neutralizeCell('\rcmd'), "'\rcmd"); assertions += 1;
@@ -96,7 +96,7 @@ assert.match(unfinished.visibleText,/\[OPTIONS: Continue\]\[CONTEXT: cut_short_r
 const wrongTotal={kind:'sheet',sheets:[{name:'Budget',rows:[['Item','Amount'],['A',10],['B',20],['Total',{formula:'SUM(B2:B3)',value:99}]]}]};
 const wrongMade=Canvas.generate({format:'xlsx',title:'Budget',filename:'budget.xlsx',content:wrongTotal});
 check(wrongMade.ok,'a mismatched cached total should still produce an inspectable file');
-check(wrongMade.verification.some((row)=>row.id==='formulas'&&row.status==='fail'&&/expected 30/i.test(row.detail)),'wrong total must be caught and shown');
+check(wrongMade.verification.some((row)=>row.id==='formulas'&&row.status==='fail'&&/computed 30/i.test(row.detail)),'wrong total must be caught, corrected, and shown');
 assert.equal(wrongMade.verification.some((row)=>row.id==='live_links'),false); assertions += 1;
 
 let now=0;
