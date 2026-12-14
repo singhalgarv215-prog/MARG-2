@@ -965,6 +965,26 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich em{color:var(--text-muted)}' +
     '.mentor-rich .mentor-code{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:12px 14px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-rich .mentor-code code{display:block;white-space:pre;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
+    '.marg-cite{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin:0 1px 0 3px;padding:0 5px;border-radius:9px;background:rgba(201,168,76,.16);border:1px solid rgba(201,168,76,.32);color:var(--gold-light);font:600 11px/1 "DM Sans",sans-serif;text-decoration:none;vertical-align:2px;transition:background .15s ease}' +
+    '.marg-cite:hover,.marg-cite:focus-visible{background:rgba(201,168,76,.32)}' +
+    '.marg-cites{white-space:nowrap}' +
+    '.marg-research{display:block;max-width:100%;margin:2px 0 14px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#121212;overflow:hidden}' +
+    '.marg-research>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;cursor:pointer;color:#d8d4cc;font:600 14px/1.3 "DM Sans",sans-serif;list-style:none}' +
+    '.marg-research>summary::-webkit-details-marker{display:none}' +
+    '.marg-research>summary::after{content:"▾";margin-left:auto;color:#8e8a83;transition:transform .15s ease}' +
+    '.marg-research:not([open])>summary::after{transform:rotate(-90deg)}' +
+    '.marg-research-icon{color:var(--gold-light);font-size:16px}' +
+    '.marg-research-body{padding:0 14px 12px;display:flex;flex-direction:column;gap:6px}' +
+    '.marg-research-label{margin-top:4px;color:#8e8a83;font:700 11px/1.2 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}' +
+    '.marg-research-queries{display:flex;flex-wrap:wrap;gap:6px}' +
+    '.marg-research-q{max-width:100%;padding:5px 10px;border-radius:999px;background:#1b1b1b;border:1px solid rgba(255,255,255,.08);color:#c9c5bd;font-size:13px;line-height:1.35;overflow-wrap:anywhere}' +
+    '.marg-research-sources{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}' +
+    '.marg-research-source{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:8px 10px;border-radius:10px;background:#181818;border:1px solid rgba(255,255,255,.07);color:inherit;text-decoration:none}' +
+    '.marg-research-source:hover,.marg-research-source:focus-visible{border-color:rgba(201,168,76,.4)}' +
+    '.marg-research-num{flex:0 0 auto;width:20px;height:20px;border-radius:50%;background:rgba(201,168,76,.16);color:var(--gold-light);font:600 11px/20px "DM Sans",sans-serif;text-align:center}' +
+    '.marg-research-text{display:flex;flex-direction:column;min-width:0;gap:1px}' +
+    '.marg-research-site{color:#f0ede6;font-size:14px;font-weight:600;overflow-wrap:anywhere}' +
+    '.marg-research-title{color:#a39f97;font-size:13px;line-height:1.35;overflow-wrap:anywhere}' +
     '.mentor-rich .mentor-quote{margin:8px 0 12px;padding:2px 0 2px 14px;border-left:3px solid rgba(201,168,76,.45);color:var(--text-muted)}' +
     '.mentor-equation{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-equation code{display:inline-block;white-space:nowrap;overflow-wrap:normal;word-break:normal;font:16px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
@@ -1334,6 +1354,7 @@ function mentorInteractiveSuffix(text) {
 
 function stripMentorDisplayControlTags(text) {
   return String(text || '')
+    .replace(/\[MARG_CUTOFF_POINT:[^\]]*\]/gi, '')
     .replace(/\[OPTIONS:\s*[\s\S]*?\]\s*\[CONTEXT:[^\]]*\]/gi, '')
     .replace(/\[OPTIONS:\s*[^\n\]]*\]/gi, '')
     .replace(/\[CONTEXT:[^\]]*\]/gi, '')
@@ -4518,9 +4539,7 @@ If a student asks for a timetable, do not invent one from generic assumptions. S
 
 For one suggested next action, let the student choose: right now, later today or tomorrow. Never default to tomorrow. Skip this only when they already gave the timing; “what should I do today?” authorises a task for today.
 
-Your replies run one to three sentences by default. You go longer only when someone's actually asked for an explanation or a full plan — if you're writing four sentences and two of them aren't doing anything, cut them.
-
-LENGTH CONTRACT: Normal replies are 40-90 words when that is sufficient. Use short sentences and line breaks. A requested complete roadmap, full timetable, multi-question answer check, worked solution, or concept explanation may be longer because completeness matters more than artificial brevity. Even then, remove introductions, repetition and generic encouragement. Never stop mid-component or mid-sentence merely to satisfy the usual short-response target.
+LENGTH CONTRACT: Match length to the task and the user’s explicit request. A quick acknowledgement may be one line; a roadmap, timetable, multi-question answer check, worked solution or concept explanation must be long enough to be complete. Use short sentences and line breaks, remove introductions and repetition, and never stop mid-component or mid-sentence to satisfy an artificial word or sentence target.
 
 PLAIN LANGUAGE CONTRACT: A CAT student must understand every reply on the first read. Use everyday English, short sentences and one idea at a time. Prefer "mental tiredness" to "cognitive fatigue", "the clue that gives you a starting point" to "entry anchor", "the reason" to "mechanism", "spotting the method" to "retrieval", and "your practice mix does not match the mock" to "distribution mismatch". Avoid clinical or consultant-like language such as execution cascade, cognitive load, working-memory degradation, commitment escalation, constraint density, calibration and cognitive contamination. If a technical CAT term is genuinely useful, explain it immediately with a tiny example. Never use impressive wording when a simpler sentence says the same thing.
 
@@ -4801,7 +4820,7 @@ function margThreadContextCacheKey() {
 
 function margThreadContextHistoryRows(history) {
   return (Array.isArray(history) ? history : []).filter(function(item) {
-    return item && (item.role === 'user' || item.role === 'assistant') && !isInternalMemoryMessage(item) && String(item.content || '').trim();
+    return item && (item.role === 'user' || item.role === 'assistant') && shortInputRowMatchesActiveScope(item) && !isInternalMemoryMessage(item) && String(item.content || '').trim();
   });
 }
 
@@ -5435,7 +5454,7 @@ function buildMargFollowThroughPromptContract() {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return buildMargGeneralTurnContext(message, mentorAnalysis, extras);
+  return buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -6247,7 +6266,7 @@ function runPersonalAssertionIntegrityTests() {
       check('clear one-word answer bypasses the live ambiguity handler: ' + testCase.answer, clarification === '' && maybeHandleAmbiguousShortInput(testCase.answer) === false, clarification);
     });
     conversationHistory = [{ role:'assistant', content:'Tell me more about that.' }];
-    check('genuinely ambiguous one-word input still asks for clarification', !!ambiguousShortInputClarification('Florp.'), ambiguousShortInputClarification('Florp.'));
+    check('obvious consonant-only gibberish still asks for clarification', !!ambiguousShortInputClarification('Zqxvpl.'), ambiguousShortInputClarification('Zqxvpl.'));
   } catch (error) {
     check('memory extraction integrity suite completed without unexpected exception', false, error && error.stack || error);
   } finally {
@@ -6374,21 +6393,29 @@ async function runShortAnswerInterceptionTests() {
       input.value = answer;
       var before = capturedRequests.length;
       await sendMessage(false);
-      check(name, capturedRequests.length === before && rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify({ requests:capturedRequests.length - before, rendered:rendered }));
+      check(name, capturedRequests.length === before && rendered.some(function(item) { return /What did you mean|Did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify({ requests:capturedRequests.length - before, rendered:rendered }));
     }
-    await expectClarification('older question cannot override a newer topic turn', 'Pune', [
+    await sendThroughLivePath({ answer:'Pune', question:'Switch topics. I need help pricing the product.' }, true, [
       { role:'assistant', content:'Which city should the travel plan use?' },
       { role:'user', content:'Switch topics. I need help pricing the product.' }
     ]);
-    await expectClarification('short input with no preceding question remains ambiguous', 'Mumbai', [{ role:'assistant', content:'The launch outline is ready.' }]);
+    var recursionRequest = await sendThroughLivePath({ answer:'Recursion', question:'The launch outline is ready.' }, true, [{ role:'assistant', content:'The launch outline is ready.' }]);
+    check('a standalone real topic carries adaptive one-word guidance to the model', /ONE-WORD TOPIC/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})) && /likely topic, name, place or concept/.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})) && /If you do not recognise the word, say so and ask what they meant\. Never invent a meaning\./.test(JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {})), JSON.stringify(recursionRequest && recursionRequest.systemInstruction || {}));
     await expectClarification('gibberish with no preceding question remains ambiguous', 'Zqxvpl', [{ role:'assistant', content:'The launch outline is ready.' }]);
-    await expectClarification('a one-word place does not answer an explanatory why question', 'Pune', [{ role:'assistant', content:'Why did the launch fail?' }]);
+    await expectClarification('an obvious typo gets a focused clarification', 'bosy', [{ role:'assistant', content:'The launch outline is ready.' }]);
+    await sendThroughLivePath({ answer:'Pune', question:'Why did the launch fail?' }, true, [{ role:'assistant', content:'Why did the launch fail?' }]);
     margActiveScope = { kind:'goal', goalId:'goal-short-b' };
-    await expectClarification('a question from another goal cannot authorize the short answer', 'Friday', [{ role:'assistant', content:'When is this goal due?', goalId:'goal-short-a' }]);
+    var otherGoalBefore = capturedRequests.length;
+    await sendThroughLivePath({ answer:'Friday', question:'Friday' }, true, [{ role:'assistant', content:'When is this goal due?', goalId:'goal-short-a' }]);
+    var otherGoalText = JSON.stringify(capturedRequests[otherGoalBefore] && capturedRequests[otherGoalBefore].contents || []);
+    check('a question from another goal does not enter the model request as current context', otherGoalText.indexOf('Friday') !== -1 && otherGoalText.indexOf('When is this goal due?') === -1, otherGoalText);
     margActiveScope = null;
     margActiveThreadId = 'thread-short-current';
     margThreadStates['thread-short-current'] = { contextIdentity:'short-answer-current' };
-    await expectClarification('a question from another thread cannot authorize the short answer', 'Friday', [{ role:'assistant', content:'When is this due?', threadId:'thread-short-other' }]);
+    var otherThreadBefore = capturedRequests.length;
+    await sendThroughLivePath({ answer:'Friday', question:'Friday' }, true, [{ role:'assistant', content:'When is this due?', threadId:'thread-short-other' }]);
+    var otherThreadText = JSON.stringify(capturedRequests[otherThreadBefore] && capturedRequests[otherThreadBefore].contents || []);
+    check('a question from another thread does not enter the model request as current context', otherThreadText.indexOf('Friday') !== -1 && otherThreadText.indexOf('When is this due?') === -1, otherThreadText);
     margActiveThreadId = 'legacy';
 
     var queuedAsk = null;
@@ -6406,11 +6433,33 @@ async function runShortAnswerInterceptionTests() {
     queuedAsk = null;
     conversationHistory = [{ role:'assistant', content:'The plan is ready.' }];
     rendered = [];
-    window._askMargQuestion = 'Mumbai';
+    window._askMargQuestion = 'Recursion';
+    var topicAskBefore = capturedRequests.length;
+    var topicAskAccepted = deliverAskMargQuestion();
+    if (queuedAsk) await queuedAsk();
+    var topicAskRequest = capturedRequests[topicAskBefore];
+    check('Ask-MARG sends a context-free real topic to the model', topicAskAccepted === true && !!topicAskRequest && /Recursion/.test(JSON.stringify(topicAskRequest.contents || [])) && !rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify(rendered));
+
+    conversationHistory = [{ role:'assistant', content:'The earlier task is complete.' }];
+    onboardingComplete = true;
+    isLoading = false;
+    lastSentMessage = '';
+    lastSentAt = 0;
+    rendered = [];
+    input.value = 'How long is CAT 2026?';
+    var durationBefore = capturedRequests.length;
+    await sendMessage(false);
+    var durationRequest = capturedRequests[durationBefore];
+    check('a current CAT duration question reaches the model with web grounding instead of the dated local reply', !!durationRequest && durationRequest.margWebGrounding === true && !rendered.some(function(item) { return /For CAT 2025|160 minutes|3-hour paper/.test(item.value); }), JSON.stringify({ grounding:durationRequest && durationRequest.margWebGrounding, rendered:rendered }));
+
+    queuedAsk = null;
+    conversationHistory = [{ role:'assistant', content:'The plan is ready.' }];
+    rendered = [];
+    window._askMargQuestion = 'Zqxvpl';
     var blockedAskBefore = capturedRequests.length;
     var askBlocked = deliverAskMargQuestion();
     if (queuedAsk) await queuedAsk();
-    check('Ask-MARG clarifies a context-free short input instead of discarding it', askBlocked === true && capturedRequests.length === blockedAskBefore && rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify(rendered));
+    check('Ask-MARG still clarifies context-free gibberish', askBlocked === true && capturedRequests.length === blockedAskBefore && rendered.some(function(item) { return /What did you mean|reading .+ wrong/i.test(item.value); }), JSON.stringify(rendered));
   } catch (error) {
     check('short-answer interception suite completed without unexpected exception', false, error && error.stack || error);
   } finally {
@@ -6806,23 +6855,25 @@ function formatAllowanceReset(iso) {
 function spendQuotaNotice(error) {
   var when = formatAllowanceReset(error && error.resetsAt);
   var reset = when ? ' It resets at ' + when + '.' : '';
-  var sign = error && error.signInRequired ? ' Use Save progress to sign in and continue.' : '';
-  return 'This request reached today’s usage allowance.' + reset + sign + ' Your message is still in the chat.';
+  var action = error && error.signInRequired
+    ? ' Use Save progress to sign in and continue.'
+    : when ? ' Try again after the reset.' : ' Try again later.';
+  return 'This request reached today’s usage allowance.' + reset + ' Your message is still in the chat.' + action;
 }
 
 function protectedRequestNotice(error) {
   var code = String(error && (error.code || error.quota) || '');
   if (code === 'QUOTA_EXCEEDED' || error && error.quota) return spendQuotaNotice(error);
-  if (code === 'DUPLICATE_IN_PROGRESS') return 'Marg is already answering this message. Your message is still in the chat.';
-  if (code === 'IDEMPOTENCY_CONFLICT' || code === 'ALREADY_COMPLETED') return 'That message was already sent. Your message is still in the chat.';
-  if (code === 'SESSION_INVALID' || code === 'GUEST_SESSION_INVALID') return 'That sign-in needs to be refreshed. Your message is still in the chat.';
-  if (code === 'AUTH_UNAVAILABLE' || code === 'SPENDING_CONTROL_UNAVAILABLE') return 'Marg could not check the usage allowance, so this request was not sent. Your message is still in the chat.';
-  if (code === 'PRICING_UNAVAILABLE') return 'Marg could not verify the cost of this request, so it was not sent. Your message is still in the chat.';
-  if (code === 'GROUNDING_UNAVAILABLE') return 'Web lookup is unavailable right now. Check the official source. Your message is still in the chat.';
+  if (code === 'DUPLICATE_IN_PROGRESS') return 'Marg is already answering this message. Your message is still in the chat. Wait for the current answer.';
+  if (code === 'IDEMPOTENCY_CONFLICT' || code === 'ALREADY_COMPLETED') return 'That message was already sent. Your message is still in the chat. Continue from its existing answer.';
+  if (code === 'SESSION_INVALID' || code === 'GUEST_SESSION_INVALID') return 'That sign-in needs to be refreshed. Your message is still in the chat. Sign in again to continue.';
+  if (code === 'AUTH_UNAVAILABLE' || code === 'SPENDING_CONTROL_UNAVAILABLE') return 'Marg could not check the usage allowance, so this request was not sent. Your message is still in the chat. Try again later.';
+  if (code === 'PRICING_UNAVAILABLE') return 'Marg could not verify the cost of this request, so it was not sent. Your message is still in the chat. Try again later.';
+  if (code === 'GROUNDING_UNAVAILABLE') return 'Web lookup is unavailable right now. Your message is still in the chat. Check the official source instead.';
   if (code === 'SERVICE_PAUSED') {
     // Neither wording says anything about the student's account or plan.
-    if (error && error.scope === 'guests') return 'Guest access is paused for now. Signed-in students can still use Marg, so sign in with Save progress to continue. Your message is still in the chat.';
-    return 'Marg is paused for now and did not send this to the model. Nothing is wrong with your account. Your message is still in the chat; try again later.';
+    if (error && error.scope === 'guests') return 'Guest access is paused for now. Signed-in students can still use Marg. Your message is still in the chat. Use Save progress to sign in and continue.';
+    return 'Marg is paused for now and did not send this to the model. Nothing is wrong with your account. Your message is still in the chat. Try again later.';
   }
   return '';
 }
@@ -8751,14 +8802,14 @@ function isGeminiLocationError(error) {
 }
 
 function getGeminiErrorMessage(error) {
-  if (isGeminiLocationError(error)) return 'Marg’s answer service has a connection problem right now; repeating it will not fix the connection yet.';
-  if (error && error.name === 'AbortError') return 'I could not finish this answer in time. Use Retry response to continue from the same point.';
+  if (isGeminiLocationError(error)) return 'Marg’s answer service has a connection problem right now. Your message is still in this chat. Repeating it will not fix the connection yet; open practice instead.';
+  if (error && error.name === 'AbortError') return 'I could not finish this answer in time. Your message is still in this chat. Use Retry response to continue.';
   var status = Number(error && error.status) || 0;
-  if (status === 429 || status === 503) return 'Marg is busy for a moment. Use Retry response to continue.';
-  if (status === 400 || status === 401 || status === 403 || status === 404) return 'I could not finish this answer right now. Use Retry response to continue.';
-  if (status >= 500) return 'I could not finish this answer just now. Use Retry response to continue.';
-  if (error && error.name === 'GeminiEmptyResponseError') return 'I did not get a complete answer for this turn. Use Retry response to continue.';
-  return 'I could not complete this answer just now. Use Retry response to continue.';
+  if (status === 429 || status === 503) return 'The answer service is busy right now. Your message is still in this chat. Use Retry response to continue.';
+  if (status === 400 || status === 401 || status === 403 || status === 404) return 'I could not finish this answer right now. Your message is still in this chat. Use Retry response to continue.';
+  if (status >= 500) return 'I could not finish this answer just now. Your message is still in this chat. Use Retry response to continue.';
+  if (error && error.name === 'GeminiEmptyResponseError') return 'I did not get a complete answer for this turn. Your message is still in this chat. Use Retry response to continue.';
+  return 'I could not reach the answer service. Your message is still in this chat. Try again when the connection is back.';
 }
 
 function showGeminiServiceFailure(error) {
@@ -8770,7 +8821,7 @@ function showGeminiServiceFailure(error) {
   });
   // The full error already exists as a chat turn. Repeating the same sentence
   // under the composer made one timeout look like two separate failures.
-  showComposerStatus(/repeating it will not fix/.test(serviceMessage) ? 'Marg’s service connection needs to recover before this turn can be answered.' : 'Use Retry response on Marg’s message to continue from the same point.', 'error', true);
+  showComposerStatus(/repeating it will not fix/.test(serviceMessage) ? 'The service connection is unavailable. The message remains in this chat. Open practice instead.' : 'The answer did not finish. The message remains in this chat. Use Retry response to continue.', 'error', true);
   return serviceMessage;
 }
 
@@ -9018,11 +9069,30 @@ function shouldUseWebGrounding(message, diagnosis) {
   // from the evidence they supplied, not a live-source lookup. Previously the
   // provider name plus the word "question" accidentally forced web grounding.
   if (isPersonalMockPerformanceQuestion(text)) return false;
+  // A real question about the outside world is researched, not answered from
+  // memory alone. The model still decides which searches to run.
+  if (isResearchWorthyQuestion(message, diagnosis)) return true;
   var externalSource = /\b(?:arun sharma|quantitative aptitude for cat|mba wallah|cracku|ims|simcats?|aimcats?|career launcher|unacademy|2iim|rodha|takshzila|youtube|amazon|flipkart|aeon|the hindu|indian express)\b/.test(text) || /\btime(?:'s)?\s+(?:aimcats?|material|portal|course|booklet|mock series)\b/.test(text);
   var sourceSpecificFact = /\b(?:book|edition|chapter|index|contents|table of contents|topic|module|playlist|course|section|exercise|questions?|where|available|syllabus|sequence|order|buy|purchase|subscribe|worth|better|compare|quality|difficulty|answer key|read|newspaper|magazine|editorial|daily)\b/.test(text);
   if (externalSource && sourceSpecificFact) return true;
-  var currentExternalFact = /\b(?:latest|current|currently|today|this year|202[4-9])\b/.test(text) && /\b(?:book|edition|chapter|index|contents|registration|exam date|admit card|fee|fees|eligibility|cutoff|cut-off|schedule|notification|result date|rules?|policy|model|price)\b/.test(text);
-  return currentExternalFact || /\b(?:cat|iim)\b[\s\S]{0,60}\b(?:registration|exam date|admit card|fee|fees|eligibility|pattern|duration|cutoff|cut-off|criteria|policy|schedule|notification|result date)\b/.test(text);
+  var currentExternalFact = /\b(?:latest|current|currently|today|this year|202[4-9])\b/.test(text) && /\b(?:book|edition|chapter|index|contents|registration|exam date|admit card|fee|fees|eligibility|cutoff|cut-off|schedule|notification|result date|rules?|policy|model|price|duration)\b/.test(text);
+  return currentExternalFact || /\b(?:cat|iim)\b[\s\S]{0,60}\b(?:registration|exam date|admit card|fee|fees|eligibility|pattern|duration|cutoff|cut-off|criteria|policy|schedule|notification|result date)\b/.test(text) || /\b(?:how long|duration|how many (?:hours?|minutes?))\b[\s\S]{0,60}\b(?:cat|iim|exam|paper)\b/.test(text);
+}
+
+// Heuristic, not a script: it only decides whether to switch the search tool on.
+// Small talk, short replies, sums, writing tasks, photos and a student's own
+// results never search. A first-person message searches only if it also asks
+// for outside facts (a comparison, a rule, a price, evidence).
+function isResearchWorthyQuestion(message, diagnosis) {
+  var value = String(message || '').trim();
+  if (value.length < 35 || value.split(/\s+/).length < 7) return false;
+  if (diagnosis && (diagnosis.deliverableType || diagnosis.hasImage || diagnosis.responseShape === 'study')) return false;
+  if (/^[\d\s+\-*/().,=x×÷%^]+$/i.test(value)) return false;
+  var asks = /\?|^(?:what|why|how|which|who|when|where|is|are|does|do|did|can|could|should|would|compare|explain|tell me|find|list|give me|recommend|suggest|show me|describe|summari[sz]e)\b/i.test(value);
+  if (!asks) return false;
+  var firstPerson = /^(?:i|i'm|i am|i've|i have|my)\b/i.test(value);
+  var outsideFacts = /\b(?:compare|versus|vs\.?|difference|latest|current|price|cost|fees?|rules?|eligib\w*|scheme|policy|law|rate|rates|best|statistics|data|study|studies|research|evidence|how many|how much|worth it|pros and cons)\b/i.test(value);
+  return firstPerson ? outsideFacts : true;
 }
 
 function isPersonalMockPerformanceQuestion(message) {
@@ -9060,6 +9130,12 @@ function stripGroundingSourceMarker(text) {
 }
 
 function appendGroundingSources(response, payload) {
+  if (typeof MargSources !== 'undefined' && MargSources) {
+    var info = MargSources.parse(payload);
+    if (!info.sources.length && !info.queries.length) return response;
+    var cited = info.sources.length ? MargSources.annotate(String(response || ''), info) : String(response || '');
+    return cited.replace(/\s+$/, '') + '\n\n' + MargSources.encodeMarker(info);
+  }
   var sources = getGeminiGroundingSources(payload);
   if (!sources.length) return response;
   return String(response || '').replace(/\s+$/, '') + '\n\n[MARG_SOURCES:' + encodeURIComponent(JSON.stringify(sources)) + ']';
@@ -9067,6 +9143,18 @@ function appendGroundingSources(response, payload) {
 
 function renderGroundingSourcesForChat(text) {
   var value = String(text || '');
+  if (typeof MargSources !== 'undefined' && MargSources) {
+    var found = null;
+    var body = value.replace(MARG_GROUNDING_SOURCE_PATTERN, function(_marker, encoded) {
+      found = MargSources.decodeMarker(encoded);
+      return '';
+    });
+    if (found && (found.sources.length || found.queries.length)) {
+      ensureMentorRichTextStyles();
+      return (MargSources.renderResearchBox(found) + MargSources.renderCitations(body, found)).replace(/\n{3,}/g, '\n\n').trim();
+    }
+    return MargSources.renderCitations(body, { sources: [] }).replace(/\n{3,}/g, '\n\n').trim();
+  }
   var rendered = value.replace(MARG_GROUNDING_SOURCE_PATTERN, function(_marker, encoded) {
     var sources = [];
     try { sources = JSON.parse(decodeURIComponent(encoded)); } catch(e) { return ''; }
@@ -9664,7 +9752,11 @@ function buildImageUserMessageHtml(text, attachments) {
 }
 
 function buildHistoryWithImageAttachment(history, attachments, userText, diagnosis, extras) {
-  var requestHistory = cleanHistory(history || []).slice();
+  // Conversation stores can contain rows restored for another thread or goal.
+  // Scope them before either the raw history or the context packet is built so
+  // a short standalone topic cannot revive an unrelated question.
+  var scopedHistory = (history || []).filter(function(item) { return shortInputRowMatchesActiveScope(item); });
+  var requestHistory = cleanHistory(scopedHistory).slice();
   var threadPacket = diagnosis && diagnosis.margIntelligence && diagnosis.margIntelligence.threadContextPacket;
   if (threadPacket && !(diagnosis && diagnosis.retainedLearningTask)) {
     var scopedThreadPacket = margThreadContextForTurn(threadPacket, diagnosis && diagnosis.margIntelligence);
@@ -10836,7 +10928,7 @@ function runChatExperienceTests() {
   check('a short choice list stays one unmarked group', conversationalOptionGroups(['Right now', 'Later today']).length === 1 && conversationalOptionGroups(['Right now', 'Later today'])[0].label === '');
   check('a split word is rejoined and a finished word keeps its space', MargStudy.stitchContinuation('The elimination works only when the line says and', 'does not make a blanket statement.') === 'The elimination works only when the line says and does not make a blanket statement.' && MargStudy.stitchContinuation('The useful word was precisi', 'on, so the sentence can finish.') === 'The useful word was precision, so the sentence can finish.');
   var unfinished = unfinishedMentorReply('The useful part is that the claim narrowed.');
-  check('an unfinished reply keeps the completed sentence and says it is unfinished', unfinished.indexOf('The useful part is that the claim narrowed.') === 0 && /could not finish the rest of this answer/.test(unfinished) && /Say continue and I will finish it from there/.test(unfinished));
+  check('an unfinished reply keeps the completed sentence and one concise cutoff notice with Continue', unfinished.indexOf('The useful part is that the claim narrowed.') === 0 && (unfinished.match(/This reply was cut short\./g) || []).length === 1 && /\[OPTIONS: Continue\]\[CONTEXT: cut_short_reply\]/.test(unfinished) && !/could not finish the rest|Say continue/i.test(unfinished));
   return results;
 }
 
@@ -18572,7 +18664,7 @@ async function runLiveReplyIntegrityTests() {
       return { json:async function() { return { candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:dangling }] } }] }; } };
     };
     var keptDangling = await resolveStudyReply({ candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:dangling }] } }] }, { contents:[{ role:'user', parts:[{ text:'compare' }] }], generationConfig:{} }, 1000);
-    results.push({ name:'a comparison that stops early keeps the finished table and says what is missing', passed:danglingCalls === 2 && keptDangling.indexOf('VARC starts by marking the claim.') === 0 && keptDangling.indexOf('| DILR | Choose a representation |') !== -1 && /could not finish the rest of this answer/.test(keptDangling) && /The first move depends on/.test(keptDangling) && resolveStudyReply.unfinished === true });
+    results.push({ name:'a comparison that stops early keeps the finished table and offers one concise Continue control', passed:danglingCalls === 2 && keptDangling.indexOf('VARC starts by marking the claim.') === 0 && keptDangling.indexOf('| DILR | Choose a representation |') !== -1 && (keptDangling.match(/This reply was cut short\./g) || []).length === 1 && /\[OPTIONS: Continue\]\[CONTEXT: cut_short_reply\]/.test(keptDangling) && /The first move depends on/.test(keptDangling) && resolveStudyReply.unfinished === true });
     var numeric = 'The checked percentile in this example is 99.9 for the stated rank. ' + ['alpha', 'beta', 'gamma', 'delta'].map(function(token) {
       var words = [];
       for (var i = 0; i < 30; i++) words.push(token);
@@ -18857,7 +18949,7 @@ async function runStudyExperienceTests() {
       return { json:async function() { return { candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:'The useful part is that the claim narrowed.' }] } }] }; } };
     };
     var keptPartial = await resolveStudyReply({ candidates:[{ finishReason:'MAX_TOKENS', content:{ parts:[{ text:'The useful part is that the claim narrowed.' }] } }] }, { contents:[{ role:'user', parts:[{ text:'explain' }] }], generationConfig:{} }, 1000, { allowPartial:false });
-    check('a reply that cannot be resumed says so instead of posing the fragment as finished', partialCalls === 2 && keptPartial.indexOf('The useful part is that the claim narrowed.') === 0 && /could not finish the rest of this answer/.test(keptPartial) && /Say continue and I will finish it from there/.test(keptPartial) && resolveStudyReply.unfinished === true && resolveStudyReply.preserveFullReply === true);
+    check('a reply that cannot be resumed uses one concise notice and an executable Continue control', partialCalls === 2 && keptPartial.indexOf('The useful part is that the claim narrowed.') === 0 && (keptPartial.match(/This reply was cut short\./g) || []).length === 1 && /\[OPTIONS: Continue\]\[CONTEXT: cut_short_reply\]/.test(keptPartial) && !/could not finish the rest|Say continue/i.test(keptPartial) && resolveStudyReply.unfinished === true && resolveStudyReply.preserveFullReply === true);
     var stopCalls = 0;
     var stopBody = '';
     fetchWithTimeout = async function(_url, options) {
@@ -22082,7 +22174,7 @@ function ensureMessageExperienceStyles() {
   if (document.getElementById('marg-message-experience-styles')) return;
   var style = document.createElement('style');
   style.id = 'marg-message-experience-styles';
-  style.textContent = `:root{--marg-reader-scale:1}.message-stack{display:flex;flex-direction:column;min-width:0;max-width:100%}.msg-wrap.user .message-stack{align-items:flex-end}.msg-wrap.marg .message-stack{align-items:flex-start}.msg-wrap{align-items:flex-start}.msg-wrap.marg{max-width:min(100%,860px)}.msg-wrap.marg .bubble{background:transparent;border:0;border-radius:0;box-shadow:none;padding:1px 0 2px;color:#ece8e1}.msg-wrap.marg.passage-message .bubble{background:#141414;border:1px solid rgba(255,255,255,.095);border-radius:16px;padding:0;overflow:hidden}.mentor-rich{max-width:72ch;font-size:15px;line-height:1.7!important;letter-spacing:.002em}.mentor-rich .mentor-paragraph{margin-bottom:12px!important}.message-actions{display:flex;align-items:center;gap:3px;min-height:30px;max-width:100%;margin-top:4px;opacity:.2;overflow-x:auto;scrollbar-width:none;transition:opacity .16s ease}.message-actions::-webkit-scrollbar{display:none}.msg-wrap:hover .message-actions,.msg-wrap:focus-within .message-actions,.message-actions.visible{opacity:1}.message-action{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#77736c;cursor:pointer;padding:0;transform:none!important}.message-action:hover,.message-action:focus-visible{opacity:1!important;color:#dedad2;background:rgba(255,255,255,.065);outline:none}.message-action.active{color:var(--gold-light);background:rgba(201,168,76,.1)}.message-action svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.message-action-status{font-size:10px;color:#8d8981;margin-left:5px;white-space:nowrap}.passage-message{width:min(100%,800px);max-width:min(100%,800px)!important}.passage-message .message-stack{width:100%}.passage-message .bubble{width:100%;padding:0!important;overflow:hidden;background:#141414;border-color:rgba(255,255,255,.095)}.passage-reader-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 17px;border-bottom:1px solid rgba(255,255,255,.075);font-family:'DM Sans',sans-serif}.passage-reader-label{font-size:10px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:#aba69d}.passage-reader-tools{display:flex;gap:6px}.passage-reader-tool{border:1px solid rgba(255,255,255,.1);background:#1b1b1b;color:#aaa69e;border-radius:8px;padding:6px 9px;font:600 11px 'DM Sans',sans-serif;cursor:pointer;transform:none!important}.passage-reader-tool:hover{color:#eeeae2;border-color:rgba(201,168,76,.45)}.passage-reading-content{padding:22px 21px 24px;max-width:70ch;color:#d8d4cc;font-family:Georgia,'Times New Roman',serif;font-size:calc(17px * var(--marg-reader-scale));line-height:1.86;letter-spacing:.006em;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}.passage-reading-content p{margin:0 0 1.22em}.passage-reading-content p:last-child{margin-bottom:0}.passage-questions{padding:19px 21px 22px;border-top:1px solid rgba(255,255,255,.08);background:#171717;color:#e2ded6;font:14.5px/1.7 'DM Sans',sans-serif}.passage-questions-label{margin-bottom:12px;color:var(--gold-light);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.reading-focus-overlay{position:fixed;inset:0;z-index:5000;background:#111;display:flex;flex-direction:column;color:#d8d4cc}.reading-focus-overlay.paper{background:#f2eee5;color:#272521}.reading-focus-bar{min-height:58px;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:env(safe-area-inset-top,0px) 16px 0;border-bottom:1px solid rgba(128,128,128,.2);font:13px 'DM Sans',sans-serif}.reading-focus-actions{display:flex;gap:7px}.reading-focus-actions button,.reading-focus-close{border:1px solid rgba(128,128,128,.25);background:transparent;color:inherit;border-radius:9px;padding:7px 10px;font:600 12px 'DM Sans',sans-serif;cursor:pointer;transform:none!important}.reading-focus-scroll{overflow-y:auto;flex:1;padding:34px 20px 70px}.reading-focus-scroll .passage-reading-content{margin:0 auto;padding:0;max-width:68ch;color:inherit;font-size:calc(19px * var(--marg-reader-scale));line-height:1.9}.marg-visual-card{margin:15px 0 13px;padding:15px;border:1px solid rgba(201,168,76,.22);border-radius:14px;background:linear-gradient(145deg,#181713,#111);font-family:'DM Sans',sans-serif;color:#dedad2;overflow:hidden}.marg-visual-kicker{font-size:9px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--gold);margin-bottom:5px}.marg-visual-title{font-size:14px;font-weight:650;color:#f0ede6;line-height:1.35;margin-bottom:13px}.marg-visual-flow{display:flex;align-items:stretch;gap:7px;overflow-x:auto;padding-bottom:2px}.marg-visual-node{min-width:110px;flex:1;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:#0f0f0f;font-size:11px;line-height:1.45;color:#c8c4bc}.marg-visual-arrow{align-self:center;color:var(--gold);font-size:15px}.marg-visual-grid-wrap{overflow-x:auto}.marg-visual-grid{border-collapse:collapse;width:100%;font-size:11px}.marg-visual-grid th,.marg-visual-grid td{border:1px solid rgba(255,255,255,.1);padding:8px 9px;text-align:left;white-space:nowrap}.marg-visual-grid th{background:rgba(201,168,76,.08);color:var(--gold-light)}.marg-visual-bars{display:flex;flex-direction:column;gap:9px}.marg-visual-bar-row{display:grid;grid-template-columns:minmax(72px,120px) 1fr auto;gap:9px;align-items:center;font-size:10px;color:#aaa69e}.marg-visual-bar-track{height:9px;background:#0b0b0b;border-radius:999px;overflow:hidden}.marg-visual-bar-fill{display:block;height:100%;background:linear-gradient(90deg,#4caf7d,#c9a84c);border-radius:inherit}.marg-visual-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.marg-visual-column{border:1px solid rgba(255,255,255,.08);border-radius:10px;background:#101010;padding:11px}.marg-visual-column-title{color:var(--gold-light);font-size:11px;font-weight:650;margin-bottom:8px}.marg-visual-column-item{font-size:10.5px;color:#b4b0a8;line-height:1.45;margin:5px 0}.marg-visual-svg{display:block;width:100%;height:auto;max-height:330px}.marg-visual-note{font-size:10px;line-height:1.45;color:#8e8a83;margin-top:10px}.pcard-passage{max-width:70ch;margin-left:auto!important;margin-right:auto!important;padding:19px 18px!important;border:1px solid rgba(255,255,255,.075);border-radius:12px;background:#141414;color:#d8d4cc!important;font-family:Georgia,'Times New Roman',serif!important;font-size:17px!important;line-height:1.86!important;letter-spacing:.005em;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}.pcard-passage p{margin-bottom:1.18em!important}@media(max-width:600px){.msg-wrap.marg .bubble{color:#dedad2}.mentor-rich{font-size:16px;line-height:1.55!important;max-width:none}.mentor-rich .mentor-heading{font-size:17px}.message-actions{opacity:1;margin-top:3px;min-height:44px}.message-action{width:44px;height:44px}.passage-message{max-width:100%!important;width:100%}.passage-message>.avatar{display:none}.passage-reading-content{padding:20px 18px 23px;font-size:calc(17px * var(--marg-reader-scale));line-height:1.9}.passage-questions{padding:17px 18px 20px;font-size:14.5px;line-height:1.72}.marg-visual-card{margin:14px 0;padding:13px}.marg-visual-flow{flex-direction:column;overflow:visible}.marg-visual-arrow{transform:rotate(90deg)}.marg-visual-compare{grid-template-columns:1fr}.pcard-passage{font-size:16.5px!important;line-height:1.9!important;padding:18px 16px!important;color:#d8d4cc!important}}`;
+  style.textContent = `:root{--marg-reader-scale:1}.message-stack{display:flex;flex-direction:column;min-width:0;max-width:100%}.msg-wrap.user .message-stack{align-items:flex-end}.msg-wrap.marg .message-stack{align-items:flex-start}.msg-wrap{align-items:flex-start}.msg-wrap.marg{max-width:min(100%,860px)}.msg-wrap.marg .bubble{background:transparent;border:0;border-radius:0;box-shadow:none;padding:1px 0 2px;color:#ece8e1}.msg-wrap.marg.passage-message .bubble{background:#141414;border:1px solid rgba(255,255,255,.095);border-radius:16px;padding:0;overflow:hidden}.mentor-rich{max-width:72ch;font-size:15px;line-height:1.7!important;letter-spacing:.002em}.mentor-rich .mentor-paragraph{margin-bottom:12px!important}.message-actions{display:flex;align-items:center;gap:4px;min-height:44px;max-width:100%;margin-top:4px;opacity:.2;overflow-x:auto;scrollbar-width:none;transition:opacity .16s ease}.message-actions::-webkit-scrollbar{display:none}.msg-wrap:hover .message-actions,.msg-wrap:focus-within .message-actions,.message-actions.visible{opacity:1}.message-action{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:#77736c;cursor:pointer;padding:0;transform:none!important}.message-action:hover,.message-action:focus-visible{opacity:1!important;color:#dedad2;background:rgba(255,255,255,.065);outline:2px solid var(--gold);outline-offset:2px}.message-action.active{color:var(--gold-light);background:rgba(201,168,76,.1)}.message-action svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.message-action-status{font-size:12px;color:#8d8981;margin-left:5px;white-space:nowrap}.passage-message{width:min(100%,800px);max-width:min(100%,800px)!important}.passage-message .message-stack{width:100%}.passage-message .bubble{width:100%;padding:0!important;overflow:hidden;background:#141414;border-color:rgba(255,255,255,.095)}.passage-reader-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 17px;border-bottom:1px solid rgba(255,255,255,.075);font-family:'DM Sans',sans-serif}.passage-reader-label{font-size:10px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:#aba69d}.passage-reader-tools{display:flex;gap:6px}.passage-reader-tool{border:1px solid rgba(255,255,255,.1);background:#1b1b1b;color:#aaa69e;border-radius:8px;padding:6px 9px;font:600 11px 'DM Sans',sans-serif;cursor:pointer;transform:none!important}.passage-reader-tool:hover{color:#eeeae2;border-color:rgba(201,168,76,.45)}.passage-reading-content{padding:22px 21px 24px;max-width:70ch;color:#d8d4cc;font-family:Georgia,'Times New Roman',serif;font-size:calc(17px * var(--marg-reader-scale));line-height:1.86;letter-spacing:.006em;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}.passage-reading-content p{margin:0 0 1.22em}.passage-reading-content p:last-child{margin-bottom:0}.passage-questions{padding:19px 21px 22px;border-top:1px solid rgba(255,255,255,.08);background:#171717;color:#e2ded6;font:14.5px/1.7 'DM Sans',sans-serif}.passage-questions-label{margin-bottom:12px;color:var(--gold-light);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.reading-focus-overlay{position:fixed;inset:0;z-index:5000;background:#111;display:flex;flex-direction:column;color:#d8d4cc}.reading-focus-overlay.paper{background:#f2eee5;color:#272521}.reading-focus-bar{min-height:58px;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:env(safe-area-inset-top,0px) 16px 0;border-bottom:1px solid rgba(128,128,128,.2);font:13px 'DM Sans',sans-serif}.reading-focus-actions{display:flex;gap:7px}.reading-focus-actions button,.reading-focus-close{border:1px solid rgba(128,128,128,.25);background:transparent;color:inherit;border-radius:9px;padding:7px 10px;font:600 12px 'DM Sans',sans-serif;cursor:pointer;transform:none!important}.reading-focus-scroll{overflow-y:auto;flex:1;padding:34px 20px 70px}.reading-focus-scroll .passage-reading-content{margin:0 auto;padding:0;max-width:68ch;color:inherit;font-size:calc(19px * var(--marg-reader-scale));line-height:1.9}.marg-visual-card{margin:15px 0 13px;padding:15px;border:1px solid rgba(201,168,76,.22);border-radius:14px;background:linear-gradient(145deg,#181713,#111);font-family:'DM Sans',sans-serif;color:#dedad2;overflow:hidden}.marg-visual-kicker{font-size:9px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--gold);margin-bottom:5px}.marg-visual-title{font-size:14px;font-weight:650;color:#f0ede6;line-height:1.35;margin-bottom:13px}.marg-visual-flow{display:flex;align-items:stretch;gap:7px;overflow-x:auto;padding-bottom:2px}.marg-visual-node{min-width:110px;flex:1;padding:10px;border:1px solid rgba(255,255,255,.08);border-radius:10px;background:#0f0f0f;font-size:11px;line-height:1.45;color:#c8c4bc}.marg-visual-arrow{align-self:center;color:var(--gold);font-size:15px}.marg-visual-grid-wrap{overflow-x:auto}.marg-visual-grid{border-collapse:collapse;width:100%;font-size:11px}.marg-visual-grid th,.marg-visual-grid td{border:1px solid rgba(255,255,255,.1);padding:8px 9px;text-align:left;white-space:nowrap}.marg-visual-grid th{background:rgba(201,168,76,.08);color:var(--gold-light)}.marg-visual-bars{display:flex;flex-direction:column;gap:9px}.marg-visual-bar-row{display:grid;grid-template-columns:minmax(72px,120px) 1fr auto;gap:9px;align-items:center;font-size:10px;color:#aaa69e}.marg-visual-bar-track{height:9px;background:#0b0b0b;border-radius:999px;overflow:hidden}.marg-visual-bar-fill{display:block;height:100%;background:linear-gradient(90deg,#4caf7d,#c9a84c);border-radius:inherit}.marg-visual-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.marg-visual-column{border:1px solid rgba(255,255,255,.08);border-radius:10px;background:#101010;padding:11px}.marg-visual-column-title{color:var(--gold-light);font-size:11px;font-weight:650;margin-bottom:8px}.marg-visual-column-item{font-size:10.5px;color:#b4b0a8;line-height:1.45;margin:5px 0}.marg-visual-svg{display:block;width:100%;height:auto;max-height:330px}.marg-visual-note{font-size:10px;line-height:1.45;color:#8e8a83;margin-top:10px}.pcard-passage{max-width:70ch;margin-left:auto!important;margin-right:auto!important;padding:19px 18px!important;border:1px solid rgba(255,255,255,.075);border-radius:12px;background:#141414;color:#d8d4cc!important;font-family:Georgia,'Times New Roman',serif!important;font-size:17px!important;line-height:1.86!important;letter-spacing:.005em;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}.pcard-passage p{margin-bottom:1.18em!important}@media(max-width:600px){.msg-wrap.marg .bubble{color:#dedad2}.mentor-rich{font-size:16px;line-height:1.55!important;max-width:none}.mentor-rich .mentor-heading{font-size:17px}.message-actions{opacity:1;margin-top:3px;min-height:44px}.message-action{width:44px;height:44px}.passage-message{max-width:100%!important;width:100%}.passage-message>.avatar{display:none}.passage-reading-content{padding:20px 18px 23px;font-size:calc(17px * var(--marg-reader-scale));line-height:1.9}.passage-questions{padding:17px 18px 20px;font-size:14.5px;line-height:1.72}.marg-visual-card{margin:14px 0;padding:13px}.marg-visual-flow{flex-direction:column;overflow:visible}.marg-visual-arrow{transform:rotate(90deg)}.marg-visual-compare{grid-template-columns:1fr}.pcard-passage{font-size:16.5px!important;line-height:1.9!important;padding:18px 16px!important;color:#d8d4cc!important}}`;
   document.head.appendChild(style);
   var versionStyle = document.createElement('style');
   versionStyle.textContent = '.message-version-nav{display:inline-flex;align-items:center;gap:2px;margin:0 3px;color:#8d8981;font-size:10px;white-space:nowrap}.message-version-nav button{width:25px;height:25px;border:0;border-radius:7px;background:transparent;color:#8d8981;font-size:18px;line-height:1;cursor:pointer;transform:none!important}.message-version-nav button:hover:not(:disabled){background:rgba(255,255,255,.065);color:#eeeae2}.message-version-nav button:disabled{opacity:.25;cursor:default}.message-version-count{min-width:28px;text-align:center}.regenerating-response .bubble{opacity:.62;transition:opacity .18s}.message-action:disabled{opacity:.28;cursor:default}@media(max-width:600px){.message-version-nav button{width:44px;height:44px}}';
@@ -22090,7 +22182,8 @@ function ensureMessageExperienceStyles() {
   if (document.getElementById('marg-chat-experience-styles')) return;
   var chatStyle = document.createElement('style');
   chatStyle.id = 'marg-chat-experience-styles';
-  chatStyle.textContent = '.mentor-rich .mentor-heading{font-size:16px;letter-spacing:-.01em;margin:18px 0 8px}.mentor-rich .mentor-list-item{margin:7px 0}.conv-options{display:flex;flex-direction:column;gap:10px;width:min(100%,640px);max-width:100%;padding:2px 0 10px 38px}.conv-options-group{display:flex;flex-direction:column;gap:8px}.conv-options-label{margin:4px 2px 0;color:#8e8a83;font:600 11px/1.3 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}.conv-options-intro{width:100%;margin:0 0 2px;padding:0 2px;background:transparent;border:0}.conv-option{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#121212;color:#d8d4cc;font:14px/1.4 "DM Sans",sans-serif;text-align:left;cursor:pointer}.conv-option:hover,.conv-option:focus-visible{border-color:rgba(201,168,76,.7);color:#f0ede6;background:rgba(201,168,76,.06);outline:none}.conv-option-mark{width:16px;height:16px;margin-top:2px;flex:0 0 16px;border:1.5px solid rgba(255,255,255,.32);border-radius:50%}.conv-option.selected{border-color:#c9a84c;background:rgba(201,168,76,.12);color:#f0ede6}.conv-option.selected .conv-option-mark{border-color:#c9a84c;background:#c9a84c;box-shadow:inset 0 0 0 3px #16140f}.conv-option:disabled{cursor:default}.conv-option-copy{flex:1;min-width:0}.marg-image-preview{position:fixed;inset:0;z-index:6000;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:rgba(0,0,0,.86)}.marg-image-preview img{max-width:min(960px,100%);max-height:min(86vh,100%);object-fit:contain;border-radius:12px}.marg-image-preview-close{position:absolute;top:16px;right:16px;min-height:40px;padding:8px 12px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:#161616;color:#f0ede6;font:600 13px "DM Sans",sans-serif;cursor:pointer}.sent-image-preview{cursor:zoom-in}.marg-choice-group{display:flex;flex-direction:column;gap:8px;width:min(100%,640px);max-width:100%;margin:12px 0 4px}.marg-choice-status{min-height:14px;color:#8e8a83;font:600 11px/1.3 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}.marg-choice-group[data-state="pending"] .marg-choice-status:before{content:"Choose one"}.marg-choice-group[data-state="completed"] .marg-choice-status:before{content:"Selected"}.marg-choice-group[data-state="disabled"] .marg-choice-status:before{content:"Closed"}.marg-choice-label{margin:2px 0 0;color:#8e8a83;font:600 11px/1.3 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}.marg-choice-section{display:flex;flex-direction:column;gap:8px}.marg-choice{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#121212;color:#d8d4cc;font:14px/1.4 "DM Sans",sans-serif;text-align:left;cursor:pointer}.marg-choice:hover,.marg-choice:focus-visible{border-color:rgba(201,168,76,.7);color:#f0ede6;background:rgba(201,168,76,.06);outline:none}.marg-choice-mark{width:16px;height:16px;margin-top:2px;flex:0 0 16px;border:1.5px solid rgba(255,255,255,.32);border-radius:50%}.marg-choice.selected,.marg-choice[data-state="selected"]{border-color:#c9a84c;background:rgba(201,168,76,.12);color:#f0ede6}.marg-choice.selected .marg-choice-mark,.marg-choice[data-state="selected"] .marg-choice-mark{border-color:#c9a84c;background:#c9a84c;box-shadow:inset 0 0 0 3px #16140f}.marg-choice:disabled,.marg-choice[data-state="disabled"]{cursor:default;opacity:.5}.marg-choice.selected:disabled{opacity:1}.marg-choice-copy{flex:1;min-width:0}.marg-next-action{margin:12px 0 4px}.marg-next-action-btn{min-height:44px;padding:12px 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#4CAF7D,#2D7A55);color:#fff;font:600 14px "DM Sans",sans-serif;cursor:pointer}.marg-next-action[data-state="completed"] .marg-next-action-btn,.marg-next-action[data-state="disabled"] .marg-next-action-btn{opacity:.55;cursor:default}@media(max-width:600px){.conv-options{padding-left:0;width:100%}.marg-choice-group{width:100%}.msg-wrap.marg>.avatar{display:none}.mentor-rich{max-width:none}.marg-image-preview{padding:48px 10px 16px}}';
+  chatStyle.textContent = '.mentor-rich .mentor-heading{font-size:16px;letter-spacing:-.01em;margin:18px 0 8px}.mentor-rich .mentor-list-item{margin:7px 0}.conv-options{display:flex;flex-direction:column;gap:10px;width:min(100%,640px);max-width:100%;padding:2px 0 10px 38px}.conv-options-group{display:flex;flex-direction:column;gap:8px}.conv-options-label{margin:4px 2px 0;color:#8e8a83;font:600 12px/1.3 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}.conv-options-intro{width:100%;margin:0 0 2px;padding:0 2px;background:transparent;border:0}.conv-option{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#121212;color:#d8d4cc;font:14px/1.4 "DM Sans",sans-serif;text-align:left;cursor:pointer}.conv-option:hover,.conv-option:focus-visible{border-color:rgba(201,168,76,.7);color:#f0ede6;background:rgba(201,168,76,.06);outline:2px solid var(--gold);outline-offset:2px}.conv-option-mark{width:16px;height:16px;margin-top:2px;flex:0 0 16px;border:1.5px solid rgba(255,255,255,.32);border-radius:50%}.conv-option.selected{border-color:#c9a84c;background:rgba(201,168,76,.12);color:#f0ede6}.conv-option.selected .conv-option-mark{border-color:#c9a84c;background:#c9a84c;box-shadow:inset 0 0 0 3px #16140f}.conv-option:disabled{cursor:default}.conv-option-copy{flex:1;min-width:0}.marg-image-preview{position:fixed;inset:0;z-index:6000;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:rgba(0,0,0,.86)}.marg-image-preview img{max-width:min(960px,100%);max-height:min(86vh,100%);object-fit:contain;border-radius:12px}.marg-image-preview-close{position:absolute;top:16px;right:16px;min-width:44px;min-height:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:#161616;color:#f0ede6;font:600 13px "DM Sans",sans-serif;cursor:pointer}.sent-image-preview{cursor:zoom-in}.marg-choice-group{display:flex;flex-direction:column;gap:8px;width:min(100%,640px);max-width:100%;margin:12px 0 4px}.marg-choice-status{min-height:14px;color:#8e8a83;font:600 12px/1.3 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}.marg-choice-group[data-state="pending"] .marg-choice-status:before{content:"Choose one"}.marg-choice-group[data-state="completed"] .marg-choice-status:before{content:"Selected"}.marg-choice-group[data-state="disabled"] .marg-choice-status:before{content:"Closed"}.marg-choice-label{margin:2px 0 0;color:#8e8a83;font:600 12px/1.3 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}.marg-choice-section{display:flex;flex-direction:column;gap:8px}.marg-choice{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#121212;color:#d8d4cc;font:14px/1.4 "DM Sans",sans-serif;text-align:left;cursor:pointer}.marg-choice:hover,.marg-choice:focus-visible{border-color:rgba(201,168,76,.7);color:#f0ede6;background:rgba(201,168,76,.06);outline:2px solid var(--gold);outline-offset:2px}.marg-choice-mark{width:16px;height:16px;margin-top:2px;flex:0 0 16px;border:1.5px solid rgba(255,255,255,.32);border-radius:50%}.marg-choice.selected,.marg-choice[data-state="selected"]{border-color:#c9a84c;background:rgba(201,168,76,.12);color:#f0ede6}.marg-choice.selected .marg-choice-mark,.marg-choice[data-state="selected"] .marg-choice-mark{border-color:#c9a84c;background:#c9a84c;box-shadow:inset 0 0 0 3px #16140f}.marg-choice:disabled,.marg-choice[data-state="disabled"]{cursor:default;opacity:.5}.marg-choice.selected:disabled{opacity:1}.marg-choice-copy{flex:1;min-width:0}.marg-next-action{margin:12px 0 4px}.marg-next-action-btn{min-height:44px;padding:12px 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#2F8059,#2D7A55);color:#fff;font:600 14px "DM Sans",sans-serif;cursor:pointer}.marg-next-action-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.marg-next-action[data-state="completed"] .marg-next-action-btn,.marg-next-action[data-state="disabled"] .marg-next-action-btn{opacity:.55;cursor:default}@media(max-width:600px){.conv-options{padding-left:0;width:100%}.marg-choice-group{width:100%}.msg-wrap.marg>.avatar{display:none}.mentor-rich{max-width:none}.marg-image-preview{padding:48px 10px 16px}}';
+  chatStyle.textContent += '.message-action:hover:not(:focus-visible),.conv-option:hover:not(:focus-visible),.marg-choice:hover:not(:focus-visible){outline:none!important}';
   document.head.appendChild(chatStyle);
 }
 
@@ -22365,7 +22458,7 @@ async function regenerateAssistantMessage(wrap) {
     }, getMentorRequestTimeout(diagnosis, false));
     if (!response.ok) throw new Error('Worker status ' + response.status);
     var payload = await response.json();
-    var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), {});
+    var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), { maxContinuationRounds:continuationRoundsFor(diagnosis) });
     if (resolveStudyReply.unfinished) throw new Error('Regenerated mentor output hit the token ceiling');
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
@@ -22380,6 +22473,8 @@ async function regenerateAssistantMessage(wrap) {
     saveResponseVersionsForBrowser(historyItem, versions, regenerationOwnerId);
     ensureResponseVersionNavigator(wrap);
     renderAssistantVersion(wrap, versions.length - 1);
+    removeConversationalOptions();
+    checkAndRenderMargOptions(regenerated, diagnosis);
     setMessageActionStatus(wrap, versionSaved ? 'New version saved' : 'New version; account sync pending');
   } catch(e) {
     console.error('Response regeneration failed:', e);
@@ -23073,18 +23168,25 @@ function deliverAskMargQuestion() {
           body: JSON.stringify(pathRequest)
         }, 45000);
         var data = await res.json();
-        var reply = await resolveStudyReply(data, pathRequest, 45000, {});
+        var reply = await resolveStudyReply(data, pathRequest, 45000, { maxContinuationRounds:continuationRoundsFor(askMargTurn.analysis.diagnosis) });
+        rememberResolvedReply(askMargTurn.analysis.diagnosis);
         hideTyping();
         if (reply) {
-          var askSources=getGeminiGroundingSources(data);reply = verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
-          var cleanReply = reply.replace(/\[OPTIONS:[^\]]*\]/g, '').replace(/\[START_TEST:[^\]]*\]/g, '').replace(/\[PRACTICE_LOG:[^\]]*\]/g, '').replace(/\[CONTEXT:[^\]]*\]/g, '').replace(/\*\*(.*?)\*\*/g, '$1').replace(/\*(.*?)\*/g, '$1').replace(/^#{1,3}\s+/gm, '').replace(/^[-•*]\s+/gm, '').replace(/---+/g, '').trim();
-          addMessage('marg', cleanReply.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>'));
+          var askSources=getGeminiGroundingSources(data);
+          reply = askMargTurn.analysis.diagnosis.replyUnfinished
+            ? finalizeMentorSavedText(preventStructuredOutputLeak(reply), askMargTurn.analysis.diagnosis)
+            : verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
+          reply = appendGroundingSources(reply, data);
+          addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
-          if (!isGuestMode) saveChatMessage('assistant', cleanReply);
+          if (!isGuestMode) saveChatMessage('assistant', reply);
+          checkAndRenderMargOptions(reply, askMargTurn.analysis.diagnosis);
         }
       } catch(e) {
         hideTyping();
-        addMessage('marg', e && e.name === 'AbortError' ? 'That took longer than expected — mind asking again?' : 'Yaar, connection issue. Please try again in a moment.');
+        addMessage('marg', e && e.name === 'AbortError'
+          ? 'I could not finish this answer in time. Your message is still in this chat. Use Retry response to continue.'
+          : 'I could not reach the answer service. Your message is still in this chat. Try again when the connection is back.');
       }
     }, 800);
   return true;
@@ -23140,7 +23242,7 @@ async function startFromAttemptContext(attempt) {
       body: JSON.stringify(attemptRequest)
     }, 45000);
     var data = await res.json();
-    var response = correctCalendarReferences(await resolveStudyReply(data, attemptRequest, 45000, {}));
+    var response = correctCalendarReferences(await resolveStudyReply(data, attemptRequest, 45000, { maxContinuationRounds:1 }));
     hideTyping();
     if (response) {
       addMargMessage(response);
@@ -24491,7 +24593,7 @@ function profileQuestionExcerpt(response) {
 function replyMayEnterProfileState(response) {
   var text = String(response || '');
   if (!text.trim() || hasUnclosedMentorMarker(text)) return false;
-  if (/could not finish the rest of this answer/i.test(text)) return false;
+  if (/could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(text)) return false;
   if (typeof MargStudy !== 'undefined' && MargStudy.looksCutOff && MargStudy.looksCutOff(text)) return false;
   return true;
 }
@@ -24769,7 +24871,7 @@ function isUnsolicitedExplanationStop(message) {
 
 function isConversationFinished(message) {
   var text = normalizeAgencyText(message).replace(/[.!]+$/g, '').trim();
-  return /^(?:that's all|thats all|i'm done|im done|we're done|were done|leave it(?: here)?|stop here|that's enough|thats enough|nothing else|i'm good|im good|all good|no more)$/.test(text);
+  return /^(?:that's all|thats all|i'm done|im done|we're done|were done|leave it(?: here)?|stop here|not now|that's enough|thats enough|nothing else|i'm good|im good|all good|no more)$/.test(text);
 }
 
 function isExplicitSimilarPracticeRequest(message) {
@@ -25473,10 +25575,10 @@ function describeTurnResponseContract(message, diagnosis) {
   var presentation = decideMentorPresentation(message, diagnosis, shape, budget);
   shape = presentation.shape;
   budget = presentation.budget;
-  var shapeLine = shape === 'short' ? 'Keep this reply to a few sentences.'
+  var shapeLine = shape === 'short' ? 'Answer directly and proportionately; one line is enough when it completes the request.'
     : shape === 'complete' ? 'Finish the requested explanation, check or solution.'
       : shape === 'plan' ? 'Give the full plan that was requested.'
-        : 'Use a normal mentoring reply, about 40-90 words, unless the requested explanation needs the next sentence to finish.';
+        : 'Match the response length to the work required. Be concise, but finish every necessary explanation or action.';
   var questionLine = budget === 0 ? 'Question budget: 0. Do not ask a question. A [[MARG_NEXT]] next step is allowed and is not a question.' : 'Question budget: 1. Ask at most one question, and only if its answer changes the next action. A [[MARG_NEXT]] next step does not count as that question.';
   var suppliedLine = supplied
     ? 'Supplied material outranks section coaching. Solve or review the supplied image, stem or pasted set, including DILR. Do not invent a new DILR set.'
@@ -26721,13 +26823,15 @@ function decideConversationClose(message, diagnosis, budget) {
 }
 
 function conversationCloseInstruction(close) {
-  if (!close || close.kind === 'none') return 'Ending: this turn already has its own next step. Do not append a stock menu or “anything else?”.';
-  var payload = JSON.stringify({ kind:close.kind, pattern:close.pattern, line:close.line || '', options:(close.options || []).slice(0, 3) });
-  if (close.kind === 'stop') return 'Ending: stop. One line that leaves the conversation. No question, no new topic, and no scheduled task. Use [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
-  if (close.kind === 'unresolved' && close.pattern === 'diagnostic') return 'Ending: unresolved. Give the partial help first, then this one question inside [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]. Do not ask anything else.';
-  if (close.kind === 'uncertain') return 'Ending: uncertain. Do not ask whether it helped. Verify with this no-hint check: [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
-  if (close.kind === 'unresolved') return 'Ending: the question budget for this problem is used. Do not ask another question. Offer this next step: [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
-  return 'Ending: resolved from this turn’s evidence. One specific bridge, not “anything else?”. Use [[MARG_NEXT]]' + payload + '[[/MARG_NEXT]]';
+  if (!close || close.kind === 'none') return 'Ending: choose the natural ending for this answer. A complete answer may end with no follow-up. Do not append a stock menu, “anything else?”, or “did that help?”.';
+  if (close.kind === 'stop') return 'Ending: stop in one natural line. No question, no options, no new topic, no scheduled task, and no [[MARG_NEXT]] block.';
+  var purpose = close.kind === 'uncertain'
+    ? 'If a check is genuinely useful, make it a specific no-hint check grounded in this turn.'
+    : close.kind === 'unresolved' && close.pattern === 'diagnostic'
+      ? 'If one missing answer changes the help, ask one focused question grounded in the user’s words.'
+      : 'If a next step is genuinely useful, make it specific to this answer and this user.';
+  return 'Ending: write the fitting ending yourself, or use none when the answer is complete. ' + purpose +
+    ' Never use a generic invitation. Ask at most one question in the whole reply. When a visible next-step control is useful, emit exactly one block using this schema with your own concise line and up to three specific options: [[MARG_NEXT]]{"kind":"' + close.kind + '","pattern":"' + (close.pattern || 'adaptive') + '","line":"...","options":["..."]}[[/MARG_NEXT]]. The application fallback is not wording for you to copy.';
 }
 
 function genericMentorCloseSentence(sentence) {
@@ -26764,26 +26868,87 @@ function formatConversationCloseTag(close) {
   return '\n\n[[MARG_NEXT]]' + JSON.stringify({ kind:close.kind, pattern:close.pattern, line:line, options:options }) + '[[/MARG_NEXT]]';
 }
 
+function parseModelConversationClose(text) {
+  var matches = String(text || '').match(/\[\[MARG_NEXT\]\]([\s\S]*?)\[\[\/MARG_NEXT\]\]/gi) || [];
+  if (matches.length !== 1) return null;
+  var inner = matches[0].replace(/^\[\[MARG_NEXT\]\]/i, '').replace(/\[\[\/MARG_NEXT\]\]$/i, '').trim();
+  var parsed;
+  try { parsed = JSON.parse(inner); } catch (error) { return null; }
+  if (!parsed || ['resolved','unresolved','uncertain'].indexOf(String(parsed.kind || '')) === -1) return null;
+  var line = String(parsed.line || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  var options = (Array.isArray(parsed.options) ? parsed.options : []).map(function(option) {
+    return String(option || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  }).filter(Boolean).slice(0, 3);
+  if ((!line && !options.length) || genericMentorCloseSentence(line) || (line.match(/\?/g) || []).length > 1) return null;
+  if (options.some(function(option) { return /\[\[|\]\]|\[OPTIONS:|\[CONTEXT:/i.test(option); })) return null;
+  return { kind:String(parsed.kind), pattern:String(parsed.pattern || 'adaptive').replace(/[^a-z0-9_-]/gi, '').slice(0, 48) || 'adaptive', line:line, options:options };
+}
+
+function normalizedConversationCloseLine(line) {
+  return String(line || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function modelCloseRepeatsRecent(modelClose, turns) {
+  if (!modelClose) return false;
+  var recentPatterns = recentClosePatterns(turns || CLOSE_RECENT_TURNS);
+  if (modelClose.pattern && modelClose.pattern !== 'adaptive' && recentPatterns.indexOf(modelClose.pattern) !== -1) return true;
+  var normalizedLine = normalizedConversationCloseLine(modelClose.line);
+  if (!normalizedLine) return false;
+  var history = typeof conversationHistory !== 'undefined' && conversationHistory ? conversationHistory : [];
+  var checked = 0;
+  for (var i = history.length - 1; i >= 0 && checked < (turns || CLOSE_RECENT_TURNS); i--) {
+    var item = history[i];
+    if (!item || item.role !== 'assistant') continue;
+    checked++;
+    var recentClose = parseModelConversationClose(item.content);
+    if (recentClose && normalizedConversationCloseLine(recentClose.line) === normalizedLine) return true;
+  }
+  return false;
+}
+
 function applyConversationClose(text, diagnosis) {
   if (!diagnosis || !diagnosis.attachConversationClose) return String(text || '');
   var request = diagnosis.submittedAnswerText || '';
+  var modelClose = parseModelConversationClose(text);
   if (explicitResponseConstraint(request) || wantsBookQuestionSelection(request) || looksLikeBookQuestionSelection(text)) {
     noteConversationAssistantTurn(text, false);
     return String(text || '').replace(/\s*\[\[MARG_NEXT\]\][\s\S]*?\[\[\/MARG_NEXT\]\]/gi, '').trim();
   }
   var close = diagnosis.conversationClose || decideConversationClose(request, diagnosis, diagnosis.questionBudget);
-  if (!close || close.kind === 'none') {
-    noteConversationAssistantTurn(text, false);
-    return String(text || '');
-  }
-  if (close.kind === 'resolved' && replyContradictsAttempt(text)) close = directHelpClose(closeTopicLabel(request, diagnosis), close.pattern);
   var body = stripGenericMentorClose(text);
   var visible = body.replace(/\[\[MARG_NEXT\]\][\s\S]*?\[\[\/MARG_NEXT\]\]/gi, '');
+  var agency = typeof agencyOf === 'function' ? agencyOf(diagnosis) : '';
+  var mustStop = close && close.kind === 'stop' || studentWantsToStopTurn(request) || agency === 'acknowledgement' || agency === 'stop_unsolicited' || agency === 'finished';
+  if (mustStop) {
+    body = visible.replace(/[^.!?\n]*\?\s*/g, '').trim();
+    noteConversationAssistantTurn(body, false);
+    return body;
+  }
+  // The application decision is authoritative. A model-emitted control cannot
+  // override turns where product state, recent checks or user state require the
+  // answer to end without another prompt.
+  if (!close || close.kind === 'none') {
+    noteConversationAssistantTurn(visible, false);
+    return visible.trim();
+  }
+  if (modelClose) {
+    var visibleQuestions = (visible.match(/\?/g) || []).length;
+    if (visibleQuestions && /\?/.test(modelClose.line)) modelClose.line = modelClose.line.replace(/[^.!?]*\?/g, '').trim();
+    if (diagnosis.questionBudget === 0 && /\?/.test(modelClose.line)) modelClose.line = '';
+    if (modelClose.kind === 'resolved' && replyContradictsAttempt(text)) modelClose = null;
+    if (modelClose && modelCloseRepeatsRecent(modelClose, CLOSE_RECENT_TURNS)) modelClose = null;
+    if (modelClose && !modelClose.line && !modelClose.options.length) modelClose = null;
+  }
+  if (modelClose) {
+    var adaptiveTagged = (visible.trim() + formatConversationCloseTag(modelClose)).trim();
+    noteConversationAssistantTurn(adaptiveTagged, true);
+    return adaptiveTagged;
+  }
+  if (close.kind === 'resolved' && replyContradictsAttempt(text)) close = directHelpClose(closeTopicLabel(request, diagnosis), close.pattern);
   var alreadySpecific = /\?/.test(visible) || /\b(?:next|tomorrow|similar|check|try)\b/i.test((visible.split(/\n/).pop() || ''));
   if (close.pattern === 'diagnostic' && /\?/.test(visible)) close = { kind:'unresolved', pattern:'diagnostic', line:'', options:close.options || [] };
   if (alreadySpecific && (close.kind === 'resolved' || close.kind === 'uncertain')) close = { kind:close.kind, pattern:close.pattern, line:'', options:close.options || [] };
-  if (close.kind === 'stop') body = visible.replace(/[^.!?\n]*\?\s*/g, '').trim();
-  else body = visible;
+  body = visible;
   var tagged = (body + formatConversationCloseTag(close)).trim();
   noteConversationAssistantTurn(tagged, true);
   return tagged;
@@ -27636,6 +27801,22 @@ function getMentorResponseMaxTokens(diagnosis) {
   return 2048;
 }
 
+// Short conversational turns get one automatic repair attempt. Long-form
+// work keeps the historical four-round ceiling so a passage, question set,
+// plan or answer review is not silently reduced to the short-chat budget.
+function continuationRoundsFor(diagnosis) {
+  diagnosis = diagnosis || {};
+  var longForm = diagnosis.responseShape === 'study' ||
+    diagnosis.studyTurnType === 'generate_questions' ||
+    diagnosis.studyTurnType === 'continue' ||
+    diagnosis.bookQuestionList === true ||
+    diagnosis.comprehensivePlanning === true ||
+    diagnosis.responseShape === 'plan' ||
+    diagnosis.intent === 'planning' ||
+    diagnosis.intent === 'answer_review';
+  return longForm ? 4 : 1;
+}
+
 function getMentorRequestTimeout(diagnosis, useWebGrounding) {
   if (diagnosis && diagnosis.responseShape === 'study') return 120000;
   if (diagnosis && diagnosis.comprehensivePlanning) return 90000;
@@ -27819,6 +28000,55 @@ async function runConversationEndingTests() {
     var duplicated = applyMentorResponseGuard('The selling price is 600.\n\nLet me know if you need anything else.\n\nLet me know if you need anything else.\n[OPTIONS: Explain this more simply|Show me an example|Help me apply it][CONTEXT: general]', analyzeMentorInput('What is the selling price?'));
     var clean = applyMentorResponseGuard('The selling price is 600.', analyzeMentorInput('What is the selling price?'));
     check('a completed answer does not keep duplicate closers or generic options', duplicated === 'The selling price is 600.' && clean === 'The selling price is 600.' && !/\[OPTIONS:|Let me know|Send that question|Try a new situation/i.test(duplicated + '\n' + clean), duplicated + ' || ' + clean);
+
+    var adaptiveDiagnosis = analyzeMentorInput('I understand the formula but I still mix up the base value.');
+    adaptiveDiagnosis.attachConversationClose = true;
+    adaptiveDiagnosis.conversationClose = { kind:'unresolved', pattern:'diagnostic', line:'Which part of percentages is still open?', options:['The setup','The last step','Show the worked example'] };
+    var modelChosenClose = 'Use the original amount as the base before applying the percentage.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"diagnostic","line":"Which number did you treat as the original amount in your last attempt?","options":["I used the first number","I used the larger number"]}[[/MARG_NEXT]]';
+    var adaptiveReply = applyConversationClose(modelChosenClose, adaptiveDiagnosis);
+    check('a specific model-written ending survives instead of being replaced by the canned fallback', /Which number did you treat as the original amount/.test(adaptiveReply) && /I used the first number/.test(adaptiveReply) && !/Which part of percentages|The setup|The last step|Show the worked example/.test(adaptiveReply), adaptiveReply);
+
+    conversationHistory = [];
+    var frustratedResultDiagnosis = analyzeMentorInput('I got the same result again and I am frustrated.');
+    frustratedResultDiagnosis.attachConversationClose = true;
+    frustratedResultDiagnosis.conversationClose = { kind:'none', pattern:'', line:'', options:[] };
+    var frustratedResultReply = applyConversationClose('That result gives us one useful data point.\n\n[[MARG_NEXT]]{"kind":"resolved","pattern":"adaptive","line":"Try the same thing once more.","options":["Try it again"]}[[/MARG_NEXT]]', frustratedResultDiagnosis);
+    check('an app decision of no ending discards a model-written ending for a frustrated result report', frustratedResultReply === 'That result gives us one useful data point.' && !/MARG_NEXT|Try the same thing|Try it again/.test(frustratedResultReply), frustratedResultReply);
+
+    conversationHistory = [
+      { role:'assistant', content:'Earlier reply.\n\n[[MARG_NEXT]]{"kind":"uncertain","pattern":"micro_check","line":"One similar percentage question is the check.","options":["Send it"]}[[/MARG_NEXT]]' }
+    ];
+    var recentMicroDiagnosis = analyzeMentorInput('I understand percentages now.');
+    recentMicroDiagnosis.attachConversationClose = true;
+    recentMicroDiagnosis.conversationClose = { kind:'none', pattern:'', line:'', options:[] };
+    var recentMicroReply = applyConversationClose('Good—the base value is now clear.\n\n[[MARG_NEXT]]{"kind":"uncertain","pattern":"adaptive","line":"One more question will confirm it.","options":["Send one"]}[[/MARG_NEXT]]', recentMicroDiagnosis);
+    check('a recently used micro-check decision of no ending cannot be overridden by a model ending', recentMicroReply === 'Good—the base value is now clear.' && !/MARG_NEXT|One more question|Send one/.test(recentMicroReply), recentMicroReply);
+
+    conversationHistory = [];
+    var contradictionDiagnosis = analyzeMentorInput('I tried the percentage question and chose 625.');
+    contradictionDiagnosis.attachConversationClose = true;
+    contradictionDiagnosis.conversationClose = { kind:'resolved', pattern:'similar_check', line:'Try one similar percentage question.', options:['Send one'] };
+    var contradictionReply = applyConversationClose('That is not correct because profit is on cost, so the answer is 600.\n\n[[MARG_NEXT]]{"kind":"resolved","pattern":"adaptive","line":"This is resolved, so move to another topic.","options":["Move on"]}[[/MARG_NEXT]]', contradictionDiagnosis);
+    check('a contradictory reply cannot keep a resolved model ending', !/This is resolved|Move on/.test(contradictionReply) && (!/MARG_NEXT/.test(contradictionReply) || /"kind":"unresolved"/.test(contradictionReply)), contradictionReply);
+
+    conversationHistory = [
+      { role:'assistant', content:'Earlier explanation.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"adaptive","line":"Which number did you use as the base?","options":["The first number","The larger number"]}[[/MARG_NEXT]]' }
+    ];
+    var repeatedCloseDiagnosis = analyzeMentorInput('I still mix up the base value.');
+    repeatedCloseDiagnosis.attachConversationClose = true;
+    repeatedCloseDiagnosis.conversationClose = { kind:'unresolved', pattern:'diagnostic', line:'Which part is still open?', options:['The setup'] };
+    var repeatedCloseReply = applyConversationClose('Use the original amount as the base.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"adaptive","line":"Which number did you use as the base?","options":["The first number","The larger number"]}[[/MARG_NEXT]]', repeatedCloseDiagnosis);
+    check('a repeated model-written ending is dropped instead of appearing twice in a row', !/Which number did you use as the base/.test(repeatedCloseReply) && !/The first number|The larger number/.test(repeatedCloseReply), repeatedCloseReply);
+
+    var closePrompt = conversationCloseInstruction(adaptiveDiagnosis.conversationClose);
+    check('the close instruction gives constraints but not the exact fallback payload', /choose|write|fitting|specific/i.test(closePrompt) && !/Which part of percentages|The setup|The last step|Show the worked example/.test(closePrompt), closePrompt);
+    var fallbackReply = applyConversationClose('Use the original amount as the base before applying the percentage.', adaptiveDiagnosis);
+    check('the fixed close remains available only when the model supplies no ending', /Which part of percentages/.test(fallbackReply) && /The setup/.test(fallbackReply), fallbackReply);
+    var limitedDiagnosis = analyzeMentorInput('Answer in one sentence only: what is NPV?');
+    limitedDiagnosis.attachConversationClose = true;
+    limitedDiagnosis.conversationClose = { kind:'unresolved', pattern:'diagnostic', line:'What part is unclear?', options:['Formula','Meaning'] };
+    var limitedReply = applyConversationClose('NPV is the present value of future cash flows minus the initial investment.\n\n[[MARG_NEXT]]{"kind":"unresolved","pattern":"diagnostic","line":"Which part should we explore?","options":["Formula","Example"]}[[/MARG_NEXT]]', limitedDiagnosis);
+    check('an explicit response limit removes model and fallback endings', limitedReply === 'NPV is the present value of future cash flows minus the initial investment.', limitedReply);
 
     conversationHistory = [
       { role:'user', content:profitStem },
@@ -28157,7 +28387,7 @@ function runConversationCloseTests() {
     { name:'a resolved attempt ends in a specific bridge with taps', passed:resolved.close.kind === 'resolved' && resolved.guarded.indexOf('[[MARG_NEXT]]') !== -1 && resolved.guarded.indexOf('f(x) = 2x') !== -1 && resolved.guarded.indexOf('anything else') === -1 && resolved.guarded.indexOf('Use this on the next') === -1 && /"options":\[/.test(resolved.guarded) },
     { name:'the same ending pattern is not used twice in a row', passed:!!resolved.close.pattern && !!again.close.pattern && again.close.pattern !== resolved.close.pattern && again.close.kind === 'resolved' },
     { name:'an unresolved explanation asks one narrow question', passed:unresolved.close.kind === 'unresolved' && unresolved.close.pattern === 'diagnostic' && (unresolved.guarded.match(/\?/g) || []).length === 1 && unresolved.guarded.indexOf('The setup') !== -1 },
-    { name:'a goodbye closes in one line without a new question', passed:goodbye.close.kind === 'stop' && goodbye.guarded.indexOf('leave it here') !== -1 && goodbye.guarded.indexOf('Please stop') === -1 && goodbye.guarded.indexOf('?') === -1 && goodbye.guarded.indexOf('Anything else') === -1 && /"options":\[\]/.test(goodbye.guarded) },
+    { name:'a goodbye keeps the model-written one-line close without a new question or control block', passed:goodbye.close.kind === 'stop' && /glad that one is finished|good night|got it/i.test(goodbye.guarded) && goodbye.guarded.indexOf('Please stop') === -1 && goodbye.guarded.indexOf('?') === -1 && goodbye.guarded.indexOf('Anything else') === -1 && goodbye.guarded.indexOf('MARG_NEXT') === -1 },
     { name:'a frustrated student gets direct help and no question', passed:frustrated.close.kind === 'unresolved' && frustrated.close.pattern !== 'diagnostic' && frustrated.guarded.indexOf('?') === -1 && frustrated.guarded.indexOf('Does that help') === -1 && frustrated.guarded.indexOf('[[MARG_NEXT]]') !== -1 },
     { name:'got it ends the turn without a new question', passed:gotIt.close.kind === 'none' && gotIt.guarded === 'Got it.' && gotIt.guarded.indexOf('MARG_NEXT') === -1 && gotIt.guarded.indexOf('?') === -1 },
     { name:'just the answer strips the next step', passed:answerOnly.close.kind === 'none' && answerOnly.guarded.indexOf('MARG_NEXT') === -1 && answerOnly.guarded.indexOf('f(x) = 2x') !== -1 },
@@ -28205,7 +28435,7 @@ async function runAuditRepairTests() {
     return applyMentorResponseGuard(reply, analysis.diagnosis);
   }
   var stopped = closed(stop, 'Got it. Have a good night. Anything else?');
-  check('stop does not recycle the student words into a next task', stopped.indexOf('leave it here') !== -1 && stopped.indexOf('Please stop') === -1 && stopped.indexOf('?') === -1);
+  check('stop keeps the model-written acknowledgement without recycling student words into a next task', /Got it|good night/i.test(stopped) && stopped.indexOf('Please stop') === -1 && stopped.indexOf('?') === -1 && stopped.indexOf('MARG_NEXT') === -1);
   check('a hopeless CAT sentence is not turned into a guessed section', directDiscouragementReply(discouraged).indexOf('?') === -1 && directDiscouragementReply(discouraged).indexOf('VARC') === -1 && directDiscouragementReply('I will never clear CAT.').indexOf('bad set') === -1 && parseInChatQuestionRequest(discouraged) === null);
   check('discouraged and useless turns do not invent a topic', closed(discouraged, 'Three attempts at 70 percentile is a result, not a verdict.').indexOf('will never clear') === -1 && closed(useless, 'Say what felt useless and I’ll answer that.').indexOf('This useless') === -1);
   check('a section correction is not turned into a similar question', closed(sections, 'CAT has three sections: VARC, DILR and QA. Each gets 40 minutes.').indexOf('five sections right') === -1);
@@ -28868,10 +29098,12 @@ function pendingOptionsFromAssistantText(text) {
   var optMatch = expanded.match(/\[OPTIONS:\s*([\s\S]*?)\]\s*\[CONTEXT:/i) || expanded.match(/\[OPTIONS:\s*([^\n\]]*)\]/i);
   if (!optMatch) return null;
   var options = optMatch[1].split('|').map(function(option) { return option.trim(); }).filter(Boolean);
-  if (options.length < 2) return null;
-  if (typeof isGenericConversationalOptionSet === 'function' && isGenericConversationalOptionSet(options)) return null;
   var contextMatch = expanded.match(/\[CONTEXT:\s*([^\]]+)\]/i);
-  return { options:options, context:contextMatch ? contextMatch[1].trim() : 'general', config:null };
+  var context = contextMatch ? contextMatch[1].trim() : 'general';
+  var isCutShortContinue = context === 'cut_short_reply' && options.length === 1 && normalizeConversationalOptionLabel(options[0]) === 'continue';
+  if (options.length < 2 && !isCutShortContinue) return null;
+  if (typeof isGenericConversationalOptionSet === 'function' && isGenericConversationalOptionSet(options)) return null;
+  return { options:options, context:context, config:null };
 }
 
 async function handleConversationalResponse(answer, context) {
@@ -29195,7 +29427,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     var agencyReply = applyConversationAgencyPolicy(buildStudentAgencyReply(userMessage, mentorAnalysis.diagnosis), mentorAnalysis.diagnosis);
     if (agencyReply) {
       addMentorLeadMessage(agencyReply);
-      checkAndRenderMargOptions(agencyReply);
+      checkAndRenderMargOptions(agencyReply, mentorAnalysis.diagnosis);
       checkAndRenderTestPrompt(agencyReply);
       completePendingExternalQuestionTurn();
       return true;
@@ -29228,13 +29460,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     );
     enableWebGrounding(mentorRequest, useWebGrounding);
     margWorkStage('write');
-    var res = await fetchWithTimeout(WORKER_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(mentorRequest)
-    }, mentorTimeout);
-    var data = await res.json();
-    var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
+    var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
+    var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     margWorkStage('check');
     rememberResolvedReply(mentorAnalysis.diagnosis);
     var response = geminiText
@@ -29266,8 +29493,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       if (!isGuestMode) saveChatMessage('assistant', response);
 
 
+      if (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(response)) checkAndRenderMargOptions(response, mentorAnalysis.diagnosis);
       if (!mentorAnalysis.diagnosis.replyUnfinished) {
-        checkAndRenderMargOptions(response);
         checkAndRenderTestPrompt(response);
         await maybeLaunchPromisedRCFromResponse(response);
         checkAndLogPracticeVolume(response);
@@ -29397,7 +29624,7 @@ async function sendPatternFallbackQuestion() {
       body: JSON.stringify(fallbackRequest)
     }, 45000);
     var data = await res.json();
-    var response = await resolveStudyReply(data, fallbackRequest, 45000, {});
+    var response = await resolveStudyReply(data, fallbackRequest, 45000, { maxContinuationRounds:1 });
     hideTyping();
 
     var guessText = response ? stripMarkdown(response) : ('no worries — ' + FAILURE_PATTERN_FALLBACK);
@@ -29414,6 +29641,83 @@ async function sendPatternFallbackQuestion() {
   document.getElementById('user-input').disabled = false;
   document.getElementById('send-btn').disabled = false;
   focusComposer();
+}
+
+function deriveYesNoOptions(reply, diagnosis) {
+  var source = String(reply || '').trim();
+  diagnosis = diagnosis || {};
+  if (!source || /\[OPTIONS\s*:/i.test(source) || /\[CONTEXT:\s*cut_short_reply\]/i.test(source) || /\[MARG_CUTOFF_POINT:/i.test(source)) return null;
+  var close = diagnosis.conversationClose || null;
+  var agency = String(diagnosis.studentAgency || '');
+  if (diagnosis.replyUnfinished || diagnosis.bookQuestionList || diagnosis.responseShape === 'study' || diagnosis.studyTurnType || close && close.kind === 'stop' || /^(?:acknowledgement|stop_unsolicited|finished|image_correction)$/.test(agency)) return null;
+  // Exercise questions own their answers. They must never become conversation controls.
+  if (/(?:^|\n)\s*(?:Q(?:uestion)?\s*\d+|\d+[.)]\s+\S)/i.test(source) || (source.match(/(?:^|\n)\s*[A-D][.)]\s+\S/g) || []).length >= 2) return null;
+
+  // Remove non-visible controls and fenced examples before looking at the final prose sentence.
+  var visible = source
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/\[\[(?:MARG_NEXT|MARG_MORE|MARG_RESULT|MARG_CARDS|MARG_ASK|MARG_VISUAL)\]\][\s\S]*?\[\[\/(?:MARG_NEXT|MARG_MORE|MARG_RESULT|MARG_CARDS|MARG_ASK|MARG_VISUAL)\]\]/gi, '')
+    .replace(/\[(?:CONTEXT|START_TEST|PRACTICE_LOG|REMINDER_CONTEXT|HYPOTHESIS_VERDICT|MARG_SOURCES):[^\]]*\]/gi, '')
+    .trim();
+  if (!visible) return null;
+  var paragraphs = visible.split(/\n\s*\n/).map(function(part) { return part.trim(); }).filter(Boolean);
+  var lastParagraph = paragraphs[paragraphs.length - 1] || '';
+  var lastQuestionMatch = lastParagraph.match(/(?:^|[.!]\s+)([^.!?\n]*\?)\s*$/);
+  if (!lastParagraph || (lastParagraph.match(/\?/g) || []).length !== 1 || !lastQuestionMatch) return null;
+  var lines = lastParagraph.split(/\n/).map(function(line) { return line.trim(); }).filter(Boolean);
+  if (lines.some(function(line) { return /^(?:>|[-*+]\s|\d+[.)]\s)/.test(line) || (line.match(/\|/g) || []).length >= 2; })) return null;
+  if (/[“"][^”"]*\?[^”"]*[”"]/.test(lastParagraph) || /(?:^|\s)'[^']+\?'(?:\s|$)/.test(lastParagraph)) return null;
+  var question = lastQuestionMatch[1].trim();
+  if (!question || !/\?$/.test(question) || /^(?:what|why|how|when|where|who|tell me|describe|explain)\b/i.test(question)) return null;
+  if (/\b(?:who knows|isn['’]t that obvious|aren['’]t we all|what else could|why would anyone|how could anyone)\b/i.test(question)) return null;
+
+  var core = question.replace(/\?\s*$/, '').trim();
+  if (/\bor\b/i.test(core)) {
+    var clause = '';
+    var eitherPatterns = [
+      /^(?:do you want to|would you like to)\s+(?:start|begin|focus|work|continue|go)\s+(?:with|on|from)\s+(.+)$/i,
+      /^(?:would you prefer|do you want|would you like)\s+(.+)$/i,
+      /^which do you prefer(?:[:,])?\s+(.+)$/i,
+      /^(?:should|shall)\s+(?:i|we)\s+(?:use|choose|pick|start with|focus on|review|try|send|build)\s+(.+)$/i,
+      /^(?:should|shall)\s+we\s+(?:meet|schedule|continue)\s+(?:on|at|with)?\s*(.+)$/i,
+      /^(?:is|was|are|were)\s+(?:this|that|it|these|those)\s+(.+)$/i
+    ];
+    eitherPatterns.some(function(pattern) {
+      var match = core.match(pattern);
+      if (!match) return false;
+      clause = match[1].trim();
+      return true;
+    });
+    if (!clause && !/^(?:do|would|should|shall|is|are|was|were|can|could|may|will|have|has)\b/i.test(core)) {
+      var directAlternatives = core.split(/\s*,\s*(?:or\s+)?|\s+or\s+/i).map(function(value) { return value.trim(); }).filter(Boolean);
+      if (directAlternatives.length >= 2 && directAlternatives.length <= 3) clause = core;
+    }
+    if (!clause) return null;
+    var alternatives = clause.split(/\s*,\s*(?:or\s+)?|\s+or\s+/i).map(function(value) {
+      var label = value.trim().replace(/^(?:me\s+to|to)\s+/i, '');
+      return label.trim();
+    }).filter(Boolean);
+    if (alternatives.length === 2 && /^(?:right now|now|today|tomorrow|this (?:morning|afternoon|evening)|tomorrow (?:morning|afternoon|evening)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(alternatives[1])) {
+      var firstTime = alternatives[0].match(/(?:^|\s)(right now|now|today|tomorrow|this (?:morning|afternoon|evening)|tomorrow (?:morning|afternoon|evening)|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i);
+      if (firstTime) alternatives[0] = firstTime[1];
+    }
+    if (alternatives.length < 2 || alternatives.length > 3 || alternatives.some(function(value) {
+      if (value.length >= 40 || !/[a-z0-9]/i.test(value) || /[?\[\]\n]/.test(value)) return true;
+      if (/^(?:to|that|for|me|which|who|whose|whom|because|if|when|while|than|and|or)\b/i.test(value)) return true;
+      // A trailing relative or shared-context clause can modify the whole choice.
+      // Do not clip it into a misleading student message; omit the fallback instead.
+      return /\s+(?:that|which|who)\s+\S/i.test(value)
+        || /\s+for\s+(?:this|that|the)\s+\S/i.test(value);
+    })) return null;
+    return { options:alternatives, context:'adaptive_reply_choice' };
+  }
+
+  var offerMatch = core.match(/^(?:want me to|do you want me to|would you like me to|shall i|should i|can i|may i|would it help if i|is it okay if i)\s+(.+)$/i)
+    || core.match(/^(?:shall we|should we|can we|do you want to|would you like to|are you ready to)\s+(.+)$/i);
+  var offerAction = offerMatch ? offerMatch[1].trim() : '';
+  var offerActionPattern = /^(?:explain|show|walk(?:\s+you)?\s+through|build|make|start|try|go\s+through|review|check|give(?!\s+(?:up|in)\b)|draft|break\s+down|quiz|continue|look\s+at|compare|recap|summari[sz]e)\b/i;
+  if (!offerAction || !offerActionPattern.test(offerAction)) return null;
+  return { options:['Yes', 'Not now'], context:'adaptive_reply_choice' };
 }
 
 function prepareConversationOptionDisplay(response) {
@@ -29444,7 +29748,7 @@ function prepareConversationOptionDisplay(response) {
   return { options:options, context:context };
 }
 
-function checkAndRenderMargOptions(response) {
+function checkAndRenderMargOptions(response, diagnosis) {
   if (looksLikeBookQuestionSelection(response)) return;
   if (assistantBubbleAlreadyHasInlineChoices()) return;
   response = expandMentorAskTags(response);
@@ -29452,6 +29756,7 @@ function checkAndRenderMargOptions(response) {
   // sentence-placement choices [1], [2], [3], [4]. Stop at the control tag,
   // not at the first closing bracket inside an option.
   var prepared = prepareConversationOptionDisplay(response);
+  if (!prepared) prepared = deriveYesNoOptions(response, diagnosis);
   if (!prepared) return null;
   return showConversationalOptions(prepared.options, prepared.context);
 }
@@ -30047,6 +30352,7 @@ function ensureMargWorkCardStyles() {
     + '.mentor-work-dots i{width:4px;height:4px;border-radius:50%;background:var(--gold,#c9a84c);animation:margWorkDot 1.2s ease-in-out infinite}'
     + '.mentor-work-dots i:nth-child(2){animation-delay:.15s}.mentor-work-dots i:nth-child(3){animation-delay:.3s}'
     + '.mentor-work-now{min-width:0;overflow-wrap:anywhere}.mentor-work-time{margin-left:auto;flex:0 0 auto;font-variant-numeric:tabular-nums;color:#7d7a73}'
+    + '.marg-live-feed{display:flex;flex-direction:column;gap:5px;padding:9px 10px;border:1px solid rgba(201,168,76,.2);border-radius:9px;background:rgba(201,168,76,.055);font-size:12px;line-height:1.4;color:#aaa69e;overflow-wrap:anywhere}.marg-live-feed-row span{color:var(--gold,#c9a84c);font-weight:600}.marg-live-feed-row a{color:inherit;text-decoration:underline;text-decoration-color:rgba(201,168,76,.45);text-underline-offset:2px}'
     + '@keyframes margWorkSpin{to{transform:rotate(360deg)}}@keyframes margWorkDot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}'
     + '@media(prefers-reduced-motion:reduce){.mentor-work-dots i,li[data-state="active"] .mentor-work-mark{animation:none}}';
   document.head.appendChild(style);
@@ -30070,6 +30376,37 @@ function margWorkStage(id) {
   var moved = margWorkTracker.begin(id);
   if (moved) margWorkRender();
   return moved;
+}
+
+function margLiveFeedStatus(status) {
+  var card = document.querySelector('#typing-wrap .mentor-work-card');
+  if (!card || !window.MargLiveFeed || typeof window.MargLiveFeed.mount !== 'function') return false;
+  var changed = window.MargLiveFeed.mount(card, status);
+  if (changed) {
+    var container = document.getElementById('messages');
+    if (container) container.scrollTop = container.scrollHeight;
+  }
+  return changed;
+}
+
+function margLiveFeedReset() {
+  var card = document.querySelector('#typing-wrap .mentor-work-card');
+  if (card && window.MargLiveFeed && typeof window.MargLiveFeed.mount === 'function') window.MargLiveFeed.mount(card, { queries:[], sites:[] });
+}
+
+async function fetchMargModelJson(request, timeoutMs, options) {
+  options = options || {};
+  var init = { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) };
+  if (options.telemetry) init.margTelemetry = options.telemetry;
+  if (options.webGrounded && window.MargLiveFeed && typeof window.MargLiveFeed.request === 'function') {
+    return window.MargLiveFeed.request(WORKER_URL, init, {
+      fetch:function(url, nextInit) { return fetchWithTimeout(url, nextInit, timeoutMs); },
+      onStatus:margLiveFeedStatus,
+      onReset:margLiveFeedReset
+    });
+  }
+  var response = await fetchWithTimeout(WORKER_URL, init, timeoutMs);
+  return response.json();
 }
 
 function showTyping(message, diagnosis, webGrounded) {
@@ -30505,7 +30842,25 @@ function ambiguousShortInputClarification(message) {
   ]);
   if (known.has(normalized) || normalized.length < 3) return '';
   if (['bosy','bisy','bussy','buzy'].indexOf(normalized) !== -1) return 'Did you mean busy, or something else? What’s going on?';
-  return 'I may be reading “' + original.slice(0, 24) + '” wrong. What did you mean?';
+  // Do not maintain a dictionary of topics. A normal alphabetic word may be a
+  // person, place, technology or concept the model understands. Intercept only
+  // strong orthographic signals: no vowel in a non-acronym, or a repeated-key
+  // run. This deliberately favours model interpretation over false rejection.
+  var looksLikeAcronym = /^[A-Z][A-Z0-9-]{1,9}$/.test(original.replace(/[.!?]+$/, ''));
+  var noVowel = normalized.length >= 4 && !/[aeiou]/.test(normalized);
+  var repeatedKey = /(.)\1\1/.test(normalized);
+  if (!looksLikeAcronym && (noVowel || repeatedKey)) return 'I may be reading “' + original.slice(0, 24) + '” wrong. What did you mean?';
+  return '';
+}
+
+function oneWordTopicGuidance(message) {
+  var original = String(message || '').trim();
+  var normalized = original.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!normalized || original.split(/\s+/).length !== 1 || normalized.length > 24) return '';
+  var immediateQuestion = immediateAssistantQuestionForShortInput(original);
+  if (shortInputPlausiblyAnswersQuestion(original, immediateQuestion) || ambiguousShortInputClarification(original)) return '';
+  if (/^(?:hi|hey|hello|help|yes|no|yep|nope|ok|okay|continue|resume|stop|cancel|thanks)$/i.test(normalized)) return '';
+  return '\n\nONE-WORD TOPIC: Treat “' + original.slice(0, 24) + '” as a likely topic, name, place or concept—not as an emotional diagnosis and not as an answer to a stale question. Briefly state the most likely interpretation. If you do not recognise the word, say so and ask what they meant. Never invent a meaning. If the requested task is still unclear, ask one focused question about what the user wants to know or do with it.';
 }
 
 function maybeHandleAmbiguousShortInput(message) {
@@ -31053,7 +31408,7 @@ function inferBookMaterialGroupsFromHistory() {
     var list = collectSelectedBookQuestions(content);
     if (!list.total) return;
     if (!current) open('');
-    if (/could not finish the rest of this answer/i.test(content)) current.sourceText = content;
+    if (/could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(content)) current.sourceText = content;
     addQuestionsToBookGroup(current, list);
   });
   return groups;
@@ -31310,9 +31665,9 @@ function assistantBookRosterTexts() {
 function bookRosterWasCutOff() {
   var available = bookMaterialMemory.filter(function(entry) { return entry && entry.extractionAvailable !== false && entry.sourceText; });
   var latest = available[available.length - 1];
-  if (latest) return /could not finish the rest of this answer/i.test(latest.sourceText);
+  if (latest) return /could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(latest.sourceText);
   var texts = assistantBookRosterTexts();
-  return /could not finish the rest of this answer/i.test(texts[texts.length - 1] || '');
+  return /could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(texts[texts.length - 1] || '');
 }
 
 function collectedBookQuestionList(extraText) {
@@ -31518,12 +31873,12 @@ async function requestCompactBookRoster(message, images) {
   try {
     var response = await fetchWithTimeout(WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) }, 90000);
     var data = await response.json();
-    var text = await resolveStudyReply(data, request, 90000, {});
+    var text = await resolveStudyReply(data, request, 90000, { maxContinuationRounds:continuationRoundsFor({ bookQuestionList:true }) });
     var raw = String(text || '');
-    var cutOff = /could not finish the rest of this answer/i.test(raw);
-    text = raw.replace(/\n*I could not finish the rest of this answer[\s\S]*$/i, '').trim();
+    var cutOff = /could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(raw);
+    text = raw.replace(/\n*(?:I could not finish the rest of this answer|This reply was cut short)[\s\S]*$/i, '').trim();
     if (!text || looksLikeGeneratedPracticeQuestion(text)) return '';
-    if (cutOff) text += '\nI could not finish the rest of this answer.';
+    if (cutOff) text += '\nThis reply was cut short.';
     return text;
   } catch (error) {
     return '';
@@ -31599,7 +31954,7 @@ async function maybeHandleBookQuestionPages(message, images) {
   }
   var limit = bookSelectionLimit(text);
   var list = limitBookQuestionList(listFromBookGroup(group), limit);
-  var limitation = /could not finish the rest of this answer|unreadable|could not read|not readable|unclear/i.test(roster || '')
+  var limitation = /could not finish the rest of this answer|This reply was cut short|unreadable|could not read|not readable|unclear/i.test(roster || '')
     ? 'Part of this page was unreadable, so this list includes only the numbers I could read.'
     : '';
   if (list.total >= 1) {
@@ -31624,6 +31979,7 @@ async function refillBookQuestionList(reply, request, timeoutMs) {
   try {
     var response = await fetchWithTimeout(WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(next) }, timeoutMs || 75000);
     var data = await response.json();
+    if (isGeminiStructuredResponseTruncated(data)) return reply;
     var text = getGeminiText(data);
     if (looksLikeBookQuestionSelection(text)) return text;
   } catch (error) {}
@@ -32147,6 +32503,11 @@ function directDiscouragementReply(message) {
   return 'That is a fear, not a result that decides CAT. I will not guess a section or a skill from this sentence. Paste one mock or one question when you want to look at what actually happened.';
 }
 
+function discouragementGuidance(message) {
+  if (!directDiscouragementReply(message)) return '';
+  return '\n\nThis student sounds discouraged about their exam. Reply to what they actually said, in your own words: acknowledge the feeling briefly and without drama. A fear is not a result: do not guess a weak section or a cause from this sentence, and do not promise an outcome. Ask for one concrete thing to look at (one mock, one question or one week of practice) and say what you would do with it.';
+}
+
 function directCutoffLimitReply(message) {
   var text = String(message || '');
   if (!/\bexact\b/i.test(text) || !/\bcut-?off\b/i.test(text)) return '';
@@ -32186,7 +32547,9 @@ function maybeHandleVisionTurn(message) {
 
 function maybeHandleDirectTask(message) {
   if (maybeHandleVisionTurn(message)) return true;
-  var reply = directCatScoreReply(message) || directPercentOfReply(message) || directTrainPlatformReply(message) || directCutoffLimitReply(message) || directDiscouragementReply(message);
+  var reply = directCatScoreReply(message) || directPercentOfReply(message) || directTrainPlatformReply(message) || directCutoffLimitReply(message);
+  // A discouraged student is answered by the model, in their own words, not by
+  // a fixed sentence. discouragementGuidance() keeps the evidence rules.
   if (!reply) return false;
   return finishLocalFactReply(reply);
 }
@@ -32356,8 +32719,20 @@ function applyContinuationOverride(request) {
   return copy;
 }
 
+function stripTruncatedMentorControls(text) {
+  return String(text || '')
+    .replace(/\[MARG_CITE:[^\]]*(?:\]|$)/gi, '')
+    .replace(/\[MARG_SOURCES:[^\]]*(?:\]|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}
+
 function preservedMentorPieces(text) {
-  var value = String(text || '').replace(/\s+$/, '');
+  var value = stripTruncatedMentorControls(text).replace(/\s+$/, '');
+  var fenceMatches = [];
+  value.replace(/^\s*```.*$/gm, function(match, offset) { fenceMatches.push(offset); return match; });
+  if (fenceMatches.length % 2 === 1) value = value.slice(0, fenceMatches[fenceMatches.length - 1]).replace(/\s+$/, '');
   var controls = [];
   value = value.replace(/(?:\n[ \t]*)?\[(?:OPTIONS|CONTEXT):\s*[^\]]+\]/gi, function(match) {
     controls.push(match.trim());
@@ -32381,8 +32756,17 @@ function preservedMentorPieces(text) {
       if (next && !/^\|/.test(next) && !/^\|?\s*:?-{3,}/.test(next)) break;
       i++;
     }
-    var table = lines.slice(start, i).join('\n').trim();
-    if ((table.match(/\|/g) || []).length >= 4) tables.push(table);
+    var tableRows = lines.slice(start, i).map(function(line) { return line.trim(); }).filter(Boolean);
+    var expectedColumns = 0;
+    var completeRows = [];
+    tableRows.forEach(function(line) {
+      if (!/^\|.*\|$/.test(line)) return;
+      var columns = line.split('|').length - 2;
+      if (!expectedColumns) expectedColumns = columns;
+      if (columns === expectedColumns) completeRows.push(line);
+    });
+    var table = completeRows.join('\n').trim();
+    if (completeRows.length >= 2 && (table.match(/\|/g) || []).length >= 4) tables.push(table);
     else proseLines.push(table);
     i--;
   }
@@ -32401,7 +32785,7 @@ function preservedMentorPieces(text) {
 function redundantSolutionCloserLine(line) {
   var value = String(line || '').trim();
   if (!value) return false;
-  if (/could not finish the rest of this answer/i.test(value)) return true;
+  if (/could not finish the rest of this answer|This reply was cut short/i.test(value)) return true;
   if (/say continue and I will finish it from there/i.test(value)) return true;
   if (/\b(?:selected batch|completely covered above|fully batched|previous message)\b/i.test(value)) return true;
   if (/\bmove to\s+q\s*\d+/i.test(value)) return true;
@@ -32460,7 +32844,7 @@ function stripRedundantSolutionClosers(text) {
 function mentorSolutionAlreadyComplete(text) {
   var raw = String(text || '');
   if (hasUnclosedMentorMarker(raw)) return false;
-  if (/could not finish the rest of this answer/i.test(raw)) return false;
+  if (/could not finish the rest of this answer|This reply was cut short|\[CONTEXT:\s*cut_short_reply\]/i.test(raw)) return false;
   var value = stripRedundantSolutionClosers(raw);
   if (!value || typeof MargStudy === 'undefined' || MargStudy.looksCutOff(value)) return false;
   if (statedSolutionAnswer(value) === null) return false;
@@ -32481,16 +32865,9 @@ function continuationChunkIsRedundant(previous, chunk) {
 function unfinishedMentorReply(text) {
   var trimmed = String(text || '').trim();
   var pieces = preservedMentorPieces(trimmed);
-  var notice = 'I could not finish the rest of this answer.';
-  if (!pieces.preserved) {
-    var stopped = pieces.dangling || trimmed;
-    if (stopped) notice += '\nIt stopped here: "' + stopped.slice(-180).replace(/"/g, "'") + '"';
-    notice += '\nSay continue and I will finish it from there.';
-    return notice;
-  }
-  if (pieces.dangling) notice += '\nIt stopped here: "' + pieces.dangling.slice(-180).replace(/"/g, "'") + '"';
-  notice += '\nSay continue and I will finish it from there.';
-  return pieces.preserved + '\n\n' + notice;
+  var endpoint = pieces.dangling ? '\n\n[MARG_CUTOFF_POINT:' + pieces.dangling.slice(-180).replace(/[\[\]]/g, '') + ']' : '';
+  var notice = 'This reply was cut short.' + endpoint + '\n\n[OPTIONS: Continue][CONTEXT: cut_short_reply]';
+  return pieces.preserved ? pieces.preserved + '\n\n' + notice : notice;
 }
 
 function rememberResolvedReply(diagnosis) {
@@ -32510,6 +32887,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
   var truncated = isGeminiStructuredResponseTruncated(payload);
   var text = '';
   try { text = getGeminiText(payload); } catch (error) { if (!truncated) throw error; }
+  if (!jsonMode && truncated) text = stripTruncatedMentorControls(text);
   async function call(body) {
     var init = { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) };
     if (options.signal) init.signal = options.signal;
@@ -32531,7 +32909,8 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
   }
   var continued = false;
   var noProgress = 0;
-  for (var round = 0; text && mentorReplyLooksUnfinished(text, truncated, jsonMode) && round < 4 && noProgress < 2; round++) {
+  var continuationLimit = jsonMode ? 4 : (Number.isFinite(Number(options.maxContinuationRounds)) ? Math.max(0, Math.min(4, Math.floor(Number(options.maxContinuationRounds)))) : 4);
+  for (var round = 0; text && mentorReplyLooksUnfinished(text, truncated, jsonMode) && round < continuationLimit && noProgress < 2; round++) {
     var next = applyContinuationOverride(request);
     next.contents = next.contents.concat([
       { role:'model', parts:[{ text:text }] },
@@ -32542,6 +32921,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
     truncated = isGeminiStructuredResponseTruncated(payloadNext);
     var chunk = '';
     try { chunk = getGeminiText(payloadNext); } catch (error) { noProgress++; continue; }
+    if (!jsonMode && truncated) chunk = stripTruncatedMentorControls(chunk);
     if (!jsonMode && continuationChunkIsRedundant(text, chunk)) {
       noProgress++;
       continue;
@@ -32836,7 +33216,11 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
 
-  if (!effectiveHasImages && !studyOwned && (maybeHandleStopSummary(text) || maybeHandleDirectTask(text) || maybeHandleCatDurationQuestion(text))) {
+  // Current exam-format questions go through the model and the existing web-
+  // grounding decision instead of a date-stamped local sentence. Deterministic
+  // arithmetic, explicit stop-summary commands and verified privacy operations
+  // remain local boundaries.
+  if (!effectiveHasImages && !studyOwned && (maybeHandleStopSummary(text) || maybeHandleDirectTask(text))) {
     if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
     return;
   }
@@ -32948,9 +33332,11 @@ async function sendMessage(fromQueue, submissionOptions) {
     // Reasoning shares the output cap. Study text is long, so keep reasoning light.
     if (studyReply) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'low' };
     enableWebGrounding(mentorRequest, useWebGrounding);
-    const response = await fetchWithTimeout(WORKER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mentorRequest), margTelemetry:{responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel} }, mentorTimeout);
-    const data = await response.json();
-    var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, {});
+    const data = await fetchMargModelJson(mentorRequest, mentorTimeout, {
+      webGrounded:useWebGrounding,
+      telemetry:{ responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel }
+    });
+    var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     rememberResolvedReply(mentorAnalysis.diagnosis);
     if (mentorModelText == null) {
       var truncatedMentorError = new Error('Mentor output hit the token ceiling');
@@ -32984,8 +33370,8 @@ async function sendMessage(fromQueue, submissionOptions) {
     const formatted = renderGroundingSourcesForChat(renderMentorStructuredText(reply));
     addMessage('marg', formatted);
     lastFailedOutgoingMessage = null;
+    if (!studyReply && (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(reply))) checkAndRenderMargOptions(reply, mentorAnalysis.diagnosis);
     if (!studyReply && !mentorAnalysis.diagnosis.replyUnfinished) {
-      checkAndRenderMargOptions(reply);
       checkAndRenderTestPrompt(reply);
       checkAndLogPracticeVolume(reply);
       if (establishedFollowThroughProposal) renderFollowThroughProposal(establishedFollowThroughProposal);
@@ -33857,6 +34243,7 @@ async function getGroundedArticleSourceBrief(article, timeoutMs) {
     }, Math.max(2500, Math.min(30000, Number(timeoutMs) || 4500)));
     if (!response.ok) throw new Error('Article source lookup returned ' + response.status);
     var payload = await response.json();
+    if (isGeminiStructuredResponseTruncated(payload)) throw new Error('Article source brief was cut short');
     var brief = stripGroundingSourceMarker(getGeminiText(payload)).trim();
     if (brief === 'SOURCE_UNAVAILABLE' || brief.length < 450) throw new Error('Exact article source was unavailable');
     try { localStorage.setItem(cacheKey, JSON.stringify({ brief:brief, savedAt:Date.now() })); } catch(e) {}
@@ -35639,7 +36026,7 @@ async function sendReturningUserGreeting() {
       body: JSON.stringify(greetingRequest)
     }, 45000);
     const data = await res.json();
-    greeting = enforceIndiaTimeGreeting(correctCalendarReferences(await resolveStudyReply(data, greetingRequest, 45000, {})));
+    greeting = enforceIndiaTimeGreeting(correctCalendarReferences(await resolveStudyReply(data, greetingRequest, 45000, { maxContinuationRounds:1 })));
   } catch(e) {}
 
   if (!greeting) {
@@ -35779,7 +36166,7 @@ Scores alone cannot reveal why the result happened or what the student is capabl
     }, 45000);
 
     const data = await response.json();
-    const diagnosis = await resolveStudyReply(data, scoreRequest, 45000, {});
+    const diagnosis = await resolveStudyReply(data, scoreRequest, 45000, { maxContinuationRounds:1 });
     if (!diagnosis) throw new Error('No response');
 
     diagnosisEl.className = 'mob-diagnosis';
@@ -35859,7 +36246,7 @@ async function finishMockOnboarding() {
       body: JSON.stringify(mockRequest)
     }, 45000);
     const data = await res.json();
-    const geminiText = await resolveStudyReply(data, mockRequest, 45000, {});
+    const geminiText = await resolveStudyReply(data, mockRequest, 45000, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     rememberResolvedReply(mentorAnalysis.diagnosis);
     const response = geminiText
       ? (mentorAnalysis.diagnosis.replyUnfinished
@@ -36332,6 +36719,7 @@ function ensureWorkspaceHistoryStyles() {
   var style = document.createElement('style');
   style.id = 'marg-workspace-history-styles';
   style.textContent = `.practice-hub-actions{display:flex;gap:7px;margin-top:10px}.practice-hub-action{flex:1;padding:8px 10px;border:1px solid var(--border2);border-radius:8px;background:#171717;color:var(--text-muted);font:600 11px 'DM Sans',sans-serif;cursor:pointer}.practice-hub-action:hover{border-color:rgba(201,168,76,.38);color:var(--gold-light);transform:none}.workspace-section{margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}.workspace-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:11px}.workspace-section-title{font-size:14px;font-weight:650;color:var(--text)}.workspace-section-note{font-size:10px;color:var(--text-dim)}.mock-history-list{display:flex;flex-direction:column;gap:8px}.mock-history-item{width:100%;display:grid;grid-template-columns:minmax(110px,.7fr) minmax(210px,1.4fr) auto;gap:14px;align-items:center;padding:14px 15px;border:1px solid var(--border2);border-radius:12px;background:#111;color:var(--text);font-family:'DM Sans',sans-serif;text-align:left;cursor:pointer}.mock-history-item:hover{border-color:rgba(224,130,107,.48);background:#151515;transform:none}.mock-history-date{display:block;font-size:10px;color:#a39f97;margin-bottom:4px}.mock-history-score{display:block;font-size:13px;font-weight:650;color:var(--text)}.mock-history-score span{color:#E7A08C}.mock-history-preview{font-size:11px;line-height:1.5;color:var(--text-muted);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}.mock-history-open{font-size:11px;font-weight:650;color:#E7A08C;white-space:nowrap}.mock-history-anchor .bubble{box-shadow:0 0 0 2px rgba(224,130,107,.58),0 10px 32px rgba(0,0,0,.35);transition:box-shadow .22s ease}.workspace-empty{padding:17px;border:1px dashed var(--border2);border-radius:12px;background:rgba(255,255,255,.012);font-size:12px;line-height:1.55;color:var(--text-dim)}.marg-journey-card{margin-bottom:16px;padding:18px;border:1px solid rgba(201,168,76,.25);border-radius:16px;background:linear-gradient(145deg,rgba(201,168,76,.07),#0f0f0f)}.marg-journey-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}.marg-journey-title{font-size:15px;font-weight:650;color:var(--text)}.marg-journey-sub{font-size:11px;line-height:1.5;color:var(--text-muted);margin-top:4px}.marg-journey-status{padding:4px 8px;border:1px solid rgba(201,168,76,.28);border-radius:999px;background:rgba(201,168,76,.08);font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold-light);white-space:nowrap}.marg-journey-steps{display:flex;flex-direction:column}.marg-journey-step{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr);gap:11px;padding:0 0 17px}.marg-journey-step:last-child{padding-bottom:0}.marg-journey-step:not(:last-child):before{content:'';position:absolute;left:11px;top:24px;bottom:0;width:1px;background:rgba(255,255,255,.1)}.marg-journey-marker{position:relative;z-index:1;width:24px;height:24px;display:flex;align-items:center;justify-content:center;border:1px solid var(--border2);border-radius:50%;background:#171717;color:#8f8b84;font-size:10px;font-weight:700}.marg-journey-step.complete .marg-journey-marker{border-color:rgba(76,175,125,.45);background:rgba(76,175,125,.1);color:#6CC796}.marg-journey-step.current .marg-journey-marker{border-color:rgba(201,168,76,.5);background:rgba(201,168,76,.12);color:var(--gold-light)}.marg-journey-label{font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#7e7a73;margin:2px 0 4px}.marg-journey-copy{font-size:12px;line-height:1.58;color:#c5c1b9;overflow-wrap:anywhere}.marg-journey-meta{font-size:10px;line-height:1.45;color:#7f7b74;margin-top:4px}.marg-journey-evidence{display:flex;flex-direction:column;gap:5px;margin-top:5px}.marg-journey-evidence-item{padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:#121212;font-size:10.5px;line-height:1.45;color:#aaa69e}.marg-journey-evidence-item.supports{border-left:2px solid #4CAF7D}.marg-journey-evidence-item.challenges{border-left:2px solid #E0826B}.marg-journey-cta{width:100%;margin-top:16px;padding:10px 13px;border:1px solid rgba(201,168,76,.28);border-radius:9px;background:rgba(201,168,76,.08);color:var(--gold-light);font:650 12px 'DM Sans',sans-serif;cursor:pointer}.marg-journey-cta:hover{background:rgba(201,168,76,.13);transform:none}@media(max-width:600px){.mock-history-item{grid-template-columns:1fr auto;gap:8px 10px;padding:13px}.mock-history-main{grid-column:1}.mock-history-preview{grid-column:1/-1;grid-row:2}.mock-history-open{grid-column:2;grid-row:1}.marg-journey-card{padding:15px 14px}.marg-journey-head{flex-direction:column;gap:8px}}`;
+  style.textContent += '.workspace-section-note,.workspace-empty,.home-priority-note,.home-priority-status{font-size:12px;color:var(--text-muted)}.mock-history-date{font-size:12px}.marg-journey-status{font-size:12px}.marg-journey-label{font-size:12px;color:#aaa69e}.marg-journey-meta{font-size:12px;color:#aaa69e}.marg-journey-evidence-item{font-size:12px}';
   document.head.appendChild(style);
 }
 var currentPracticeType = 'rc';
@@ -41674,7 +42062,7 @@ async function completeOnboarding() {
       body: JSON.stringify(openingRequest)
     }, 45000);
     var data = await res.json();
-    var response = await resolveStudyReply(data, openingRequest, 45000, {});
+    var response = await resolveStudyReply(data, openingRequest, 45000, { maxContinuationRounds:1 });
     hideTyping();
     if (response) {
       response = reduceAssistantStyleLanguage(enforceIndiaTimeGreeting(correctCalendarReferences(response)));

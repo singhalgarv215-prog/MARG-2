@@ -204,7 +204,7 @@ await test('actual application harness starts with all three optional globals ab
     env:{ ...process.env, MARG_FILES:files }
   });
   assert.equal(run.status, 0, run.stderr || run.stdout);
-  assert.match(run.stdout, /19\/19 runConversationEndingTests/);
+  assert.match(run.stdout, /27\/27 runConversationEndingTests/);
 });
 
 await test('frontend artifact allowlist retains optional browser files and excludes internal execution assets', () => {

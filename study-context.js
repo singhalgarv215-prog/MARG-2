@@ -1257,7 +1257,7 @@
     '.study-rich .study-qstatus{margin:-2px 0 8px;color:#8e8a83;font:600 10px/1.2 "DM Sans",sans-serif;letter-spacing:.08em;text-transform:uppercase}' +
     '.study-rich .study-options{display:grid;gap:6px}' +
     '.study-rich .study-option{display:flex;align-items:flex-start;gap:8px;width:100%;padding:10px 12px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:#121212;color:#d8d4cc;font:14px/1.45 "DM Sans",sans-serif;text-align:left;cursor:pointer}' +
-    '.study-rich .study-option:hover,.study-rich .study-option:focus-visible{border-color:rgba(201,168,76,.7);outline:none}' +
+    '.study-rich .study-option:hover,.study-rich .study-option:focus-visible{border-color:rgba(201,168,76,.7)}' +
     '.study-rich .study-option.selected,.study-rich .study-option[data-state="selected"]{border-color:#c9a84c;background:rgba(201,168,76,.12);color:#f0ede6}' +
     '.study-rich .study-option:disabled{cursor:default;opacity:.5}' +
     '.study-rich .study-option.selected:disabled{opacity:1}' +

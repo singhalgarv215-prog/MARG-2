@@ -759,7 +759,7 @@ function buildAllowListedPayload(payload) {
   }
   const consumed = {
     contents:true, messages:true, systemInstruction:true, system:true, generationConfig:true,
-    max_tokens:true, margWebGrounding:true, web_search:true, margAction:true, topic:true, offset:true
+    max_tokens:true, margWebGrounding:true, margStream:true, web_search:true, margAction:true, topic:true, offset:true
   };
   Object.keys(payload).forEach((key) => {
     if (!consumed[key]) dropped.push(key);
@@ -993,6 +993,126 @@ function extractText(payload) {
 
 function getFinishReason(payload) {
   return payload && payload.candidates && payload.candidates[0] && payload.candidates[0].finishReason || '';
+}
+
+function streamingEndpoint(endpoint) {
+  return String(endpoint || '').replace(/:generateContent(?:\?.*)?$/, ':streamGenerateContent?alt=sse');
+}
+
+function sseEvent(name, value) {
+  return 'event: ' + name + '\n' + 'data: ' + JSON.stringify(value) + '\n\n';
+}
+
+function groundingStatusFromJson(payload) {
+  const metadata = payload && payload.candidates && payload.candidates[0] && payload.candidates[0].groundingMetadata || {};
+  const queries = [];
+  const sites = [];
+  const querySeen = {};
+  const siteSeen = {};
+  (Array.isArray(metadata.webSearchQueries) ? metadata.webSearchQueries : []).forEach((value) => {
+    const query = String(value || '').trim();
+    if (query && !querySeen[query] && queries.length < 12) { querySeen[query] = true; queries.push(query); }
+  });
+  (Array.isArray(metadata.groundingChunks) ? metadata.groundingChunks : []).forEach((chunk) => {
+    const web = chunk && chunk.web;
+    const uri = String(web && web.uri || '').trim();
+    const title = String(web && web.title || '').trim();
+    let safe = false;
+    try { safe = new URL(uri).protocol === 'https:'; } catch (_error) {}
+    if (safe && !siteSeen[uri] && sites.length < 12) {
+      siteSeen[uri] = true;
+      sites.push({ title:(title || new URL(uri).hostname).slice(0, 240), uri:uri.slice(0, 2048) });
+    }
+  });
+  return { queries, sites };
+}
+
+function mergeGroundingMetadata(target, incoming) {
+  target = target && typeof target === 'object' ? target : {};
+  incoming = incoming && typeof incoming === 'object' ? incoming : {};
+  const merged = Object.assign({}, target, incoming);
+  const queries = [], querySeen = {};
+  [].concat(target.webSearchQueries || [], incoming.webSearchQueries || []).forEach((value) => {
+    const query = String(value || '').trim();
+    if (query && !querySeen[query]) { querySeen[query] = true; queries.push(query); }
+  });
+  const chunks = [], chunkSeen = {};
+  [].concat(target.groundingChunks || [], incoming.groundingChunks || []).forEach((chunk) => {
+    const web = chunk && chunk.web;
+    const key = String(web && web.uri || '') || JSON.stringify(chunk || {});
+    if (!chunkSeen[key]) { chunkSeen[key] = true; chunks.push(chunk); }
+  });
+  if (queries.length) merged.webSearchQueries = queries;
+  if (chunks.length) merged.groundingChunks = chunks;
+  if (Array.isArray(incoming.groundingSupports)) merged.groundingSupports = incoming.groundingSupports;
+  return merged;
+}
+
+function mergeStreamingChunk(target, chunk) {
+  target = target && typeof target === 'object' ? target : {};
+  chunk = chunk && typeof chunk === 'object' ? chunk : {};
+  Object.keys(chunk).forEach((key) => { if (key !== 'candidates' && key !== 'usageMetadata') target[key] = chunk[key]; });
+  if (chunk.usageMetadata) target.usageMetadata = chunk.usageMetadata;
+  const incoming = Array.isArray(chunk.candidates) ? chunk.candidates : [];
+  if (!Array.isArray(target.candidates)) target.candidates = [];
+  incoming.forEach((candidate, index) => {
+    const current = target.candidates[index] || {};
+    const next = Object.assign({}, current, candidate || {});
+    const oldParts = current.content && Array.isArray(current.content.parts) ? current.content.parts : [];
+    const newParts = candidate && candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts : [];
+    if (newParts.length) {
+      const parts = oldParts.slice();
+      newParts.forEach((part) => {
+        if (part && typeof part.text === 'string') parts.push(Object.assign({}, part));
+        else if (part) parts.push(part);
+      });
+      next.content = Object.assign({}, current.content || {}, candidate.content || {}, { parts });
+    }
+    if (candidate && candidate.groundingMetadata) next.groundingMetadata = mergeGroundingMetadata(current.groundingMetadata, candidate.groundingMetadata);
+    target.candidates[index] = next;
+  });
+  return target;
+}
+
+async function readGeminiSse(response, onChunk, signal) {
+  if (!response || !response.body || typeof response.body.getReader !== 'function') throw new Error('STREAM_BODY_UNAVAILABLE');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let aggregate = {};
+  function handle(block) {
+    const values = String(block || '').split(/\r?\n/).filter((line) => line.indexOf('data:') === 0).map((line) => line.slice(5).trimStart());
+    if (!values.length) return;
+    const raw = values.join('\n');
+    if (raw === '[DONE]') return;
+    let chunk;
+    try { chunk = JSON.parse(raw); } catch (_error) { throw new Error('MALFORMED_UPSTREAM_STREAM'); }
+    aggregate = mergeStreamingChunk(aggregate, chunk);
+    if (typeof onChunk === 'function') onChunk(chunk, aggregate);
+  }
+  while (true) {
+    if (signal && signal.aborted) throw new DOMException('Stream aborted', 'AbortError');
+    const item = await reader.read();
+    if (item.done) break;
+    buffer += decoder.decode(item.value, { stream:true });
+    let boundary;
+    while ((boundary = buffer.search(/\r?\n\r?\n/)) !== -1) {
+      const match = buffer.slice(boundary).match(/^\r?\n\r?\n/);
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + (match ? match[0].length : 2));
+      handle(block);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) handle(buffer);
+  return aggregate;
+}
+
+function finalOnlySseResponse(json, headers, status) {
+  return new Response(sseEvent('final', json), {
+    status:status || 200,
+    headers:Object.assign({ 'Content-Type':'text/event-stream; charset=utf-8', 'Cache-Control':'no-cache, no-transform' }, CORS_HEADERS, headers || {})
+  });
 }
 
 function wait(milliseconds) {
@@ -2379,7 +2499,7 @@ async function readBoundedBody(request) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const configuration = workerEnvironmentConfiguration(env);
     const cors = requestCorsHeaders(request, configuration);
     if (request.method === 'OPTIONS') {
@@ -2591,6 +2711,7 @@ export default {
     const idemKey = idempotencyKeyFrom(request);
     const bodyHash = bytesToHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawBodyText)));
     const grounded = !!validation.requestedGrounding;
+    const streamRequested = !!(payload && payload.margStream === true && !validation.compatibilityMode);
     if (grounded && (caller.kind !== 'user' || !groundingMicrosPerQuery(env) || !groundingMaxQueries(env))) {
       return finish(jsonResponse({ error:{ code:503, status:'GROUNDING_UNAVAILABLE', message:'Web lookup is unavailable right now. Check the official source.', request_id:requestId, retryable:false } }, 503, responseHeaders), { upstreamCalls:0, rejectReasons:['GROUNDING_UNAVAILABLE'] });
     }
@@ -2623,6 +2744,11 @@ export default {
     }
     if (began.mode === 'replay') {
       responseHeaders['X-Marg-Idempotent-Replay'] = '1';
+      if (streamRequested) {
+        let replayJson = {};
+        try { replayJson = JSON.parse(began.response); } catch (_error) {}
+        return finish(finalOnlySseResponse(replayJson, responseHeaders, began.httpStatus || 200), { upstreamCalls:0 });
+      }
       return finish(new Response(began.response, {
         status:began.httpStatus || 200,
         headers:Object.assign({ 'Content-Type':'application/json; charset=utf-8' }, CORS_HEADERS, responseHeaders)
@@ -2674,6 +2800,119 @@ export default {
       record.settledMicros = billed.micros;
       return billed;
     };
+
+    if (streamRequested) {
+      beforeUpstream(seamContext);
+      const encoder = new TextEncoder();
+      const upstreamController = new AbortController();
+      const relayRequestAbort = () => upstreamController.abort();
+      if (request.signal) {
+        if (request.signal.aborted) upstreamController.abort();
+        else request.signal.addEventListener('abort', relayRequestAbort, { once:true });
+      }
+      let outputController = null;
+      let clientCancelled = false;
+      let streamFinished = false;
+      const safeEnqueue = (value) => {
+        if (clientCancelled || streamFinished || !outputController) return false;
+        try { outputController.enqueue(encoder.encode(value)); return true; } catch (_error) { return false; }
+      };
+      let streamWork = null;
+      const body = new ReadableStream({
+        start(controller) {
+          outputController = controller;
+          streamWork = (async () => {
+            let generated = { upstreamStarted:true, upstreamCalls:1, attempts:[{ model:modelFromEndpoint(GEMINI_ENDPOINT), uncertain:true, usage:null }] };
+            let settled = false;
+            try {
+              const upstream = await fetch(streamingEndpoint(GEMINI_ENDPOINT), {
+                method:'POST',
+                headers:{ 'Content-Type':'application/json', 'x-goog-api-key':env.GEMINI_API_KEY },
+                body:JSON.stringify(validation.upstreamPayload),
+                signal:upstreamController.signal,
+                cache:'no-store'
+              });
+              if (!upstream.ok) {
+                const errorBody = await upstream.text();
+                const parsed = parseUpstreamError(errorBody, upstream.status);
+                const failure = new Error(parsed.message || 'Streaming upstream failed');
+                failure.status = upstream.status;
+                failure.upstreamError = parsed;
+                throw failure;
+              }
+              let lastStatus = '';
+              const json = await readGeminiSse(upstream, (_chunk, aggregate) => {
+                const status = groundingStatusFromJson(aggregate);
+                const signature = JSON.stringify(status);
+                if ((status.queries.length || status.sites.length) && signature !== lastStatus) {
+                  lastStatus = signature;
+                  safeEnqueue(sseEvent('status', status));
+                }
+              }, upstreamController.signal);
+              const usageMetadata = json && json.usageMetadata || null;
+              generated = {
+                ok:true, status:200, json,
+                text:extractText(json), finishReason:getFinishReason(json), usageMetadata,
+                upstreamStarted:true, upstreamCalls:1,
+                attempts:[{ model:modelFromEndpoint(GEMINI_ENDPOINT), uncertain:!usageMetadata, usage:usageMetadata }]
+              };
+              const billed = await settleOrRelease(generated);
+              settled = true;
+              record.upstreamCalls = 1;
+              record.usageMetadata = usageCounts(usageMetadata);
+              afterUpstream(seamContext, { usageMetadata:record.usageMetadata, upstreamCalls:1, ok:true, status:200 });
+              json.margRequest = { requestId, upstreamCalls:1, truncated:getFinishReason(json) === 'MAX_TOKENS' };
+              const groundingMetadata = json && json.candidates && json.candidates[0] && json.candidates[0].groundingMetadata;
+              record.webGrounded = !!groundingMetadata;
+              if (idemKey) {
+                const replayResponse = new Response(JSON.stringify(json), { status:200, headers:{ 'Content-Type':'application/json; charset=utf-8' } });
+                await rememberIdempotent(env, limits, idemKey, bodyHash, reservationId, replayResponse, caller.subject);
+              }
+              safeEnqueue(sseEvent('final', json));
+              streamFinished = true;
+              if (!clientCancelled) { try { controller.close(); } catch (_error) {} }
+              await finish(new Response(null, { status:200 }), { settledMicros:billed.micros });
+            } catch (error) {
+              generated.attempts = generated.attempts && generated.attempts.length ? generated.attempts : [{ model:modelFromEndpoint(GEMINI_ENDPOINT), uncertain:true, usage:null }];
+              if (!settled) {
+                await settleOrRelease(generated);
+                settled = true;
+              }
+              record.upstreamCalls = 1;
+              record.usageMetadata = null;
+              const status = error && error.name === 'AbortError' ? 499 : Number(error && error.status) || 502;
+              afterUpstream(seamContext, { usageMetadata:null, upstreamCalls:1, ok:false, status });
+              if (!clientCancelled) safeEnqueue(sseEvent('error', { status:status === 499 ? 'CLIENT_CLOSED' : 'UPSTREAM_FAILURE', retryable:status !== 499 }));
+              streamFinished = true;
+              if (!clientCancelled) { try { controller.close(); } catch (_error) {} }
+              const failure = jsonResponse({ error:{ code:status, status:status === 499 ? 'CLIENT_CLOSED' : 'WORKER_UPSTREAM_FAILURE', message:'Marg could not complete the live response.', request_id:requestId, retryable:status !== 499 } }, status === 499 ? 499 : 502, responseHeaders);
+              if (idemKey) await rememberIdempotent(env, limits, idemKey, bodyHash, reservationId, failure, caller.subject);
+              await finish(new Response(null, { status:status === 499 ? 499 : 502 }));
+            } finally {
+              if (request.signal) request.signal.removeEventListener('abort', relayRequestAbort);
+            }
+          })();
+        },
+        cancel() {
+          clientCancelled = true;
+          upstreamController.abort();
+        }
+      });
+      if (ctx && typeof ctx.waitUntil === 'function') {
+        try { ctx.waitUntil(streamWork); } catch (_error) { streamWork.catch(() => {}); }
+      } else {
+        // Node tests and non-Cloudflare runtimes do not supply an execution
+        // context. The response stream still owns the work while connected.
+        streamWork.catch(() => {});
+      }
+      const streamHeaders = Object.assign({
+        'Content-Type':'text/event-stream; charset=utf-8',
+        'Cache-Control':'no-cache, no-transform',
+        'X-Accel-Buffering':'no'
+      }, CORS_HEADERS, responseHeaders);
+      if (issuedGuestToken) streamHeaders['X-Marg-Guest-Token'] = issuedGuestToken;
+      return new Response(body, { status:200, headers:streamHeaders });
+    }
 
     beforeUpstream(seamContext);
     try {

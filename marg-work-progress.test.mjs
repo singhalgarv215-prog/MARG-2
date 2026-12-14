@@ -119,12 +119,18 @@ check('WK12 wiring: the main reply path reports real stages in order and reveals
   const context = at("margWorkStage('context')");
   const refresh = at('await refreshMargPersistentContextForTurn(');
   const write = at("margWorkStage('write')");
-  const fetchAt = at('await fetchWithTimeout(WORKER_URL');
+  const fetchAt = at('await fetchMargModelJson(');
   const check = at("margWorkStage('check')");
   const verify = at('verifyMargFinalResponse(response');
   const hide = at('hideTyping();');
   const reveal = at('margRevealMessage(');
   assert.ok(context < refresh && refresh < write && write < fetchAt && fetchAt < check && check <= verify && verify < hide && hide < reveal, 'stages out of order');
+  const helperStart = app.indexOf('async function fetchMargModelJson(');
+  const helperEnd = app.indexOf('\nfunction showTyping(', helperStart);
+  const helper = app.slice(helperStart, helperEnd);
+  assert.match(helper, /options\.webGrounded && window\.MargLiveFeed/, 'only grounded turns opt into live streaming');
+  assert.match(helper, /MargLiveFeed\.request\(/, 'grounded turns use the SSE reader');
+  assert.match(helper, /await fetchWithTimeout\(WORKER_URL/, 'the unchanged authenticated JSON path remains the fallback');
 });
 
 check('WK13 the reveal respects reduced motion, completes on touch, and never runs for restored history', () => {
