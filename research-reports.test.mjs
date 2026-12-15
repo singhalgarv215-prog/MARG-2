@@ -31,7 +31,9 @@ function groundingPayload(extraChunks = []) {
     groundingSupports: [
       { segment: { text: 'Plan A costs less in the first year.' }, groundingChunkIndices: [0] },
       { segment: { text: 'Plan B includes a longer warranty.' }, groundingChunkIndices: [1] },
-      { segment: { text: 'Published estimates disagree about maintenance costs.' }, groundingChunkIndices: [0, 1] }
+      { segment: { text: 'Published estimates discuss maintenance costs.' }, groundingChunkIndices: [0, 1] },
+      { segment: { text: 'One estimate puts maintenance at 100 dollars per year.' }, groundingChunkIndices: [0] },
+      { segment: { text: 'Another estimate puts maintenance at 180 dollars per year.' }, groundingChunkIndices: [1] }
     ]
   } }] };
 }
@@ -49,9 +51,12 @@ function modelReport(overrides = {}) {
     ],
     comparison: { columns: ['Option', 'Evidence'], rows: [[
       { text: 'Plan A', label: 'INFERENCE', sourceNumbers: [] },
-      { text: 'Published estimates disagree about maintenance costs.', label: 'CONFLICTING', sourceNumbers: [1] }
+      { text: 'Published estimates discuss maintenance costs.', label: 'CONFLICTING', sourceNumbers: [1] }
     ]] },
-    conflicts: [{ text: 'Published estimates disagree about maintenance costs.', label: 'CONFLICTING', sourceNumbers: [1] }],
+    conflicts: [{ topic:'Maintenance estimate', positions:[
+      { text:'One estimate puts maintenance at 100 dollars per year.', label:'SOURCE-BACKED' },
+      { text:'Another estimate puts maintenance at 180 dollars per year.', label:'SOURCE-BACKED' }
+    ] }],
     unknown: [{ text: 'Installation timing was not found.', label: 'UNKNOWN', sourceNumbers: [] }],
     assumptions: ['The quoted plans are still available.'],
     nextStep: 'Confirm the final quote with each provider.',
@@ -85,15 +90,16 @@ function finalised(report = modelReport(), info = Sources.parse(groundingPayload
   assert.match(content.findings[1].downgradeReason, /returned source/i); assertions += 1;
   assert.equal(content.conflicts[0].label, 'CONFLICTING'); assertions += 1;
   assert.deepEqual(content.conflicts[0].sourceNumbers, [1, 2]); assertions += 1;
-  assert.equal(content.comparison.rows[0][1].label, 'CONFLICTING'); assertions += 1;
+  assert.deepEqual(content.conflicts[0].positions.map((position) => position.sourceNumbers), [[1], [2]]); assertions += 1;
+  assert.equal(content.comparison.rows[0][1].label, 'SOURCE-BACKED'); assertions += 1;
   assert.doesNotMatch(JSON.stringify(content), /invented\.example|unsafe\.example/); assertions += 1;
   assert.match(content.findings[3].text, /link omitted: not returned by search/i); assertions += 1;
   assert.equal(content.searchedOn, '2026-12-15'); assertions += 1;
   assert.deepEqual(content.searchesRun, ['compare solar plans', 'solar warranty evidence']); assertions += 1;
   assert.equal(content.sources.length, 2); assertions += 1;
   assert.equal(content.sources[1].title, 'Deux Études'); assertions += 1;
-  assert.equal(content.verification.claimsTied, 4); assertions += 1;
-  assert.equal(content.verification.claimsTotal, 9); assertions += 1;
+  assert.equal(content.verification.claimsTied, 5); assertions += 1;
+  assert.equal(content.verification.claimsTotal, 10); assertions += 1;
   assert.equal(content.verification.downgraded, 1); assertions += 1;
   assert.match(output, /\[\[MARG_FILE\]\]/); assertions += 1;
   assert.doesNotMatch(output, /\[\[MARG_REPORT\]\]/); assertions += 1;
@@ -129,7 +135,10 @@ const exportReport = finalised(modelReport({
     { text: 'A longer warranty may reduce uncertainty.', label: 'INFERENCE' }
   ],
   comparison: null,
-  conflicts: [],
+  conflicts: [{ topic:'Maintenance estimate', positions:[
+    { text:'One estimate puts maintenance at 100 dollars per year.', label:'SOURCE-BACKED' },
+    { text:'Another estimate puts maintenance at 180 dollars per year.', label:'SOURCE-BACKED' }
+  ] }],
   unknown: [{ text: 'Service response time was not found.', label: 'UNKNOWN' }]
 })).content;
 
@@ -143,6 +152,8 @@ for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
   assert.match(visible, /Source-backed 1|SOURCE-BACKED/i); assertions += 1;
   assert.match(visible, /Inference/i); assertions += 1;
   assert.match(visible, /Unknown/i); assertions += 1;
+  assert.match(visible, /100 dollars per year/i); assertions += 1;
+  assert.match(visible, /180 dollars per year/i); assertions += 1;
   assert.match(visible, format === 'json' ? /"searchedOn": "2026-12-15"/ : /Searched on 2026-12-15/i); assertions += 1;
   assert.doesNotMatch(visible, /verified claim/i); assertions += 1;
   if (format === 'pdf') {
@@ -153,7 +164,7 @@ for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
 {
   const marker = Sources.encodeMarker(Sources.parse(groundingPayload()));
   const decoded = Sources.decodeMarker(marker.slice('[MARG_SOURCES:'.length, -1));
-  assert.equal(decoded.supports.length, 3, 'saved marker must retain bounded sentence ties for regeneration'); assertions += 1;
+  assert.equal(decoded.supports.length, 5, 'saved marker must retain bounded sentence ties for regeneration'); assertions += 1;
   const second = { candidates: [{ groundingMetadata: {
     webSearchQueries: ['third query'],
     groundingChunks: [{ web: { uri: 'https://three.example/new', title: 'Third' } }],
@@ -180,7 +191,7 @@ for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
   assert.match(saved, /\[MARG_SOURCES:/); assertions += 1;
   vm.runInContext(extractFunction(app, 'groundingInfoFromSavedMarkers'), ctx);
   const regeneratedInfo = ctx.groundingInfoFromSavedMarkers(saved);
-  assert.equal(regeneratedInfo.supports.length, 3); assertions += 1;
+  assert.equal(regeneratedInfo.supports.length, 5); assertions += 1;
   const regenerated = Sources.finalizeReports(reportBlock(modelReport()), regeneratedInfo, { now: () => new Date('2026-12-15T00:00:00Z') });
   assert.equal(Canvas.parseResponse(regenerated).files[0].content.bottomLine[0].label, 'SOURCE-BACKED'); assertions += 1;
   assert.match(app, /finalizeReports\(regenerated, groundingInfoFromSavedMarkers\(previousContent\)/); assertions += 1;
@@ -207,7 +218,7 @@ for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
   const report = modelReport({ findings: [
     { text: 'Plan A costs less in the first year.', label: 'SOURCE-BACKED' },
     { text: 'Plan B includes a longer warranty.', label: 'SOURCE-BACKED' },
-    { text: 'Published estimates disagree about maintenance costs.', label: 'SOURCE-BACKED' },
+    { text: 'Published estimates discuss maintenance costs.', label: 'SOURCE-BACKED' },
     { text: 'Unsupported four.', label: 'SOURCE-BACKED' },
     { text: 'Unsupported five.', label: 'SOURCE-BACKED' }
   ], bottomLine: [], comparison: null, conflicts: [], unknown: [] });
@@ -222,6 +233,8 @@ for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
   assert.match(contract, /\[\[MARG_REPORT\]\]/); assertions += 1;
   assert.match(contract, /SOURCE-BACKED/); assertions += 1;
   assert.match(contract, /clues, not proof/i); assertions += 1;
+  assert.match(contract, /same wording/i); assertions += 1;
+  assert.match(contract, /positions/i); assertions += 1;
   assert.match(contract, /one concrete next step/i); assertions += 1;
   assert.equal(Canvas.promptContract('Explain compound interest.', { researchReport: false, conversationId: 'general' }), ''); assertions += 1;
 }

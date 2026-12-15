@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, '..');
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'marg-canvas-validation-'));
 const reviewPng = path.join(root, 'reviews', 'canvas-sample-pdf-page1.png');
 const raggedReviewPng = path.join(root, 'reviews', 'canvas-ragged-table-page1.png');
-const reportReviewPng = path.join(root, 'reviews', 'research-report-sample-page1.png');
+const reportReviewPng = path.join(root, 'reviews', 'research-report-conflict-page1.png');
 let failed = false;
 
 function has(command) {
@@ -86,17 +86,21 @@ const reportInfo = {
   queries: ['compare solar plans'],
   sources: [{ title: 'One Research', uri: 'https://one.example/plan' }, { title: 'Two Research', uri: 'https://two.example/warranty' }],
   supports: [
-    { text: 'Plan A costs less in the first year.', sources: [1] },
-    { text: 'Published estimates disagree about maintenance costs.', sources: [1, 2] }
+    { text: 'Both returned sources report Plan A costs less in the first year.', sources: [1, 2] },
+    { text: 'One estimate puts maintenance at 100 dollars per year.', sources: [1] },
+    { text: 'Another estimate puts maintenance at 180 dollars per year.', sources: [2] }
   ]
 };
 const researchReport = Sources.normaliseReport({
   title: 'Solar plan research report',
   question: 'Which plan is the better fit?',
-  bottomLine: [{ text: 'Plan A costs less in the first year.', label: 'SOURCE-BACKED' }],
+  bottomLine: [{ text: 'Both returned sources report Plan A costs less in the first year.', label: 'CONFLICTING' }],
   findings: [{ text: 'Confirm the final quote before deciding.', label: 'INFERENCE' }],
-  comparison: { columns: ['Option', 'Evidence'], rows: [[{ text: 'Plan A', label: 'INFERENCE' }, { text: 'Plan A costs less in the first year.', label: 'SOURCE-BACKED' }]] },
-  conflicts: [{ text: 'Published estimates disagree about maintenance costs.', label: 'CONFLICTING' }],
+  comparison: { columns: ['Option', 'Evidence'], rows: [[{ text: 'Plan A', label: 'INFERENCE' }, { text: 'Both returned sources report Plan A costs less in the first year.', label: 'SOURCE-BACKED' }]] },
+  conflicts: [{ topic:'Maintenance estimate', positions:[
+    { text:'One estimate puts maintenance at 100 dollars per year.', label:'SOURCE-BACKED' },
+    { text:'Another estimate puts maintenance at 180 dollars per year.', label:'SOURCE-BACKED' }
+  ] }],
   unknown: [{ text: 'Installation timing was not found.', label: 'UNKNOWN' }],
   assumptions: ['Both plans are available in the same area.'],
   nextStep: 'Request a final written quote from both providers.'
@@ -107,8 +111,8 @@ for (const format of ['pdf', 'docx', 'txt', 'md', 'json']) files[format] = write
 for (const format of ['xlsx', 'csv']) files[format] = write(`canvas-sample.${format}`, { format, title: 'MARG Canvas sheet', filename: `canvas-sample.${format}`, content: workbook });
 files.raggedPdf = write('canvas-ragged-table.pdf', { format: 'pdf', title: 'Ragged table', filename: 'canvas-ragged-table.pdf', content: raggedTable });
 files.handbookPdf = write('canvas-180-block-handbook.pdf', { format: 'pdf', title: '180-block handbook', filename: 'canvas-180-block-handbook.pdf', content: handbook });
-files.reportPdf = write('research-report-sample.pdf', { format: 'pdf', title: researchReport.title, filename: 'research-report-sample.pdf', content: researchReport });
-files.reportDocx = write('research-report-sample.docx', { format: 'docx', title: researchReport.title, filename: 'research-report-sample.docx', content: researchReport });
+files.reportPdf = write('research-report-conflict.pdf', { format: 'pdf', title: researchReport.title, filename: 'research-report-conflict.pdf', content: researchReport });
+files.reportDocx = write('research-report-conflict.docx', { format: 'docx', title: researchReport.title, filename: 'research-report-conflict.docx', content: researchReport });
 
 if (files.pdf) {
   run('pdfinfo', [files.pdf], 'pdfinfo canvas-sample.pdf');
@@ -160,23 +164,23 @@ if (files.handbookPdf) {
 }
 
 if (files.reportPdf) {
-  run('pdfinfo', [files.reportPdf], 'pdfinfo research-report-sample.pdf');
-  const extracted = run('pdftotext', ['-layout', files.reportPdf, '-'], 'pdftotext research-report-sample.pdf');
-  if (extracted && (!/Source-backed 1/i.test(extracted.stdout || '') || !/Conflicting 1,2/i.test(extracted.stdout || '') || !/Searched on 2026-12-15/i.test(extracted.stdout || ''))) {
+  run('pdfinfo', [files.reportPdf], 'pdfinfo research-report-conflict.pdf');
+  const extracted = run('pdftotext', ['-layout', files.reportPdf, '-'], 'pdftotext research-report-conflict.pdf');
+  if (extracted && (!/Source-backed 1,2/i.test(extracted.stdout || '') || !/Conflicting 1,2/i.test(extracted.stdout || '') || !/100 dollars per year/i.test(extracted.stdout || '') || !/180 dollars per year/i.test(extracted.stdout || '') || !/Searched on 2026-12-15/i.test(extracted.stdout || ''))) {
     failed = true;
     console.log('FAIL research-report text: evidence labels or app search date were absent');
   }
   if (has('pdftoppm')) {
-    const prefix = path.join(output, 'research-report-sample-page');
+    const prefix = path.join(output, 'research-report-conflict-page');
     const rendered = spawnSync('pdftoppm', ['-f', '1', '-singlefile', '-png', '-r', '120', files.reportPdf, prefix], { encoding: 'utf8' });
     if (rendered.status === 0 && fs.existsSync(`${prefix}.png`)) {
       fs.copyFileSync(`${prefix}.png`, reportReviewPng);
-      console.log(`PASS pdftoppm research-report-sample.pdf: wrote ${reportReviewPng}`);
+      console.log(`PASS pdftoppm research-report-conflict.pdf: wrote ${reportReviewPng}`);
     } else {
       failed = true;
-      console.log(`FAIL pdftoppm research-report-sample.pdf: ${String(rendered.stderr || rendered.stdout).trim()}`);
+      console.log(`FAIL pdftoppm research-report-conflict.pdf: ${String(rendered.stderr || rendered.stdout).trim()}`);
     }
-  } else console.log('SKIPPED: pdftoppm (render research report sample page 1)');
+  } else console.log('SKIPPED: pdftoppm (render research report conflict page 1)');
 }
 
 if (has('python3')) {

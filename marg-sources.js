@@ -7,7 +7,7 @@
  * General: no exam vocabulary. */
 (function(root){
   'use strict';
-  var MAX_SOURCES=8, MAX_QUERIES=6, MAX_MARKERS=12, MAX_SAVED_SUPPORTS=24;
+  var MAX_SOURCES=8, MAX_QUERIES=6, MAX_MARKERS=12, MAX_SAVED_SUPPORTS=24, MAX_MATCH_SUPPORTS=100, MAX_MATCH_CHARS=12000;
   var CITE_PATTERN=/\[MARG_CITE:([\d,\s]+)\]/g;
 
   function escapeHtml(value){
@@ -123,40 +123,78 @@
 
   function mergePayloads(){return infoPayload(mergeInfos(Array.prototype.map.call(arguments,parse)));}
 
-  function claimKey(value){return oneLine(value,4000).replace(/[“”]/g,'"').replace(/[‘’]/g,"'").toLowerCase();}
+  var MATCH_STOP_WORDS={a:1,an:1,and:1,are:1,as:1,at:1,be:1,by:1,for:1,from:1,has:1,have:1,in:1,is:1,it:1,of:1,on:1,or:1,that:1,the:1,their:1,this:1,to:1,was:1,were:1,with:1};
+  function evidenceTokens(value){
+    var text=String(value==null?'':value).slice(0,MAX_MATCH_CHARS)
+      .replace(/\\(["'{}\[\]\\])/g,'$1').replace(/\\[nrt]/g,' ')
+      .replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/[‐‑‒–—―]/g,'-')
+      .replace(/(?:^|[,{\[]\s*)["']?text["']?\s*:\s*/gi,' ')
+      .replace(/(\d),(?=\d{3}\b)/g,'$1').toLowerCase();
+    var tokens=text.match(/\d+(?:\.\d+)?|[\p{L}]+(?:'[\p{L}]+)*/gu)||[];
+    return tokens.map(function(token){return token.replace(/^'+|'+$/g,'');}).filter(Boolean);
+  }
+  function evidenceShape(value){
+    var tokens=evidenceTokens(value),content=tokens.filter(function(token){return !MATCH_STOP_WORDS[token]&&!/^\d/.test(token);}),numbers=tokens.filter(function(token){return /^\d+(?:\.\d+)?$/.test(token);}),negations=[];
+    tokens.forEach(function(token){var key=token;if(/n't$/.test(key)||key==='dont'||key==='doesnt'||key==='didnt'||key==='isnt'||key==='wasnt'||key==='wont')key='not';if(key==="can't")key='cannot';if(['not','no','never','cannot','without'].indexOf(key)!==-1&&negations.indexOf(key)===-1)negations.push(key);});
+    var comparisons=[];tokens.forEach(function(token){var value={more:1,higher:1,less:-1,lower:-1,before:-2,after:2}[token];if(value&&comparisons.indexOf(value)===-1)comparisons.push(value);});
+    return{normalised:tokens.join(' '),tokens:tokens,wordCount:tokens.filter(function(token){return /\p{L}/u.test(token);}).length,content:content,numbers:numbers.filter(function(n,i,a){return a.indexOf(n)===i;}).sort(),negations:negations.sort(),comparisons:comparisons.sort()};
+  }
+  function sameList(a,b){return a.length===b.length&&a.every(function(value,index){return value===b[index];});}
+  function sameNumbers(a,b){return sameList(a.numbers,b.numbers);}
+  function sameNegations(a,b){return sameList(a.negations,b.negations);}
+  function sameComparisons(a,b){return sameList(a.comparisons,b.comparisons);}
+  function semanticGuardsPass(a,b){return sameNumbers(a,b)&&sameNegations(a,b)&&sameComparisons(a,b);}
+  function evidenceMatch(claim,segment){
+    var a=evidenceShape(claim),b=evidenceShape(segment),shorter=a.normalised.length<=b.normalised.length?a:b,longer=shorter===a?b:a;
+    if(!a.normalised||!b.normalised||Math.min(a.tokens.length,b.tokens.length)<2||Math.min(a.normalised.length,b.normalised.length)<8||!semanticGuardsPass(a,b))return{matched:false,matchType:null};
+    if(a.normalised===b.normalised)return{matched:true,matchType:'exact'};
+    if(longer.normalised.indexOf(shorter.normalised)!==-1&&shorter.normalised.length>=25&&shorter.wordCount>=5)return{matched:true,matchType:'contained'};
+    if(a.content.length>=6&&b.content.length>=6){var left=a.content.filter(function(value,index,all){return all.indexOf(value)===index;}),right=b.content.filter(function(value,index,all){return all.indexOf(value)===index;}),overlap=left.filter(function(value){return right.indexOf(value)!==-1;}).length/Math.max(left.length,right.length);if(overlap>=0.85)return{matched:true,matchType:'close'};}
+    return{matched:false,matchType:null};
+  }
   function returnedUrlSet(info){var out={};(info&&info.sources||[]).forEach(function(source){if(isHttps(source.uri))out[String(source.uri)]=true;});return out;}
   function cleanClaimText(value,allowed){
     var text=oneLine(value,4000);
     return text.replace(/(?:https?:\/\/|javascript:)[^\s<>"']+/gi,function(url){var trimmed=url.replace(/[),.;!?]+$/,'');return allowed[trimmed]?trimmed:'[link omitted: not returned by search]';});
   }
-  function supportIdsFor(text,info){
-    var key=claimKey(text),ids=[];
-    (info&&info.supports||[]).forEach(function(support){if(claimKey(support.text)!==key)return;(support.sources||[]).forEach(function(id){if(id>=1&&id<=(info.sources||[]).length&&ids.indexOf(id)===-1)ids.push(id);});});
-    return ids.sort(function(a,b){return a-b;});
+  function supportMatchesFor(text,info){
+    var ids=[],matches=[],best=null,rank={exact:3,contained:2,close:1};
+    (info&&info.supports||[]).slice(0,MAX_MATCH_SUPPORTS).forEach(function(support){var result=evidenceMatch(text,support.text);if(!result.matched)return;var supportIds=[];(support.sources||[]).forEach(function(id){if(id>=1&&id<=(info.sources||[]).length&&supportIds.indexOf(id)===-1){supportIds.push(id);if(ids.indexOf(id)===-1)ids.push(id);}});if(!supportIds.length)return;matches.push({sourceNumbers:supportIds.sort(function(a,b){return a-b;}),matchType:result.matchType});if(!best||rank[result.matchType]>rank[best])best=result.matchType;});
+    return{sources:ids.sort(function(a,b){return a-b;}),matchType:best,matches:matches};
   }
+  function supportIdsFor(text,info){return supportMatchesFor(text,info).sources;}
   function normaliseClaim(input,info,stats,allowed){
-    var source=typeof input==='string'?{text:input,label:'INFERENCE'}:(input&&typeof input==='object'?input:{}),raw=oneLine(source.text,4000),requested=oneLine(source.label,40).toUpperCase(),ids=supportIdsFor(raw,info),label,down=false,reason='';
+    var source=typeof input==='string'?{text:input,label:'INFERENCE'}:(input&&typeof input==='object'?input:{}),raw=oneLine(source.text,4000),requested=oneLine(source.label,40).toUpperCase(),matched=supportMatchesFor(raw,info),ids=matched.sources,label,down=false,reason='';
     if(requested==='CONFLICTING'){
-      if(ids.length>=2)label='CONFLICTING';else{label='INFERENCE';down=true;reason='Conflict label lacked two returned sources.';}
+      if(ids.length)label='SOURCE-BACKED';else{label='INFERENCE';down=true;reason='Conflict labels require separately sourced structural positions.';}
     }else if(ids.length){label='SOURCE-BACKED';}
-    else if(requested==='SOURCE-BACKED'){label='INFERENCE';down=true;reason='No exact claim tie to a returned source.';}
+    else if(requested==='SOURCE-BACKED'){label='INFERENCE';down=true;reason='No deterministic claim tie to a returned source.';}
     else if(['FROM YOU','INFERENCE','UNKNOWN'].indexOf(requested)!==-1)label=requested;
     else label='INFERENCE';
-    if(label==='SOURCE-BACKED'||label==='CONFLICTING')stats.tied+=1;
+    if(label==='SOURCE-BACKED'){stats.tied+=1;if(matched.matchType)stats.matchTypes[matched.matchType]+=1;}
     if(down)stats.downgraded+=1;
     stats.total+=1;
-    var out={text:cleanClaimText(raw,allowed),label:label,sourceNumbers:label==='SOURCE-BACKED'||label==='CONFLICTING'?ids:[]};
+    var out={text:cleanClaimText(raw,allowed),label:label,sourceNumbers:label==='SOURCE-BACKED'?ids:[]};
+    if(label==='SOURCE-BACKED'&&matched.matchType)out.matchType=matched.matchType;
     if(down){out.downgraded=true;out.downgradeReason=reason;}
     return out;
   }
   function claimList(value,limit,info,stats,allowed){return(Array.isArray(value)?value:[]).slice(0,limit).map(function(item){return normaliseClaim(item,info,stats,allowed);}).filter(function(item){return item.text;});}
+  function normaliseConflict(input,info,stats,allowed){
+    var source=input&&typeof input==='object'?input:{},positions=Array.isArray(source.positions)?source.positions.slice(0,6):null,topic=cleanClaimText(source.topic||'Reported difference',allowed);
+    if(!positions){var legacy=normaliseClaim({text:source.text||String(input||''),label:'INFERENCE'},info,stats,allowed);return{topic:topic,label:'INFERENCE',sourceNumbers:legacy.sourceNumbers||[],positions:[legacy],note:'Legacy conflict note; unconfirmed because separate source positions were not supplied.'};}
+    var normalised=positions.map(function(position){return normaliseClaim(position,info,stats,allowed);}).filter(function(position){return position.text;}),tied=normalised.filter(function(position){return position.label==='SOURCE-BACKED'&&position.sourceNumbers.length;}),sets=tied.map(function(position){return position.sourceNumbers.join(',');}),distinct=sets.filter(function(value,index,all){return all.indexOf(value)===index;}),confirmed=normalised.length>=2&&tied.length===normalised.length&&distinct.length>=2,all=[];
+    tied.forEach(function(position){position.sourceNumbers.forEach(function(id){if(all.indexOf(id)===-1)all.push(id);});});all.sort(function(a,b){return a-b;});
+    var note=confirmed?'Marg reports these sources differ; the app checked only that each side points to a different returned source.':tied.length===1?'Other side not tied to a returned source.':tied.length===normalised.length&&normalised.length>=2?'The positions point to the same returned source set, so the app did not confirm a cross-source conflict.':'The reported difference is unconfirmed because each side was not tied to a different returned source.';
+    return{topic:topic,label:confirmed?'CONFLICTING':'INFERENCE',sourceNumbers:confirmed?all:[],positions:normalised,note:note};
+  }
   function normaliseReport(model,info,options){
-    options=options||{};info=mergeInfos([info||{queries:[],sources:[],supports:[]}]);var stats={total:0,tied:0,downgraded:0},allowed=returnedUrlSet(info),comparison=null;
+    options=options||{};info=mergeInfos([info||{queries:[],sources:[],supports:[]}]);var stats={total:0,tied:0,downgraded:0,matchTypes:{exact:0,contained:0,close:0}},allowed=returnedUrlSet(info),comparison=null;
     if(model&&model.comparison&&Array.isArray(model.comparison.rows))comparison={columns:(Array.isArray(model.comparison.columns)?model.comparison.columns:[]).slice(0,10).map(function(value){return oneLine(value,120);}),rows:model.comparison.rows.slice(0,20).map(function(row){return(Array.isArray(row)?row:[]).slice(0,10).map(function(cell){return normaliseClaim(cell,info,stats,allowed);});})};
     var now=typeof options.now==='function'?options.now():new Date(),date;
     try{date=new Date(now).toISOString().slice(0,10);}catch(_e){date=new Date().toISOString().slice(0,10);}
-    var report={kind:'report',title:oneLine(model&&model.title||'Research report',180)||'Research report',question:oneLine(model&&model.question,1000),bottomLine:claimList(model&&model.bottomLine,3,info,stats,allowed),findings:claimList(model&&model.findings,30,info,stats,allowed),comparison:comparison,conflicts:claimList(model&&model.conflicts,10,info,stats,allowed),unknown:claimList(model&&model.unknown,10,info,stats,allowed),assumptions:(Array.isArray(model&&model.assumptions)?model.assumptions:[]).slice(0,10).map(function(value){return cleanClaimText(value,allowed);}),nextStep:cleanClaimText(model&&model.nextStep,allowed),sources:info.sources.map(function(source,index){return{number:index+1,title:source.title,site:hostOf(source),uri:source.uri};}),searchesRun:info.queries.slice(),searchedOn:date,verification:null};
-    report.verification={claimsTied:stats.tied,claimsTotal:stats.total,downgraded:stats.downgraded,zeroSources:!report.sources.length,linksLiveChecked:false,meaning:'Source-backed means according to returned search data, not established truth.'};
+    var report={kind:'report',title:oneLine(model&&model.title||'Research report',180)||'Research report',question:oneLine(model&&model.question,1000),bottomLine:claimList(model&&model.bottomLine,3,info,stats,allowed),findings:claimList(model&&model.findings,30,info,stats,allowed),comparison:comparison,conflicts:(Array.isArray(model&&model.conflicts)?model.conflicts:[]).slice(0,10).map(function(item){return normaliseConflict(item,info,stats,allowed);}),unknown:claimList(model&&model.unknown,10,info,stats,allowed),assumptions:(Array.isArray(model&&model.assumptions)?model.assumptions:[]).slice(0,10).map(function(value){return cleanClaimText(value,allowed);}),nextStep:cleanClaimText(model&&model.nextStep,allowed),sources:info.sources.map(function(source,index){return{number:index+1,title:source.title,site:hostOf(source),uri:source.uri};}),searchesRun:info.queries.slice(),searchedOn:date,verification:null};
+    report.verification={claimsTied:stats.tied,claimsTotal:stats.total,downgraded:stats.downgraded,matchTypes:stats.matchTypes,zeroSources:!report.sources.length,linksLiveChecked:false,meaning:'Source-backed means according to returned search data, not established truth.'};
     return report;
   }
   function fileName(value){var slug=oneLine(value,80).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');return(slug||'research-report')+'.pdf';}
@@ -204,7 +242,7 @@
     return html+'</div></details>';
   }
 
-  var api={parse:parse,annotate:annotate,encodeMarker:encodeMarker,decodeMarker:decodeMarker,mergeInfos:mergeInfos,mergePayloads:mergePayloads,supportIdsFor:supportIdsFor,normaliseReport:normaliseReport,finalizeReports:finalizeReports,renderCitations:renderCitations,renderResearchBox:renderResearchBox,hostOf:hostOf};
+  var api={parse:parse,annotate:annotate,encodeMarker:encodeMarker,decodeMarker:decodeMarker,mergeInfos:mergeInfos,mergePayloads:mergePayloads,supportIdsFor:supportIdsFor,supportMatchesFor:supportMatchesFor,normaliseReport:normaliseReport,finalizeReports:finalizeReports,renderCitations:renderCitations,renderResearchBox:renderResearchBox,hostOf:hostOf};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.MargSources=api;
 })(typeof self!=='undefined'?self:this);
