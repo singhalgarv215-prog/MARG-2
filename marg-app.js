@@ -5457,7 +5457,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   // delimited user-role data below the Worker-owned trusted instruction.
   body += mentorAnalysis && mentorAnalysis.directive || (typeof MargIntelligence !== 'undefined' ? MargIntelligence.buildTurnDirective(plan) : '');
   if (window.MargDecisionEngine) body += window.MargDecisionEngine.promptContract(message);
-  if (window.MargCanvas) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general'});
+  if (window.MargCanvas) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
@@ -9150,13 +9150,29 @@ function stripGroundingSourceMarker(text) {
 function appendGroundingSources(response, payload) {
   if (typeof MargSources !== 'undefined' && MargSources) {
     var info = MargSources.parse(payload);
-    if (!info.sources.length && !info.queries.length) return response;
     var cited = info.sources.length ? MargSources.annotate(String(response || ''), info) : String(response || '');
+    if (typeof MargSources.finalizeReports === 'function') cited = MargSources.finalizeReports(cited, info, { now:function(){ return new Date(); } });
+    if (!info.sources.length && !info.queries.length) return cited;
     return cited.replace(/\s+$/, '') + '\n\n' + MargSources.encodeMarker(info);
   }
   var sources = getGeminiGroundingSources(payload);
   if (!sources.length) return response;
   return String(response || '').replace(/\s+$/, '') + '\n\n[MARG_SOURCES:' + encodeURIComponent(JSON.stringify(sources)) + ']';
+}
+
+function groundingInfoFromSavedMarkers(text) {
+  if (typeof MargSources === 'undefined' || !MargSources) return { queries:[], sources:[], supports:[] };
+  var infos=[],pattern=/\[MARG_SOURCES:([^\]]+)\]/g,match;
+  while ((match=pattern.exec(String(text || '')))) infos.push(MargSources.decodeMarker(match[1]));
+  return typeof MargSources.mergeInfos === 'function' ? MargSources.mergeInfos(infos) : (infos[0] || { queries:[], sources:[], supports:[] });
+}
+
+function mergeGroundingPayloadsForContinuation(target, next) {
+  if (!target || !next || typeof MargSources === 'undefined' || !MargSources || typeof MargSources.mergePayloads !== 'function') return target;
+  var merged = MargSources.mergePayloads(target, next);
+  Object.keys(target).forEach(function(key) { delete target[key]; });
+  Object.keys(merged).forEach(function(key) { target[key] = merged[key]; });
+  return target;
 }
 
 function renderGroundingSourcesForChat(text) {
@@ -22480,6 +22496,7 @@ async function regenerateAssistantMessage(wrap) {
     if (resolveStudyReply.unfinished) throw new Error('Regenerated mentor output hit the token ceiling');
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
+    if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
     var previousSourceMarkers = previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -27785,7 +27802,7 @@ function finalizeMentorSavedText(text, diagnosis) {
   // A requested email, code block, lesson or document is user-owned output.
   // CAT-era prose guards can rewrite equations, headings, questions and line
   // breaks inside those deliverables, so preserve the model's checked draft.
-  if (diagnosis && diagnosis.deliverableType) return String(text == null ? '' : text);
+  if (diagnosis && diagnosis.deliverableType || /\[\[MARG_(?:FILE|REPORT)\]\][\s\S]*\[\[\/MARG_(?:FILE|REPORT)\]\]/.test(String(text || ''))) return String(text == null ? '' : text);
   var value = guardDeterministicArithmeticEqualities(String(text || ''));
   value = alignStatedTargetResult(value, diagnosis);
   value = guardUnverifiedInstituteClaims(value, diagnosis);
@@ -32915,6 +32932,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
   }
   if (!text) {
     var retryPayload = await call(copyRequestForContinuation(request, true));
+    if (typeof mergeGroundingPayloadsForContinuation === 'function') mergeGroundingPayloadsForContinuation(payload, retryPayload);
     truncated = isGeminiStructuredResponseTruncated(retryPayload);
     try { text = getGeminiText(retryPayload); } catch (error) { if (!truncated) throw error; text = ''; }
   }
@@ -32936,6 +32954,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
       { role:'user', parts:[{ text:MargStudy.buildContinuationPrompt(text) }] }
     ]);
     var payloadNext = await call(next);
+    if (typeof mergeGroundingPayloadsForContinuation === 'function') mergeGroundingPayloadsForContinuation(payload, payloadNext);
     continued = true;
     truncated = isGeminiStructuredResponseTruncated(payloadNext);
     var chunk = '';
