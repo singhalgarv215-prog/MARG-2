@@ -234,6 +234,7 @@ for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
   assert.match(contract, /SOURCE-BACKED/); assertions += 1;
   assert.match(contract, /clues, not proof/i); assertions += 1;
   assert.match(contract, /same wording/i); assertions += 1;
+  assert.match(contract, /one fact per finding/i); assertions += 1;
   assert.match(contract, /positions/i); assertions += 1;
   assert.match(contract, /one concrete next step/i); assertions += 1;
   assert.equal(Canvas.promptContract('Explain compound interest.', { researchReport: false, conversationId: 'general' }), ''); assertions += 1;

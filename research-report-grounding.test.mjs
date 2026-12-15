@@ -74,7 +74,7 @@ test('FIXTURE one-sided and same-source conflicts stay unconfirmed', () => {
   equal(report.conflicts[0].positions.map((position) => position.label), ['SOURCE-BACKED', 'INFERENCE']);
   ok(/other side not tied/i.test(report.conflicts[0].note));
   equal(report.conflicts[1].label, 'INFERENCE');
-  ok(/same returned source set/i.test(report.conflicts[1].note));
+  ok(/same or overlapping returned source set/i.test(report.conflicts[1].note));
 });
 
 test('FIXTURE legacy flat conflict remains an explicitly unconfirmed note', () => {
@@ -86,7 +86,7 @@ test('FIXTURE legacy flat conflict remains an explicitly unconfirmed note', () =
 const matcherCases = [
   { name:'punctuation', claim:'The plan costs 5100 rupees', segment:'The plan costs 5100 rupees.', tie:true, type:'exact' },
   { name:'thousands separator', claim:'The plan costs 5100 rupees.', segment:'The plan costs 5,100 rupees.', tie:true, type:'exact' },
-  { name:'contained complete sentence', claim:'The selected plan costs 5100 rupees and includes installation support.', segment:'The selected plan costs 5,100 rupees.', tie:true, type:'contained' },
+  { name:'contained filler only', claim:'The selected plan costs 5100 rupees overall.', segment:'The selected plan costs 5,100 rupees.', tie:true, type:'contained' },
   { name:'JSON residue', claim:'The plan costs 5100 rupees.', segment:'{\\"text\\":\\"The plan costs 5,100 rupees.\\"}', tie:true, type:'exact' },
   { name:'trivial segment', claim:'Yes, this option is recommended for the current plan.', segment:'Yes.', tie:false },
   { name:'different number', claim:'Independent reviewers found the plan costs 5200 rupees during repeated daily testing.', segment:'Independent reviewers found the plan costs 5,100 rupees during repeated daily testing.', tie:false },
@@ -95,7 +95,7 @@ const matcherCases = [
   { name:'curly quotes and dash', claim:'Reviewers called it “reliable” - after testing.', segment:'Reviewers called it "reliable" — after testing.', tie:true, type:'exact' },
   { name:'close content words', claim:'Independent reviewers found battery performance robust during repeated daily testing.', segment:'Independent reviewers found battery performance strong during repeated daily testing.', tie:true, type:'close' },
   { name:'short containment floor', claim:'The result was good for this use.', segment:'result was good', tie:false },
-  { name:'longer claim contains support', claim:'Independent testing found the battery lasted through a full working day, which may reduce charging interruptions.', segment:'Independent testing found the battery lasted through a full working day.', tie:true, type:'contained' },
+  { name:'longer claim contains filler only', claim:'Independent testing found the battery lasted through a full working day overall.', segment:'Independent testing found the battery lasted through a full working day.', tie:true, type:'contained' },
   { name:'Unicode words', claim:'L’autonomie annoncée est de 18 heures', segment:'L’autonomie annoncée est de 18 heures.', tie:true, type:'exact' },
   { name:'decimal preserved', claim:'The measured rate was 4.75 percent.', segment:'The measured rate was 4.75 percent.', tie:true, type:'exact' },
   { name:'number absent on one side', claim:'The measured rate improved during testing.', segment:'The measured rate improved by 4.75 percent during testing.', tie:false }
@@ -121,6 +121,85 @@ test('FIXTURE matcher stays bounded on very long input', () => {
   equal(result.sources, [1]);
 });
 
+const probeInfo = info([
+  { text:'The new model is faster than the older model in most tests.', sources:[1] },
+  { text:'The camera works well in low light conditions according to reviewers.', sources:[1] },
+  { text:'The Pixel 9a has a 5100 mAh battery.', sources:[1] },
+  { text:'Students who revise weekly score higher in the mock tests overall.', sources:[2] }
+]);
+const probePairs = [
+  { name:'swapped subjects', claim:'The older model is faster than the new model in most tests.', segment:'The new model is faster than the older model in most tests.', tie:false, why:'key-word order changed' },
+  { name:'slower versus faster', claim:'The new model is slower than the older model in most tests.', segment:'The new model is faster than the older model in most tests.', tie:false, why:'antonym flip' },
+  { name:'poorly versus well', claim:'The camera works poorly in low light conditions according to reviewers.', segment:'The camera works well in low light conditions according to reviewers.', tie:false, why:'antonym flip' },
+  { name:'badly versus well', claim:'The camera works badly in low light conditions according to reviewers.', segment:'The camera works well in low light conditions according to reviewers.', tie:false, why:'antonym flip' },
+  { name:'unsupported second sentence', claim:'The Pixel 9a has a 5100 mAh battery. It is the best phone ever made and guarantees a top rank.', segment:'The Pixel 9a has a 5100 mAh battery.', tie:false, why:'only one sentence is tied' },
+  { name:'unsupported single-sentence suffix', claim:'The Pixel 9a has a 5100 mAh battery and includes a titanium camera frame.', segment:'The Pixel 9a has a 5100 mAh battery.', tie:false, why:'contained support does not cover extra content' },
+  { name:'added always hedge', claim:'Students who always revise weekly score higher in the mock tests overall.', segment:'Students who revise weekly score higher in the mock tests overall.', tie:false, why:'strength mismatch' },
+  { name:'added guarantee', claim:'The Pixel 9a has a 5100 mAh battery and guarantees a top rank.', segment:'The Pixel 9a has a 5100 mAh battery.', tie:false, why:'strength mismatch and unsupported content' },
+  { name:'exact positive', claim:'The new model is faster than the older model in most tests.', segment:'The new model is faster than the older model in most tests.', tie:true, type:'exact', why:'same statement' },
+  { name:'no period positive', claim:'The new model is faster than the older model in most tests', segment:'The new model is faster than the older model in most tests.', tie:true, type:'exact', why:'punctuation normalises' },
+  { name:'comma number positive', claim:'The Pixel 9a has a 5,100 mAh battery.', segment:'The Pixel 9a has a 5100 mAh battery.', tie:true, type:'exact', why:'thousands separator normalises' },
+  { name:'JSON residue positive', claim:'The Pixel 9a has a 5100 mAh battery.', segment:'{\\"text\\":\\"The Pixel 9a has a 5100 mAh battery.\\"}', tie:true, type:'exact', why:'JSON residue normalises' },
+  { name:'verbatim sentence from longer segment', claim:'The camera works well in low light conditions according to reviewers.', segment:'The camera works well in low light conditions according to reviewers. Additional measurements remain unavailable.', tie:true, type:'contained', why:'complete claim is a verbatim sentence' },
+  { name:'ordered close paraphrase', claim:'Independent reviewers found battery performance robust during repeated daily controlled testing.', segment:'Independent reviewers found battery performance strong during repeated daily controlled testing.', tie:true, type:'close', why:'one local word changes while order remains' },
+  { name:'safe versus unsafe', claim:'Reviewers found the device unsafe for supervised classroom use.', segment:'Reviewers found the device safe for supervised classroom use.', tie:false, why:'prefixed antonym' },
+  { name:'allowed versus prohibited', claim:'The policy says calculators are prohibited during the assessment.', segment:'The policy says calculators are allowed during the assessment.', tie:false, why:'antonym flip' },
+  { name:'will versus might', claim:'The change will improve the result during the next measured trial.', segment:'The change might improve the result during the next measured trial.', tie:false, why:'strength mismatch' },
+  { name:'all versus some', claim:'All participants completed the measured task before the deadline.', segment:'Some participants completed the measured task before the deadline.', tie:false, why:'strength mismatch and antonym class' },
+  { name:'higher versus lower', claim:'The measured rate was higher during the repeated controlled trial.', segment:'The measured rate was lower during the repeated controlled trial.', tie:false, why:'comparison flip' },
+  { name:'increase versus decrease', claim:'The measured rate increased during the repeated controlled trial.', segment:'The measured rate decreased during the repeated controlled trial.', tie:false, why:'inflected antonym' },
+  { name:'around hedge removed', claim:'The measured duration was 18 hours during repeated controlled testing.', segment:'The measured duration was around 18 hours during repeated controlled testing.', tie:false, why:'hedge mismatch' }
+];
+
+test('FIXTURE conservative semantic matcher rejects opposite meaning and preserves positive controls', () => {
+  probePairs.forEach((item) => {
+    const result = Sources.supportMatchesFor(item.claim, info([{ text:item.segment, sources:[1] }]));
+    equal(result.sources.length > 0, item.tie, `${item.name}: ${item.why}`);
+    if (item.tie) equal(result.matchType, item.type, item.name);
+  });
+});
+
+test('FIXTURE a multi-sentence claim is partial, never fully source-backed', () => {
+  const claim = 'The Pixel 9a has a 5100 mAh battery. It is the best phone ever made and guarantees a top rank.';
+  const report = Sources.normaliseReport({ title:'Partial report', findings:[{ text:claim, label:'SOURCE-BACKED' }] }, probeInfo, { now:() => new Date('2026-12-15T00:00:00Z') });
+  const finding = report.findings[0];
+  equal(finding.label, 'INFERENCE');
+  equal(finding.sourceNumbers, []);
+  equal(finding.partialTies && finding.partialTies.length, 1);
+  equal(finding.partialTies[0].sentence, 'The Pixel 9a has a 5100 mAh battery.');
+  equal(finding.partialTies[0].sourceNumbers, [1]);
+  equal(finding.partialTies[0].matchType, 'exact');
+  equal(report.verification.claimsTied, 0);
+  equal(report.verification.claimsPartlyTied, 1);
+  equal(report.verification.partialSentencesTied, 1);
+  equal(report.verification.partialSentencesTotal, 2);
+  for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
+    const made = Canvas.generate({ format, title:report.title, filename:`partial.${format}`, content:report });
+    ok(made.ok, `${format} partial report should generate`);
+    let visible = '';
+    if (format === 'pdf') visible = Canvas._inspectPdf(made.bytes).text;
+    else if (format === 'docx') visible = Buffer.from(Canvas._unzipOwn(made.bytes)['word/document.xml']).toString('utf8');
+    else visible = Buffer.from(made.bytes).toString('utf8');
+    ok(/partly tied|partialTies/i.test(visible), `${format} should identify the partial tie`);
+    ok(/Pixel 9a has a 5100 mAh battery/i.test(visible), `${format} should retain the tied sentence`);
+  }
+  const card = Canvas.generate({ format:'json', title:report.title, filename:'partial.json', content:report }).verification.find((item) => item.id === 'report_claims');
+  ok(/partly tied: 1/i.test(card.label), card.label);
+});
+
+test('FIXTURE overlapping conflict source sets are not confirmed', () => {
+  const overlapInfo = info([
+    { text:'The measured range is 18 to 20 hours.', sources:[1, 2] },
+    { text:'The measured range is 18 hours.', sources:[1] }
+  ]);
+  const report = Sources.normaliseReport({ title:'Overlap report', conflicts:[{ topic:'Measured range', positions:[
+    { text:'The measured range is 18 to 20 hours.', label:'CONFLICTING' },
+    { text:'The measured range is 18 hours.', label:'CONFLICTING' }
+  ] }] }, overlapInfo, { now:() => new Date('2026-12-15T00:00:00Z') });
+  equal(report.conflicts[0].label, 'INFERENCE');
+  ok(/overlapping/i.test(report.conflicts[0].note), report.conflicts[0].note);
+});
+
 test('FIXTURE report verification exposes exact, contained and close match counts', () => {
   const matchingInfo = info([
     { text:'The plan costs 5,100 rupees.', sources:[1] },
@@ -129,7 +208,7 @@ test('FIXTURE report verification exposes exact, contained and close match count
   ]);
   const report = Sources.normaliseReport({ title:'Matcher report', findings:[
     { text:'The plan costs 5100 rupees.', label:'SOURCE-BACKED' },
-    { text:'Independent testing found the battery lasted through a full working day, which may reduce charging interruptions.', label:'SOURCE-BACKED' },
+    { text:'Independent testing found the battery lasted through a full working day overall.', label:'SOURCE-BACKED' },
     { text:'Independent reviewers found battery performance robust during repeated daily testing.', label:'SOURCE-BACKED' }
   ] }, matchingInfo, { now:() => new Date('2026-12-15T00:00:00Z') });
   equal(report.findings.map((claim) => claim.matchType), ['exact', 'contained', 'close']);
