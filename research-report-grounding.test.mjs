@@ -93,7 +93,7 @@ const matcherCases = [
   { name:'negation flip', claim:'Independent reviewers found the plan will not include installation support during repeated daily testing.', segment:'Independent reviewers found the plan will include installation support during repeated daily testing.', tie:false },
   { name:'comparison flip', claim:'Independent reviewers found Plan A costs less than Plan B during repeated daily testing.', segment:'Independent reviewers found Plan A costs more than Plan B during repeated daily testing.', tie:false },
   { name:'curly quotes and dash', claim:'Reviewers called it “reliable” - after testing.', segment:'Reviewers called it "reliable" — after testing.', tie:true, type:'exact' },
-  { name:'close content words', claim:'Independent reviewers found battery performance robust during repeated daily testing.', segment:'Independent reviewers found battery performance strong during repeated daily testing.', tie:true, type:'close' },
+  { name:'close content words', claim:'Independent reviewers found battery performance robust during repeated daily testing.', segment:'Independent reviewers found battery performance strong during repeated daily testing.', tie:false, similar:true, type:'close' },
   { name:'short containment floor', claim:'The result was good for this use.', segment:'result was good', tie:false },
   { name:'longer claim contains filler only', claim:'Independent testing found the battery lasted through a full working day overall.', segment:'Independent testing found the battery lasted through a full working day.', tie:true, type:'contained' },
   { name:'Unicode words', claim:'L’autonomie annoncée est de 18 heures', segment:'L’autonomie annoncée est de 18 heures.', tie:true, type:'exact' },
@@ -108,6 +108,11 @@ test('FIXTURE deterministic matcher handles punctuation, fragments, numbers and 
     const result = Sources.supportMatchesFor(item.claim, info([{ text:item.segment, sources:[(index % 3) + 1] }]));
     equal(result.sources.length > 0, item.tie, item.name);
     if (item.tie) equal(result.matchType, item.type, item.name);
+    if (item.similar) {
+      equal(result.similarSources.length > 0, true, `${item.name} should retain review-only similarity`);
+      equal(result.similarMatches[0].matchType, item.type, item.name);
+    }
+    if (!item.tie && !item.similar) equal(result.similarSources, [], `${item.name} must not be presented as similar wording`);
   });
 });
 
@@ -141,7 +146,7 @@ const probePairs = [
   { name:'comma number positive', claim:'The Pixel 9a has a 5,100 mAh battery.', segment:'The Pixel 9a has a 5100 mAh battery.', tie:true, type:'exact', why:'thousands separator normalises' },
   { name:'JSON residue positive', claim:'The Pixel 9a has a 5100 mAh battery.', segment:'{\\"text\\":\\"The Pixel 9a has a 5100 mAh battery.\\"}', tie:true, type:'exact', why:'JSON residue normalises' },
   { name:'verbatim sentence from longer segment', claim:'The camera works well in low light conditions according to reviewers.', segment:'The camera works well in low light conditions according to reviewers. Additional measurements remain unavailable.', tie:true, type:'contained', why:'complete claim is a verbatim sentence' },
-  { name:'ordered close paraphrase', claim:'Independent reviewers found battery performance robust during repeated daily controlled testing.', segment:'Independent reviewers found battery performance strong during repeated daily controlled testing.', tie:true, type:'close', why:'one local word changes while order remains' },
+  { name:'ordered close paraphrase', claim:'Independent reviewers found battery performance robust during repeated daily controlled testing.', segment:'Independent reviewers found battery performance strong during repeated daily controlled testing.', tie:false, similar:true, type:'close', why:'ordered overlap is review-only, not evidence' },
   { name:'safe versus unsafe', claim:'Reviewers found the device unsafe for supervised classroom use.', segment:'Reviewers found the device safe for supervised classroom use.', tie:false, why:'prefixed antonym' },
   { name:'allowed versus prohibited', claim:'The policy says calculators are prohibited during the assessment.', segment:'The policy says calculators are allowed during the assessment.', tie:false, why:'antonym flip' },
   { name:'will versus might', claim:'The change will improve the result during the next measured trial.', segment:'The change might improve the result during the next measured trial.', tie:false, why:'strength mismatch' },
@@ -156,6 +161,11 @@ test('FIXTURE conservative semantic matcher rejects opposite meaning and preserv
     const result = Sources.supportMatchesFor(item.claim, info([{ text:item.segment, sources:[1] }]));
     equal(result.sources.length > 0, item.tie, `${item.name}: ${item.why}`);
     if (item.tie) equal(result.matchType, item.type, item.name);
+    if (item.similar) {
+      equal(result.similarSources, [1], `${item.name}: ${item.why}`);
+      equal(result.similarMatches[0].matchType, item.type, item.name);
+    }
+    if (!item.tie && !item.similar) equal(result.similarSources, [], `${item.name}: ${item.why}`);
   });
 });
 
@@ -200,7 +210,64 @@ test('FIXTURE overlapping conflict source sets are not confirmed', () => {
   ok(/overlapping/i.test(report.conflicts[0].note), report.conflicts[0].note);
 });
 
-test('FIXTURE report verification exposes exact, contained and close match counts', () => {
+const closeLeakPairs = [
+  ['tablet lacks support', 'The tablet lacks stylus input and wireless charging on the latest firmware.', 'The tablet supports stylus input and wireless charging on the latest firmware.'],
+  ['tablet rejects support', 'The tablet rejects stylus input and wireless charging on the latest firmware.', 'The tablet supports stylus input and wireless charging on the latest firmware.'],
+  ['laptop replaces tablet', 'The laptop supports stylus input and wireless charging on the latest firmware.', 'The tablet supports stylus input and wireless charging on the latest firmware.'],
+  ['phone replaces tablet', 'The phone supports stylus input and wireless charging on the latest firmware.', 'The tablet supports stylus input and wireless charging on the latest firmware.'],
+  ['prices dropped', 'Prices dropped sharply in the first quarter across all major markets.', 'Prices rose sharply in the first quarter across all major markets.'],
+  ['prices slumped', 'Prices slumped sharply in the first quarter across all major markets.', 'Prices rose sharply in the first quarter across all major markets.'],
+  ['last replaces first quarter', 'Prices rose sharply in the last quarter across all major markets.', 'Prices rose sharply in the first quarter across all major markets.'],
+  ['minor replaces major markets', 'Prices rose sharply in the first quarter across all minor markets.', 'Prices rose sharply in the first quarter across all major markets.'],
+  ['company denied', 'The company denied that the battery passes the safety certification test.', 'The company confirmed that the battery passes the safety certification test.'],
+  ['company doubts', 'The company doubts that the battery passes the safety certification test.', 'The company confirmed that the battery passes the safety certification test.']
+];
+
+test('FIXTURE close wording is review-only and never source-backed', () => {
+  closeLeakPairs.forEach(([name, claim, segment]) => {
+    const report = Sources.normaliseReport({ title:name, findings:[{ text:claim, label:'SOURCE-BACKED' }] }, info([{ text:segment, sources:[1] }]), { now:() => new Date('2026-12-15T00:00:00Z') });
+    const finding = report.findings[0];
+    equal(finding.label, 'INFERENCE', `${name} must not be source-backed`);
+    equal(finding.sourceNumbers, [], `${name} must not cite a close source as support`);
+    equal(finding.similarTo, [{ sourceNumbers:[1], matchType:'close' }], `${name} should retain review-only provenance`);
+    equal(report.verification.claimsTied, 0, `${name} must not increase claimsTied`);
+    equal(report.verification.claimsSimilar, 1, `${name} should increase claimsSimilar`);
+  });
+});
+
+test('FIXTURE safe stop-word and inflection normalisation remains exact', () => {
+  const cases = [
+    ['supports/support', 'The tablet support stylus input on latest firmware.', 'The tablet supports stylus input on the latest firmware.'],
+    ['passes/pass', 'The battery pass the safety certification test.', 'The battery passes a safety certification test.'],
+    ['confirmed/confirm', 'The company confirm the result.', 'The company confirmed the result.']
+  ];
+  cases.forEach(([name, claim, segment]) => {
+    const match = Sources.supportMatchesFor(claim, info([{ text:segment, sources:[1] }]));
+    equal(match.sources, [1], name);
+    equal(match.matchType, 'exact', name);
+  });
+  const unsafe = Sources.supportMatchesFor('The tablet lacks stylus input and wireless charging on latest firmware.', info([{ text:'The tablet supports stylus input and wireless charging on the latest firmware.', sources:[1] }]));
+  equal(unsafe.sources, [], 'lacks/supports must never become exact');
+  equal(unsafe.similarSources, [1], 'lacks/supports may only be review-only similar wording');
+  const conjunction = Sources.supportMatchesFor('The tablet supports stylus input or wireless charging.', info([{ text:'The tablet supports stylus input and wireless charging.', sources:[1] }]));
+  equal(conjunction.sources, [], 'and/or are not ignorable exact-match words');
+});
+
+test('FIXTURE two exact sentences tied to different sources remain fully source-backed', () => {
+  const twoFactInfo = info([
+    { text:'The tablet supports stylus input.', sources:[1] },
+    { text:'The tablet supports wireless charging.', sources:[2] }
+  ]);
+  const report = Sources.normaliseReport({ title:'Two facts', findings:[{
+    text:'The tablet supports stylus input. The tablet supports wireless charging.', label:'SOURCE-BACKED'
+  }] }, twoFactInfo, { now:() => new Date('2026-12-15T00:00:00Z') });
+  equal(report.findings[0].label, 'SOURCE-BACKED');
+  equal(report.findings[0].sourceNumbers, [1, 2]);
+  equal(report.findings[0].matchType, 'exact');
+  equal(report.verification.claimsTied, 1);
+});
+
+test('FIXTURE report verification separates source-backed from similar wording in every export', () => {
   const matchingInfo = info([
     { text:'The plan costs 5,100 rupees.', sources:[1] },
     { text:'Independent testing found the battery lasted through a full working day.', sources:[2] },
@@ -211,15 +278,30 @@ test('FIXTURE report verification exposes exact, contained and close match count
     { text:'Independent testing found the battery lasted through a full working day overall.', label:'SOURCE-BACKED' },
     { text:'Independent reviewers found battery performance robust during repeated daily testing.', label:'SOURCE-BACKED' }
   ] }, matchingInfo, { now:() => new Date('2026-12-15T00:00:00Z') });
-  equal(report.findings.map((claim) => claim.matchType), ['exact', 'contained', 'close']);
-  equal(report.verification.matchTypes, { exact:1, contained:1, close:1 });
-  const made = Canvas.generate({ format:'json', title:report.title, filename:'matcher-report.json', content:report });
-  ok(made.ok, 'report JSON should generate');
-  const check = made.verification.find((item) => item.id === 'report_claims');
+  equal(report.findings.map((claim) => claim.matchType), ['exact', 'contained', undefined]);
+  equal(report.findings.map((claim) => claim.label), ['SOURCE-BACKED', 'SOURCE-BACKED', 'INFERENCE']);
+  equal(report.findings[2].similarTo, [{ sourceNumbers:[3], matchType:'close' }]);
+  equal(report.verification.matchTypes, { exact:1, contained:1 });
+  equal(report.verification.claimsTied, 2);
+  equal(report.verification.claimsSimilar, 1);
+  equal(report.verification.claimsTied + report.verification.claimsSimilar + report.verification.claimsDowngraded + report.verification.claimsOther, report.verification.claimsTotal);
+  let check;
+  for (const format of ['pdf', 'docx', 'md', 'txt', 'json']) {
+    const made = Canvas.generate({ format, title:report.title, filename:`matcher-report.${format}`, content:report });
+    ok(made.ok, `${format} report should generate`);
+    let visible = '';
+    if (format === 'pdf') visible = Canvas._inspectPdf(made.bytes).text;
+    else if (format === 'docx') visible = Buffer.from(Canvas._unzipOwn(made.bytes)['word/document.xml']).toString('utf8');
+    else visible = Buffer.from(made.bytes).toString('utf8');
+    ok(/Similar wording to source 3; check the source/i.test(visible), `${format} should expose review-only similarity`);
+    ok(!/Source-backed 3/i.test(visible), `${format} must not present source 3 as support`);
+    if (format === 'json') check = made.verification.find((item) => item.id === 'report_claims');
+  }
+  const preview = Canvas.previewHtml(report);
+  ok(/Similar wording to source 3; check the source/i.test(preview), 'report card should expose review-only similarity');
   ok(check, 'report claim verification card should exist');
-  ok(/1 exact, 1 contained, 1 close/.test(check.label), check && check.label);
-  ok(/wording overlap, not an exact quote/i.test(check.detail), check && check.detail);
-  ok(/"matchType": "close"/.test(Buffer.from(made.bytes).toString('utf8')), 'JSON export should retain match provenance');
+  ok(/2 source-backed \(1 exact, 1 contained\), 1 similar wording \(needs checking\)/.test(check.label), check && check.label);
+  ok(/Similar wording is not source-backed or a quote/i.test(check.detail), check && check.detail);
 });
 
 test('FIXTURE offline calibration checker redacts credentials and URL queries', () => {

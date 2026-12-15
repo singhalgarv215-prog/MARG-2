@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, '..');
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'marg-canvas-validation-'));
 const reviewPng = path.join(root, 'reviews', 'canvas-sample-pdf-page1.png');
 const raggedReviewPng = path.join(root, 'reviews', 'canvas-ragged-table-page1.png');
-const reportReviewPng = path.join(root, 'reviews', 'research-report-partial-page1.png');
+const reportReviewPng = path.join(root, 'reviews', 'research-report-similar-page1.png');
 let failed = false;
 
 function has(command) {
@@ -89,7 +89,9 @@ const reportInfo = {
     { text: 'Both returned sources report Plan A costs less in the first year.', sources: [1, 2] },
     { text: 'One estimate puts maintenance at 100 dollars per year.', sources: [1] },
     { text: 'Another estimate puts maintenance at 180 dollars per year.', sources: [2] },
-    { text: 'The Pixel 9a has a 5100 mAh battery.', sources: [1] }
+    { text: 'The Pixel 9a has a 5100 mAh battery.', sources: [1] },
+    { text: 'Independent testing found the battery lasted through a full working day.', sources: [2] },
+    { text: 'The tablet supports stylus input and wireless charging on the latest firmware.', sources: [1] }
   ]
 };
 const researchReport = Sources.normaliseReport({
@@ -98,6 +100,8 @@ const researchReport = Sources.normaliseReport({
   bottomLine: [{ text: 'Both returned sources report Plan A costs less in the first year.', label: 'CONFLICTING' }],
   findings: [
     { text: 'The Pixel 9a has a 5100 mAh battery. It is the best phone ever made.', label: 'SOURCE-BACKED' },
+    { text: 'Independent testing found the battery lasted through a full working day overall.', label: 'SOURCE-BACKED' },
+    { text: 'The phone supports stylus input and wireless charging on the latest firmware.', label: 'SOURCE-BACKED' },
     { text: 'Confirm the final quote before deciding.', label: 'INFERENCE' }
   ],
   comparison: { columns: ['Option', 'Evidence'], rows: [[{ text: 'Plan A', label: 'INFERENCE' }, { text: 'Both returned sources report Plan A costs less in the first year.', label: 'SOURCE-BACKED' }]] },
@@ -115,8 +119,8 @@ for (const format of ['pdf', 'docx', 'txt', 'md', 'json']) files[format] = write
 for (const format of ['xlsx', 'csv']) files[format] = write(`canvas-sample.${format}`, { format, title: 'MARG Canvas sheet', filename: `canvas-sample.${format}`, content: workbook });
 files.raggedPdf = write('canvas-ragged-table.pdf', { format: 'pdf', title: 'Ragged table', filename: 'canvas-ragged-table.pdf', content: raggedTable });
 files.handbookPdf = write('canvas-180-block-handbook.pdf', { format: 'pdf', title: '180-block handbook', filename: 'canvas-180-block-handbook.pdf', content: handbook });
-files.reportPdf = write('research-report-partial.pdf', { format: 'pdf', title: researchReport.title, filename: 'research-report-partial.pdf', content: researchReport });
-files.reportDocx = write('research-report-partial.docx', { format: 'docx', title: researchReport.title, filename: 'research-report-partial.docx', content: researchReport });
+files.reportPdf = write('research-report-similar.pdf', { format: 'pdf', title: researchReport.title, filename: 'research-report-similar.pdf', content: researchReport });
+files.reportDocx = write('research-report-similar.docx', { format: 'docx', title: researchReport.title, filename: 'research-report-similar.docx', content: researchReport });
 
 if (files.pdf) {
   run('pdfinfo', [files.pdf], 'pdfinfo canvas-sample.pdf');
@@ -168,23 +172,23 @@ if (files.handbookPdf) {
 }
 
 if (files.reportPdf) {
-  run('pdfinfo', [files.reportPdf], 'pdfinfo research-report-partial.pdf');
-  const extracted = run('pdftotext', ['-layout', files.reportPdf, '-'], 'pdftotext research-report-partial.pdf');
-  if (extracted && (!/Source-backed 1,2/i.test(extracted.stdout || '') || !/Conflicting 1,2/i.test(extracted.stdout || '') || !/Partly tied: 1 of 2 sentences/i.test(extracted.stdout || '') || !/Pixel 9a has a 5100 mAh battery/i.test(extracted.stdout || '') || !/100 dollars per year/i.test(extracted.stdout || '') || !/180 dollars per year/i.test(extracted.stdout || '') || !/Searched on 2026-12-15/i.test(extracted.stdout || ''))) {
+  run('pdfinfo', [files.reportPdf], 'pdfinfo research-report-similar.pdf');
+  const extracted = run('pdftotext', ['-layout', files.reportPdf, '-'], 'pdftotext research-report-similar.pdf');
+  if (extracted && (!/Source-backed 1,2/i.test(extracted.stdout || '') || !/Conflicting 1,2/i.test(extracted.stdout || '') || !/Partly tied: 1 of 2 sentences/i.test(extracted.stdout || '') || !/Similar wording to source 1; check the source/i.test(extracted.stdout || '') || !/full working day overall/i.test(extracted.stdout || '') || !/Pixel 9a has a 5100 mAh battery/i.test(extracted.stdout || '') || !/100 dollars per year/i.test(extracted.stdout || '') || !/180 dollars per year/i.test(extracted.stdout || '') || !/Searched on 2026-12-15/i.test(extracted.stdout || ''))) {
     failed = true;
-    console.log('FAIL research-report text: agreement, partial tie, conflict, or app search date was absent');
+    console.log('FAIL research-report text: exact, contained, similar, partial, conflict, or app search date was absent');
   }
   if (has('pdftoppm')) {
-    const prefix = path.join(output, 'research-report-partial-page');
+    const prefix = path.join(output, 'research-report-similar-page');
     const rendered = spawnSync('pdftoppm', ['-f', '1', '-singlefile', '-png', '-r', '120', files.reportPdf, prefix], { encoding: 'utf8' });
     if (rendered.status === 0 && fs.existsSync(`${prefix}.png`)) {
       fs.copyFileSync(`${prefix}.png`, reportReviewPng);
-      console.log(`PASS pdftoppm research-report-partial.pdf: wrote ${reportReviewPng}`);
+      console.log(`PASS pdftoppm research-report-similar.pdf: wrote ${reportReviewPng}`);
     } else {
       failed = true;
-      console.log(`FAIL pdftoppm research-report-partial.pdf: ${String(rendered.stderr || rendered.stdout).trim()}`);
+      console.log(`FAIL pdftoppm research-report-similar.pdf: ${String(rendered.stderr || rendered.stdout).trim()}`);
     }
-  } else console.log('SKIPPED: pdftoppm (render research report partial page 1)');
+  } else console.log('SKIPPED: pdftoppm (render research report similar page 1)');
 }
 
 if (has('python3')) {

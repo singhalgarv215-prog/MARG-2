@@ -123,7 +123,7 @@
 
   function mergePayloads(){return infoPayload(mergeInfos(Array.prototype.map.call(arguments,parse)));}
 
-  var MATCH_STOP_WORDS={a:1,an:1,and:1,are:1,as:1,at:1,be:1,by:1,for:1,from:1,has:1,have:1,in:1,is:1,it:1,of:1,on:1,or:1,that:1,the:1,their:1,this:1,to:1,was:1,were:1,with:1};
+  var MATCH_STOP_WORDS={a:1,an:1,and:1,are:1,as:1,at:1,be:1,by:1,for:1,from:1,has:1,have:1,in:1,is:1,it:1,of:1,on:1,or:1,that:1,the:1,their:1,this:1,to:1,was:1,were:1,with:1},EXACT_IGNORABLE_WORDS={a:1,an:1,the:1};
   var MATCH_FILLER_WORDS={also:1,overall:1},MAX_LCS_WORDS=200;
   var ANTONYM_PAIRS=[['faster','slower'],['better','worse'],['bigger','smaller'],['larger','smaller'],['greater','fewer'],['greater','lesser'],['increase','decrease'],['rise','fall'],['gain','loss'],['up','down'],['above','below'],['easier','harder'],['cheaper','costlier'],['cheaper','pricier'],['stronger','weaker'],['safe','unsafe'],['good','bad'],['well','badly'],['well','poorly'],['pass','fail'],['improve','worsen'],['true','false'],['allowed','banned'],['allowed','prohibited'],['high','low'],['early','late'],['always','sometimes'],['always','never'],['always','rarely'],['all','some'],['all','none'],['only','also'],['must','may'],['must','can'],['will','might'],['will','may'],['will','could']],ANTONYMS={};
   ANTONYM_PAIRS.forEach(function(pair){(ANTONYMS[pair[0]]||(ANTONYMS[pair[0]]={}))[pair[1]]=true;(ANTONYMS[pair[1]]||(ANTONYMS[pair[1]]={}))[pair[0]]=true;});
@@ -154,6 +154,9 @@
   function sameStrength(a,b){return sameList(a.strengths,b.strengths);}
   /* These deterministic guards are a safety net against false ties, not proof that two sentences mean the same thing. */
   function semanticGuardsPass(a,b){return sameNumbers(a,b)&&sameNegations(a,b)&&sameComparisons(a,b)&&sameStrength(a,b)&&!hasAntonymFlip(a,b);}
+  function inflectionBases(token){var value=semanticToken(token),out=[value];function add(candidate){if(candidate&&candidate.length>=4&&out.indexOf(candidate)===-1)out.push(candidate);}if(/ies$/.test(value))add(value.slice(0,-3)+'y');if(/ing$/.test(value)){add(value.slice(0,-3));add(value.slice(0,-3)+'e');}if(/ed$/.test(value)){add(value.slice(0,-2));add(value.slice(0,-1));}if(/es$/.test(value))add(value.slice(0,-2));if(/s$/.test(value)&&!/ss$/.test(value))add(value.slice(0,-1));return out;}
+  function sameInflectionStem(left,right){var a=inflectionBases(left),b=inflectionBases(right);return a.some(function(value){return b.indexOf(value)!==-1;});}
+  function exactEquivalent(a,b){var left=a.tokens.filter(function(token){return !EXACT_IGNORABLE_WORDS[token];}),right=b.tokens.filter(function(token){return !EXACT_IGNORABLE_WORDS[token];});return left.length===right.length&&left.every(function(token,index){return sameInflectionStem(token,right[index]);});}
   function splitClaimSentences(value){var source=String(value==null?'':value).slice(0,MAX_MATCH_CHARS),out=[],start=0;for(var i=0;i<source.length;i++){var character=source.charAt(i),decimal=character==='.'&&/\d/.test(source.charAt(i-1))&&/\d/.test(source.charAt(i+1));if((/[!?;]/.test(character)||character==='\n'||character==='.'&&!decimal)){var sentence=source.slice(start,character==='\n'?i:i+1).trim();if(sentence)out.push(sentence);start=i+1;}}var tail=source.slice(start).trim();if(tail)out.push(tail);return out;}
   function containedMatch(a,b){if(b.normalised.indexOf(a.normalised)!==-1&&a.normalised.length>=25&&a.wordCount>=5)return true;if(a.normalised.indexOf(b.normalised)===-1||b.normalised.length<25||b.wordCount<5)return false;var at=a.normalised.indexOf(b.normalised),remaining=(a.normalised.slice(0,at)+' '+a.normalised.slice(at+b.normalised.length)).trim(),extra=evidenceTokens(remaining);return extra.length<=2&&extra.every(function(token){return MATCH_FILLER_WORDS[token];});}
   function lcsLength(a,b){var previous=new Array(b.length+1).fill(0),current=new Array(b.length+1).fill(0);for(var i=1;i<=a.length;i++){for(var j=1;j<=b.length;j++)current[j]=a[i-1]===b[j-1]?previous[j-1]+1:Math.max(previous[j],current[j-1]);var swap=previous;previous=current;current=swap;current.fill(0);}return previous[b.length];}
@@ -161,7 +164,7 @@
     var a=evidenceShape(claim),b=evidenceShape(segment);
     if(splitClaimSentences(claim).length>1)return{matched:false,matchType:null};
     if(!a.normalised||!b.normalised||Math.min(a.tokens.length,b.tokens.length)<2||Math.min(a.normalised.length,b.normalised.length)<8||!semanticGuardsPass(a,b))return{matched:false,matchType:null};
-    if(a.normalised===b.normalised)return{matched:true,matchType:'exact'};
+    if(a.normalised===b.normalised||exactEquivalent(a,b))return{matched:true,matchType:'exact'};
     if(containedMatch(a,b))return{matched:true,matchType:'contained'};
     if(a.content.length>=6&&b.content.length>=6&&a.content.length<=MAX_LCS_WORDS&&b.content.length<=MAX_LCS_WORDS){var orderRatio=lcsLength(a.content,b.content)/Math.max(a.content.length,b.content.length);if(orderRatio>=0.85)return{matched:true,matchType:'close'};}
     return{matched:false,matchType:null};
@@ -172,27 +175,29 @@
     return text.replace(/(?:https?:\/\/|javascript:)[^\s<>"']+/gi,function(url){var trimmed=url.replace(/[),.;!?]+$/,'');return allowed[trimmed]?trimmed:'[link omitted: not returned by search]';});
   }
   function supportMatchesFor(text,info){
-    var ids=[],matches=[],best=null,rank={exact:3,contained:2,close:1};
-    (info&&info.supports||[]).slice(0,MAX_MATCH_SUPPORTS).forEach(function(support){var result=evidenceMatch(text,support.text);if(!result.matched)return;var supportIds=[];(support.sources||[]).forEach(function(id){if(id>=1&&id<=(info.sources||[]).length&&supportIds.indexOf(id)===-1){supportIds.push(id);if(ids.indexOf(id)===-1)ids.push(id);}});if(!supportIds.length)return;matches.push({sourceNumbers:supportIds.sort(function(a,b){return a-b;}),matchType:result.matchType});if(!best||rank[result.matchType]>rank[best])best=result.matchType;});
-    return{sources:ids.sort(function(a,b){return a-b;}),matchType:best,matches:matches};
+    var ids=[],similarIds=[],matches=[],similarMatches=[],best=null,rank={exact:2,contained:1};
+    (info&&info.supports||[]).slice(0,MAX_MATCH_SUPPORTS).forEach(function(support){var result=evidenceMatch(text,support.text);if(!result.matched)return;var supportIds=[];(support.sources||[]).forEach(function(id){if(id>=1&&id<=(info.sources||[]).length&&supportIds.indexOf(id)===-1)supportIds.push(id);});if(!supportIds.length)return;supportIds.sort(function(a,b){return a-b;});if(result.matchType==='close'){supportIds.forEach(function(id){if(similarIds.indexOf(id)===-1)similarIds.push(id);});similarMatches.push({sourceNumbers:supportIds,matchType:'close'});return;}supportIds.forEach(function(id){if(ids.indexOf(id)===-1)ids.push(id);});matches.push({sourceNumbers:supportIds,matchType:result.matchType});if(!best||rank[result.matchType]>rank[best])best=result.matchType;});
+    return{sources:ids.sort(function(a,b){return a-b;}),matchType:best,matches:matches,similarSources:similarIds.sort(function(a,b){return a-b;}),similarMatches:similarMatches};
   }
   function supportIdsFor(text,info){return supportMatchesFor(text,info).sources;}
   function normaliseClaim(input,info,stats,allowed){
-    var source=typeof input==='string'?{text:input,label:'INFERENCE'}:(input&&typeof input==='object'?input:{}),raw=oneLine(source.text,4000),requested=oneLine(source.label,40).toUpperCase(),sentences=splitClaimSentences(source.text),sentenceMatches=sentences.map(function(sentence){return{sentence:sentence,match:supportMatchesFor(sentence,info)};}),partial=sentenceMatches.length>1?sentenceMatches.filter(function(item){return item.match.sources.length;}):[],matched=partial.length===sentenceMatches.length&&partial.length?{sources:[],matchType:null,matches:[]}:supportMatchesFor(raw,info),ids,label,down=false,reason='',rank={exact:3,contained:2,close:1};
+    var source=typeof input==='string'?{text:input,label:'INFERENCE'}:(input&&typeof input==='object'?input:{}),raw=oneLine(source.text,4000),requested=oneLine(source.label,40).toUpperCase(),sentences=splitClaimSentences(source.text),sentenceMatches=sentences.map(function(sentence){return{sentence:sentence,match:supportMatchesFor(sentence,info)};}),partial=sentenceMatches.length>1?sentenceMatches.filter(function(item){return item.match.sources.length;}):[],matched=partial.length===sentenceMatches.length&&partial.length?{sources:[],matchType:null,matches:[],similarMatches:[]}:supportMatchesFor(raw,info),ids,label,down=false,reason='',rank={exact:2,contained:1},similarTo=[];
     if(partial.length===sentenceMatches.length&&partial.length){partial.forEach(function(item){item.match.sources.forEach(function(id){if(matched.sources.indexOf(id)===-1)matched.sources.push(id);});if(!matched.matchType||rank[item.match.matchType]<rank[matched.matchType])matched.matchType=item.match.matchType;});matched.sources.sort(function(a,b){return a-b;});}
     ids=matched.sources;
+    if(!ids.length){var candidates=[];(matched.similarMatches||[]).forEach(function(item){candidates.push(item);});sentenceMatches.forEach(function(item){(item.match.similarMatches||[]).forEach(function(match){candidates.push(match);});});var similarSeen={};candidates.forEach(function(item){var sourceNumbers=(item.sourceNumbers||[]).slice().sort(function(a,b){return a-b;}),key=sourceNumbers.join(',');if(sourceNumbers.length&&!similarSeen[key]){similarSeen[key]=true;similarTo.push({sourceNumbers:sourceNumbers,matchType:'close'});}});}
     if(requested==='CONFLICTING'){
       if(ids.length)label='SOURCE-BACKED';else{label='INFERENCE';down=true;reason='Conflict labels require separately sourced structural positions.';}
     }else if(ids.length){label='SOURCE-BACKED';}
-    else if(requested==='SOURCE-BACKED'){label='INFERENCE';down=true;reason='No deterministic claim tie to a returned source.';}
+    else if(requested==='SOURCE-BACKED'){label='INFERENCE';down=true;reason=similarTo.length?'Only similar wording was found; check the returned source before treating this claim as supported.':'No deterministic claim tie to a returned source.';}
     else if(['FROM YOU','INFERENCE','UNKNOWN'].indexOf(requested)!==-1)label=requested;
     else label='INFERENCE';
     if(partial.length&&partial.length<sentenceMatches.length){label=['FROM YOU','UNKNOWN'].indexOf(requested)!==-1?requested:'INFERENCE';ids=[];stats.partlyTied+=1;stats.partialSentencesTied+=partial.length;stats.partialSentencesTotal+=sentenceMatches.length;if(requested==='SOURCE-BACKED'||requested==='CONFLICTING'){down=true;reason='Only part of this multi-sentence claim tied to returned source data.';}}
-    if(label==='SOURCE-BACKED'){stats.tied+=1;if(matched.matchType)stats.matchTypes[matched.matchType]+=1;}
+    if(label==='SOURCE-BACKED'){stats.tied+=1;if(matched.matchType)stats.matchTypes[matched.matchType]+=1;}else if(similarTo.length&&!partial.length)stats.similar+=1;else if(down)stats.classifiedDowngraded+=1;else stats.other+=1;
     if(down)stats.downgraded+=1;
     stats.total+=1;
     var out={text:cleanClaimText(raw,allowed),label:label,sourceNumbers:label==='SOURCE-BACKED'?ids:[]};
     if(label==='SOURCE-BACKED'&&matched.matchType)out.matchType=matched.matchType;
+    if(label!=='SOURCE-BACKED'&&similarTo.length){out.similarTo=similarTo;out.similarNote=similarTo.map(function(item){var sourceNumbers=item.sourceNumbers||[];return'Similar wording to source'+(sourceNumbers.length===1?' ':'s ')+sourceNumbers.join(', ')+'; check the source.';}).join(' ');}
     if(partial.length&&partial.length<sentenceMatches.length){out.sentenceCount=sentenceMatches.length;out.partialTies=partial.map(function(item){return{sentence:cleanClaimText(item.sentence,allowed),sourceNumbers:item.match.sources,matchType:item.match.matchType};});}
     if(down){out.downgraded=true;out.downgradeReason=reason;}
     return out;
@@ -207,12 +212,12 @@
     return{topic:topic,label:confirmed?'CONFLICTING':'INFERENCE',sourceNumbers:confirmed?all:[],positions:normalised,note:note};
   }
   function normaliseReport(model,info,options){
-    options=options||{};info=mergeInfos([info||{queries:[],sources:[],supports:[]}]);var stats={total:0,tied:0,partlyTied:0,partialSentencesTied:0,partialSentencesTotal:0,downgraded:0,matchTypes:{exact:0,contained:0,close:0}},allowed=returnedUrlSet(info),comparison=null;
+    options=options||{};info=mergeInfos([info||{queries:[],sources:[],supports:[]}]);var stats={total:0,tied:0,similar:0,classifiedDowngraded:0,other:0,partlyTied:0,partialSentencesTied:0,partialSentencesTotal:0,downgraded:0,matchTypes:{exact:0,contained:0}},allowed=returnedUrlSet(info),comparison=null;
     if(model&&model.comparison&&Array.isArray(model.comparison.rows))comparison={columns:(Array.isArray(model.comparison.columns)?model.comparison.columns:[]).slice(0,10).map(function(value){return oneLine(value,120);}),rows:model.comparison.rows.slice(0,20).map(function(row){return(Array.isArray(row)?row:[]).slice(0,10).map(function(cell){return normaliseClaim(cell,info,stats,allowed);});})};
     var now=typeof options.now==='function'?options.now():new Date(),date;
     try{date=new Date(now).toISOString().slice(0,10);}catch(_e){date=new Date().toISOString().slice(0,10);}
     var report={kind:'report',title:oneLine(model&&model.title||'Research report',180)||'Research report',question:oneLine(model&&model.question,1000),bottomLine:claimList(model&&model.bottomLine,3,info,stats,allowed),findings:claimList(model&&model.findings,30,info,stats,allowed),comparison:comparison,conflicts:(Array.isArray(model&&model.conflicts)?model.conflicts:[]).slice(0,10).map(function(item){return normaliseConflict(item,info,stats,allowed);}),unknown:claimList(model&&model.unknown,10,info,stats,allowed),assumptions:(Array.isArray(model&&model.assumptions)?model.assumptions:[]).slice(0,10).map(function(value){return cleanClaimText(value,allowed);}),nextStep:cleanClaimText(model&&model.nextStep,allowed),sources:info.sources.map(function(source,index){return{number:index+1,title:source.title,site:hostOf(source),uri:source.uri};}),searchesRun:info.queries.slice(),searchedOn:date,verification:null};
-    report.verification={claimsTied:stats.tied,claimsPartlyTied:stats.partlyTied,claimsTotal:stats.total,partialSentencesTied:stats.partialSentencesTied,partialSentencesTotal:stats.partialSentencesTotal,downgraded:stats.downgraded,matchTypes:stats.matchTypes,zeroSources:!report.sources.length,linksLiveChecked:false,meaning:'Source-backed means according to returned search data, not established truth.'};
+    report.verification={claimsTied:stats.tied,claimsSimilar:stats.similar,claimsDowngraded:stats.classifiedDowngraded,claimsOther:stats.other,claimsPartlyTied:stats.partlyTied,claimsTotal:stats.total,partialSentencesTied:stats.partialSentencesTied,partialSentencesTotal:stats.partialSentencesTotal,downgraded:stats.downgraded,matchTypes:stats.matchTypes,zeroSources:!report.sources.length,linksLiveChecked:false,meaning:'Source-backed means exact or contained wording tied to returned search data. Similar wording needs checking.'};
     return report;
   }
   function fileName(value){var slug=oneLine(value,80).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');return(slug||'research-report')+'.pdf';}
