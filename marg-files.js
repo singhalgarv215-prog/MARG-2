@@ -138,7 +138,7 @@
   function checkReply(reply, set) {
     var files = set && set.files || [], issues = [], text = typeof reply === 'string' ? reply : '';
     if (!files.length || !text) return { issues: issues };
-    var count = files.length, seen = {}, re = /\bfiles?\s+(\d{1,3}(?:\s*(?:,|and|&)\s*\d{1,3})*)/gi, m;
+    var count = files.length, seen = {}, re = /\bfiles?\s+(\d{1,3}(?!\d)(?:\s*(?:,|and|&)\s*\d{1,3}(?!\d))*)(?!\s*(?:[kmgt]b\b|bytes?\b|%|px\b))/gi, m;
     while ((m = re.exec(text))) {
       (m[1].match(/\d{1,3}/g) || []).forEach(function (d) {
         var n = Number(d);

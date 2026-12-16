@@ -141,6 +141,16 @@ set = F.create();
 F.addFile(set, { name: 'long.txt', text: 'start text. ' + 'x'.repeat(200000) });
 r = F.checkReply('File 1 says "the secret clause is on page nine of this contract".', set);
 check(r.issues[0].type === 'quote_not_found' && /only part|part of/i.test(F.describeIssue(r.issues[0], set)), 'for a file cut at load the flag says only part of it was read');
+// review fix: years, sizes and other numbers after the word "file" are not file citations
+{
+  const two = F.create(); F.addFile(two, { name: 'a.txt', text: 'alpha' }); F.addFile(two, { name: 'b.txt', text: 'beta' });
+  eq(F.checkReply('In file 2024 results, revenue grew.', two).issues, [], 'a year after "file" is not a missing-file citation');
+  eq(F.checkReply('The file 10 MB limit applies, and the file 3% share too.', two).issues, [], 'a size or percentage after "file" is not a citation');
+  check(F.checkReply('File 7 says so.', two).issues.length === 1, 'a real out-of-range citation is still flagged');
+  check(F.checkReply('Files 1 and 9 agree.', two).issues.some((i) => i.file === 9), 'a list citation still flags the missing file');
+  eq(F.checkReply('Files 1 and 2 agree.', two).issues, [], 'valid list citations are quiet');
+}
+
 // speed
 const t0 = Date.now();
 set = F.create();

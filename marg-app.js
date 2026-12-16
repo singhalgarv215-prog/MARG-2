@@ -9735,7 +9735,8 @@ async function ingestMargDataFile(file) {
 }
 /* Several files in one chat: a working set of up to 5 documents held in the browser, answered across with "File N" citations.
  * Same validity rule as the data file: a new chat, another goal or a cleared history drops it, with a message. */
-var margFilesSet = null, margFilesMeta = null, margFilesNotes = {}, margFilesNoteCount = 0;
+var margFilesSet = null, margFilesMeta = null, margFilesNotes = {}, margFilesNoteCount = 0, margFilesSentSig = '';
+function margFilesSignature() { return margFilesSet && margFilesSet.files ? margFilesSet.files.map(function(f) { return f.id + ':' + f.n; }).join(',') : ''; }
 function margFilesEscape(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function margFilesHtmlToText(html) {
   var s = String(html), lower = s.toLowerCase(), out = [], i = 0, n = s.length;
@@ -9800,6 +9801,7 @@ function margFilesBlockForModel(question) {
   if (!margFilesCount() || !window.MargFiles || !margFilesValidate()) return '';
   var prepared = window.MargFiles.prepare(margFilesSet, question);
   margFilesMeta.report = prepared.report;
+  margFilesSentSig = margFilesSignature();
   renderMargFilesCard();
   return prepared.text;
 }
@@ -9832,6 +9834,8 @@ function margFilesReplyNoteHtml(text) {
   text = String(text || '');
   if (Object.prototype.hasOwnProperty.call(margFilesNotes, text)) return margFilesNotes[text];
   var html = '';
+  /* A reply is only checked against the files it was written for. If files were added, removed or renumbered since the last send, say nothing rather than check against the wrong numbering. */
+  if (margFilesCount() && margFilesSentSig && margFilesSentSig !== margFilesSignature()) return '';
   if (margFilesCount() && window.MargFiles && margFilesValidate()) {
     var result = window.MargFiles.checkReply(text, margFilesSet);
     if (result.issues.length) html = '<div class="marg-files-note" role="note"><strong>Check this against your files:</strong><ul>' + result.issues.slice(0, 5).map(function(issue) { return '<li>' + margFilesEscape(window.MargFiles.describeIssue(issue, margFilesSet)) + '</li>'; }).join('') + '</ul></div>';
@@ -10035,6 +10039,7 @@ function trimHistoryForGroundedRequest(requestHistory) {
   // turns makes Google Search grounding slower without improving the lookup.
   if (history.length <= 6) return history;
   var sliced = history.slice(-6);
+  var pinned = history.filter(function(item, idx) { return idx < history.length - 6 && item && item.role === 'user' && typeof item.content === 'string' && item.content.indexOf('FILES ATTACHED BY THE USER (') === 0; });
   var cut = history.length - 6;
   var supplyAt = -1;
   for (var i = cut - 1; i >= Math.max(0, cut - 8); i--) {
@@ -10044,7 +10049,9 @@ function trimHistoryForGroundedRequest(requestHistory) {
     var hasImage = Array.isArray(item.parts) && item.parts.some(function(part) { return part && part.inlineData; });
     if (hasImage || text.length > 280) supplyAt = i;
   }
-  return supplyAt === -1 ? sliced : history.slice(supplyAt);
+  var kept = supplyAt === -1 ? sliced : history.slice(supplyAt);
+  // The attached-files block is pinned: dropping it would leave the card saying a file was read when the AI never saw it.
+  return pinned.length && kept.indexOf(pinned[0]) === -1 ? pinned.concat(kept) : kept;
 }
 
 function getImageAnalysisDirective(attachments) {

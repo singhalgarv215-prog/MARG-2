@@ -131,6 +131,33 @@ run(c, 'clearMargFiles()');
 check(run(c, "margFilesReplyNoteHtml('According to File 9 the treaty failed.')") === '', 'with no files nothing is checked');
 check(run(c, "margFilesReplyNoteHtml('According to File 9 the treaty failed.')") === '', 'and that stays quiet if the same text is rendered again');
 
+// ---------- review fixes: notes follow the numbering the reply was written for ----------
+{
+  const d = sandbox();
+  await run(d, 'ingestMargFile')(file('one.txt', 'First file text about harbours.'));
+  await run(d, 'ingestMargFile')(file('two.txt', 'Second file text about ships.'));
+  await run(d, 'ingestMargFile')(file('three.txt', 'Third file text about tides.'));
+  run(d, "margFilesBlockForModel('tides')");
+  check(run(d, "margFilesReplyNoteHtml('File 3 says tides matter, and File 8 agrees.')") !== '', 'a reply written for three files is checked against three files');
+  const fid = run(d, 'margFilesSet.files[2].id');
+  run(d, 'margFilesRemove(' + JSON.stringify(fid) + ')');
+  check(run(d, "margFilesReplyNoteHtml('File 3 is where I found the tide table.')") === '', 'after a file is removed, a reply first shown later is not checked against the new numbering');
+  run(d, "margFilesBlockForModel('ships')");
+  check(run(d, "margFilesReplyNoteHtml('File 3 is where I found the tide table.')") !== '', 'after the next send, replies are checked against the current files again');
+}
+// ---------- review fix: the grounded-request trim keeps the files block ----------
+{
+  const d = sandbox();
+  const trimSrc = appSource.slice(appSource.indexOf('function trimHistoryForGroundedRequest'), appSource.indexOf('function getImageAnalysisDirective'));
+  const t = vm.runInNewContext(trimSrc + '; trimHistoryForGroundedRequest', {});
+  const hist = [{ role: 'user', content: 'FILES ATTACHED BY THE USER (1). block text' }];
+  for (let i = 0; i < 12; i++) hist.push({ role: i % 2 ? 'model' : 'user', content: 'turn ' + i });
+  const out = t(hist);
+  check(out[0].content.indexOf('FILES ATTACHED BY THE USER (') === 0 && out.length === 7, 'a long chat with web grounding still sends the files block, plus the last six turns');
+  const plain = t(hist.slice(1));
+  check(plain.length === 6, 'without a files block the trim is unchanged');
+}
+
 // ---------- wiring that cannot run in the stub (checked in the source) ----------
 const hist = appSource.slice(appSource.indexOf('function buildHistoryWithImageAttachment'), appSource.indexOf('function getImageAnalysisDirective'));
 check(/extras && extras\.margData \? margFilesBlockForModel\(userText\)/.test(hist) && /requestHistory\.unshift\(\{ role:'user', content:margFilesBlock \}\)/.test(hist), 'the main chat request adds the files block (and only when the request asks for attached material)');
