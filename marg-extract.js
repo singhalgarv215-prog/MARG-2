@@ -276,7 +276,21 @@
     try { return kind === 'docx' ? await extractDocx(bytes) : await extractPdf(bytes); }
     catch (_error) { return fail('unreadable_document'); }
   }
-  var api = { kindOf:kindOf, extractText:extractText, limits:{ maxFileBytes:MAX_FILE, maxEntries:MAX_ENTRIES, maxStreams:MAX_STREAMS } };
+  /* Reads named entries from a zip (used by the spreadsheet reader). Same size and ratio guards as DOCX reading. */
+  async function readZip(bytes, wanted) {
+    if (!(bytes instanceof Uint8Array) || !bytes.length) return fail('unreadable_document');
+    if (bytes.length > MAX_FILE) return fail('file_too_large');
+    var entries = readZipEntries(bytes); if (!entries) return fail('unreadable_document');
+    var files = {}, total = 0;
+    for (var i = 0; i < wanted.length; i++) {
+      var entry = entries[wanted[i]]; if (!entry) continue;
+      var result = await readEntry(bytes, entry); if (result.error) return fail(result.error);
+      total += result.data.length; if (total > MAX_TOTAL_OUT) return fail('document_too_large');
+      files[wanted[i]] = result.data;
+    }
+    return { ok:true, files:files, names:Object.keys(entries) };
+  }
+  var api = { kindOf:kindOf, extractText:extractText, readZip:readZip, limits:{ maxFileBytes:MAX_FILE, maxEntries:MAX_ENTRIES, maxStreams:MAX_STREAMS } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.MargExtract = api;
 })(typeof window !== 'undefined' ? window : globalThis);

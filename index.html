@@ -30,7 +30,8 @@
 <script defer src="/marg-memory-client.js?v=20261130-memory1"></script>
 <script defer src="/marg-memory-supabase.js?v=20261130-memory1"></script>
 <script defer src="/marg-decision-engine.js?v=20261206-slice1"></script>
-<script defer src="/marg-extract.js?v=20261208-extract"></script>
+<script defer src="/marg-extract.js?v=20261216-data1"></script>
+<script defer src="/marg-data.js?v=20261216-data1"></script>
 <script defer src="/marg-user-controls.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-observability.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-adult-gate.js?v=20261205-blueprint1"></script>
@@ -92,6 +93,7 @@ gtag('config', 'G-VZ0N5RH912');
 #attach-image-btn:hover{border-color:var(--gold);color:var(--gold);background:var(--gold-dim2);}
 #attach-image-btn:disabled{opacity:.35;cursor:not-allowed;transform:none;}
 #attach-image-btn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+#marg-data-card{margin:0 0 10px 48px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:10px 12px;max-width:430px;font-size:13px;line-height:1.45;}#marg-data-card[hidden]{display:none;}#marg-data-card .md-title{font-weight:600;margin-bottom:4px;overflow-wrap:anywhere;}#marg-data-card ul{margin:4px 0 6px 16px;padding:0;}#marg-data-card li{overflow-wrap:anywhere;}#marg-data-card .md-warn{color:var(--text2,inherit);}#marg-data-card label{display:flex;gap:6px;align-items:center;margin:6px 0;}#marg-data-card button{min-height:36px;padding:0 14px;background:transparent;color:var(--text);border:1px solid var(--border2);border-radius:8px;font:inherit;cursor:pointer;}#marg-data-card select{max-width:100%;min-height:36px;margin:4px 0;background:var(--surface);color:var(--text);border:1px solid var(--border2);border-radius:8px;}@media(max-width:600px){#marg-data-card{margin-left:0;max-width:100%;}}
 #image-attachment-preview{display:none;margin:0 0 10px 48px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:9px;max-width:430px;}
 #image-attachment-preview.visible{display:block;}
 .image-attachment-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;}
@@ -1339,6 +1341,7 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <section id="slash-tool-surface" aria-live="polite" hidden></section>
 <div id="messages"></div>
 <div id="input-area">
+<div id="marg-data-card" aria-live="polite" hidden></div>
 <div id="image-attachment-preview" aria-live="polite">
 <div class="image-attachment-header">
 <div class="image-attachment-title" id="image-attachment-title">Photos ready to send</div>
@@ -1347,7 +1350,7 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div id="image-attachment-list"></div>
 </div>
 <div id="input-row">
-<input id="image-upload-input" type="file" accept="image/*,.txt,.md,.csv,.json,.html,.htm,.pdf,.docx" multiple onchange="handleAttachmentSelection(event)" hidden>
+<input id="image-upload-input" type="file" accept="image/*,.txt,.md,.csv,.tsv,.xlsx,.json,.html,.htm,.pdf,.docx" multiple onchange="handleAttachmentSelection(event)" hidden>
 <button id="attach-image-btn" type="button" onclick="openImagePicker()" aria-label="Add photos or files" title="Add photos or reference files">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="4"/></svg>
 </button>
