@@ -32,6 +32,7 @@
 <script defer src="/marg-decision-engine.js?v=20261206-slice1"></script>
 <script defer src="/marg-extract.js?v=20261216-data1"></script>
 <script defer src="/marg-data.js?v=20261216-data1"></script>
+<script defer src="/marg-files.js?v=20261217-files1"></script>
 <script defer src="/marg-user-controls.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-observability.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-adult-gate.js?v=20261205-blueprint1"></script>
@@ -93,7 +94,7 @@ gtag('config', 'G-VZ0N5RH912');
 #attach-image-btn:hover{border-color:var(--gold);color:var(--gold);background:var(--gold-dim2);}
 #attach-image-btn:disabled{opacity:.35;cursor:not-allowed;transform:none;}
 #attach-image-btn svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
-#marg-data-card{margin:0 0 10px 48px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:10px 12px;max-width:430px;font-size:13px;line-height:1.45;}#marg-data-card[hidden]{display:none;}#marg-data-card .md-title{font-weight:600;margin-bottom:4px;overflow-wrap:anywhere;}#marg-data-card ul{margin:4px 0 6px 16px;padding:0;}#marg-data-card li{overflow-wrap:anywhere;}#marg-data-card .md-warn{color:var(--text2,inherit);}#marg-data-card label{display:flex;gap:6px;align-items:center;margin:6px 0;}#marg-data-card button{min-height:36px;padding:0 14px;background:transparent;color:var(--text);border:1px solid var(--border2);border-radius:8px;font:inherit;cursor:pointer;}#marg-data-card select{max-width:100%;min-height:36px;margin:4px 0;background:var(--surface);color:var(--text);border:1px solid var(--border2);border-radius:8px;}@media(max-width:600px){#marg-data-card{margin-left:0;max-width:100%;}}
+#marg-data-card{margin:0 0 10px 48px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:10px 12px;max-width:430px;font-size:13px;line-height:1.45;}#marg-data-card[hidden]{display:none;}#marg-data-card .md-title{font-weight:600;margin-bottom:4px;overflow-wrap:anywhere;}#marg-data-card ul{margin:4px 0 6px 16px;padding:0;}#marg-data-card li{overflow-wrap:anywhere;}#marg-data-card .md-warn{color:var(--text2,inherit);}#marg-data-card label{display:flex;gap:6px;align-items:center;margin:6px 0;}#marg-data-card button{min-height:36px;padding:0 14px;background:transparent;color:var(--text);border:1px solid var(--border2);border-radius:8px;font:inherit;cursor:pointer;}#marg-data-card select{max-width:100%;min-height:36px;margin:4px 0;background:var(--surface);color:var(--text);border:1px solid var(--border2);border-radius:8px;}@media(max-width:600px){#marg-data-card{margin-left:0;max-width:100%;}}#marg-files-card{margin:0 0 10px 48px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:10px 12px;max-width:430px;font-size:13px;line-height:1.45;}#marg-files-card[hidden]{display:none;}#marg-files-card .mf-title{font-weight:600;margin-bottom:4px;}#marg-files-card ul{margin:4px 0 0 16px;padding:0;}#marg-files-card li{overflow-wrap:anywhere;margin:4px 0;}#marg-files-card button{min-height:36px;padding:0 12px;background:transparent;color:var(--text);border:1px solid var(--border2);border-radius:8px;font:inherit;cursor:pointer;}.marg-files-note{margin-top:10px;padding:8px 10px;border:1px solid var(--border2);border-left:3px solid var(--gold-light,#c9a84c);border-radius:8px;font-size:13px;overflow-wrap:anywhere;}.marg-files-note ul{margin:4px 0 0 16px;padding:0;}@media(max-width:600px){#marg-files-card{margin-left:0;max-width:100%;}}
 #image-attachment-preview{display:none;margin:0 0 10px 48px;background:var(--surface2);border:1px solid var(--border2);border-radius:12px;padding:9px;max-width:430px;}
 #image-attachment-preview.visible{display:block;}
 .image-attachment-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;}
@@ -1342,6 +1343,7 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div id="messages"></div>
 <div id="input-area">
 <div id="marg-data-card" aria-live="polite" hidden></div>
+<div id="marg-files-card" aria-live="polite" hidden></div>
 <div id="image-attachment-preview" aria-live="polite">
 <div class="image-attachment-header">
 <div class="image-attachment-title" id="image-attachment-title">Photos ready to send</div>

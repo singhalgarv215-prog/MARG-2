@@ -1428,6 +1428,7 @@ function renderMentorStructuredText(text) {
     text = canvasPrepared.visibleText;
     canvasCards = (canvasPrepared.cards || []).join('');
   }
+  if (typeof margFilesReplyNoteHtml === 'function') canvasCards += margFilesReplyNoteHtml(String(text || ''));
   var visualBlocks = [];
   function hold(rendered) {
     if (!rendered) return '';
@@ -9493,11 +9494,12 @@ function showComposerStatus(message, type, persist) {
 
 function composerHasContent() {
   var input = document.getElementById('user-input');
-  return !!((input && input.value.trim()) || pendingImageAttachments.some(function(item) { return item && item.data; }));
+  return !!((input && input.value.trim()) || pendingImageAttachments.some(function(item) { return item && item.data; }) || (typeof margDataAttachment !== 'undefined' && margDataAttachment) || (typeof margFilesCount === 'function' && margFilesCount()));
 }
 
 function updateComposerControls() {
   if (typeof margDataValidate === 'function') margDataValidate();
+  if (typeof margFilesValidate === 'function') margFilesValidate();
   var input = document.getElementById('user-input');
   var sendButton = document.getElementById('send-btn');
   var attachButton = document.getElementById('attach-image-btn');
@@ -9731,6 +9733,113 @@ async function ingestMargDataFile(file) {
   margDataAttachment = { fileName:file.name || 'data file', tables:parsed.tables, index:0, warnings:parsed.warnings || [], sendSamples:true, history:conversationHistory, historyLength:conversationHistory.length, scopeKey:margDataScopeKey() };
   renderMargDataCard();
 }
+/* Several files in one chat: a working set of up to 5 documents held in the browser, answered across with "File N" citations.
+ * Same validity rule as the data file: a new chat, another goal or a cleared history drops it, with a message. */
+var margFilesSet = null, margFilesMeta = null, margFilesNotes = {}, margFilesNoteCount = 0;
+function margFilesEscape(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function margFilesHtmlToText(html) {
+  var s = String(html), lower = s.toLowerCase(), out = [], i = 0, n = s.length;
+  while (i < n) {
+    var lt = s.indexOf('<', i);
+    if (lt < 0) { out.push(s.slice(i)); break; }
+    out.push(s.slice(i, lt));
+    var gt = s.indexOf('>', lt);
+    if (gt < 0) { out.push(' ' + s.slice(lt + 1)); break; }
+    var named = /^<\/?(script|style)(?=[\s>\/])/.exec(lower.slice(lt, lt + 10));
+    if (named && lower.charAt(lt + 1) !== '/') {
+      var end = lower.indexOf('</' + named[1], gt);
+      if (end < 0) break;
+      var endGt = s.indexOf('>', end);
+      i = endGt < 0 ? n : endGt + 1; out.push(' '); continue;
+    }
+    out.push(' '); i = gt + 1;
+  }
+  return out.join('').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n');
+}
+async function margFilesReadText(file) {
+  if (file.size > 10 * 1024 * 1024) throw new Error('That file is too large. Choose one under 10 MB.');
+  var kind = window.MargExtract ? window.MargExtract.kindOf(file.name, file.type) : '';
+  if (kind) {
+    var extracted = await window.MargExtract.extractText({ name:file.name, mimeType:file.type, bytes:new Uint8Array(await file.arrayBuffer()) });
+    if (!extracted || !extracted.ok) throw new Error(margExtractionMessage(extracted && extracted.error));
+    return extracted.text;
+  }
+  if (!/\.(?:txt|md|markdown|json|html?)$/i.test(file.name || '') && !/^text\//i.test(file.type || '')) throw new Error('Marg can read TXT, Markdown, JSON, HTML, DOCX and text-based PDF files.');
+  var raw = await file.text();
+  return /\.html?$/i.test(file.name || '') ? margFilesHtmlToText(raw) : raw;
+}
+function margFilesValidate() {
+  if (!margFilesSet) return true;
+  var a = margFilesMeta;
+  if (a && a.history === conversationHistory && conversationHistory.length >= a.historyLength && a.scopeKey === margDataScopeKey()) return true;
+  clearMargFiles();
+  if (typeof showComposerStatus === 'function') showComposerStatus('The attached files belonged to a different chat, so they were removed. Attach them again here if you need them.', 'info', true);
+  return false;
+}
+function clearMargFiles() { margFilesSet = null; margFilesMeta = null; renderMargFilesCard(); }
+function margFilesRemove(id) {
+  if (!margFilesSet || !window.MargFiles) return;
+  window.MargFiles.removeFile(margFilesSet, id);
+  if (margFilesMeta) margFilesMeta.report = [];
+  if (!margFilesSet.files.length) clearMargFiles(); else renderMargFilesCard();
+  if (typeof updateComposerControls === 'function') updateComposerControls();
+}
+function margFilesCount() { return margFilesSet && margFilesSet.files ? margFilesSet.files.length : 0; }
+async function ingestMargFile(file) {
+  if (!window.MargFiles) throw new Error('Reading several files is not available right now.');
+  margFilesValidate();
+  var text = await margFilesReadText(file);
+  if (!margFilesSet) { margFilesSet = window.MargFiles.create(); margFilesMeta = { history:conversationHistory, historyLength:conversationHistory.length, scopeKey:margDataScopeKey(), report:[] }; }
+  var added = window.MargFiles.addFile(margFilesSet, { name:file.name, text:text, kind:'text' });
+  if (!added.ok) { if (!margFilesSet.files.length) { margFilesSet = null; margFilesMeta = null; } throw new Error(added.message); }
+  margFilesMeta.report = [];
+  renderMargFilesCard();
+  return added.file;
+}
+function margFilesBlockForModel(question) {
+  if (!margFilesCount() || !window.MargFiles || !margFilesValidate()) return '';
+  var prepared = window.MargFiles.prepare(margFilesSet, question);
+  margFilesMeta.report = prepared.report;
+  renderMargFilesCard();
+  return prepared.text;
+}
+function renderMargFilesCard() {
+  var card = document.getElementById('marg-files-card');
+  if (!card) return;
+  card.textContent = '';
+  if (!margFilesCount() || !window.MargFiles) { card.hidden = true; return; }
+  var set = margFilesSet, report = margFilesMeta && margFilesMeta.report || [];
+  var title = document.createElement('div'); title.className = 'mf-title';
+  title.textContent = 'Files in this chat (' + set.files.length + ' of ' + window.MargFiles.LIMITS.files + ')';
+  card.appendChild(title);
+  var facts = document.createElement('div');
+  facts.textContent = 'These files stay in your browser for this chat. With each message Marg sends the AI a share of every file, and tells you here when a file was only partly read.';
+  card.appendChild(facts);
+  var list = document.createElement('ul');
+  set.files.forEach(function(file) {
+    var li = document.createElement('li'), row = report.filter(function(r) { return r.id === file.id; })[0];
+    var status = row ? ('read ' + row.readChars.toLocaleString('en-US') + ' of ' + row.totalChars.toLocaleString('en-US') + ' characters' + (row.partial ? ' (partly read: ' + row.mode + ')' : '')) : (file.totalChars.toLocaleString('en-US') + ' characters' + (file.cutAtLoad ? ', only the first ' + file.keptChars.toLocaleString('en-US') + ' kept' : '') + '; read when you send');
+    li.appendChild(document.createTextNode('File ' + file.n + ': ' + file.name + ' — ' + status + ' '));
+    var remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove ' + file.name); remove.onclick = function() { margFilesRemove(file.id); };
+    li.appendChild(remove); list.appendChild(li);
+  });
+  card.appendChild(list);
+  card.hidden = false;
+}
+/* After a reply: file numbers and quotes are matched against the attached text. Only problems are shown; a quiet reply is not a guarantee. */
+function margFilesReplyNoteHtml(text) {
+  text = String(text || '');
+  if (Object.prototype.hasOwnProperty.call(margFilesNotes, text)) return margFilesNotes[text];
+  var html = '';
+  if (margFilesCount() && window.MargFiles && margFilesValidate()) {
+    var result = window.MargFiles.checkReply(text, margFilesSet);
+    if (result.issues.length) html = '<div class="marg-files-note" role="note"><strong>Check this against your files:</strong><ul>' + result.issues.slice(0, 5).map(function(issue) { return '<li>' + margFilesEscape(window.MargFiles.describeIssue(issue, margFilesSet)) + '</li>'; }).join('') + '</ul></div>';
+  }
+  if (margFilesNoteCount > 300) { margFilesNotes = {}; margFilesNoteCount = 0; }
+  margFilesNotes[text] = html; margFilesNoteCount += 1;
+  return html;
+}
 async function handleAttachmentSelection(event) {
   var files = event && event.target && event.target.files ? Array.from(event.target.files) : [];
   if (!files.length) return;
@@ -9746,12 +9855,18 @@ async function handleAttachmentSelection(event) {
   var images = files.filter(function(file){ return /^image\//i.test(file.type || ''); });
   var documents = files.filter(function(file){ return !/^image\//i.test(file.type || ''); });
   if (images.length) await handleImageSelection({ target:{ files:images, value:'' } });
-  var indexed = 0, errors = [];
+  var indexed = 0, errors = [], attached = 0;
   for (var i=0;i<documents.length;i++) {
+    var attachedHere = false;
+    try { await ingestMargFile(documents[i]); attached++; attachedHere = true; }
+    catch (fileError) { errors.push((documents[i].name || 'File') + ': ' + (fileError && fileError.message || 'Could not read file.')); }
+    /* Signed-in students still get the persistent reference index as before; signed-out students just use the chat working set. */
+    if (!getMargKnowledgeClient()) continue;
     try { await ingestMargKnowledgeFile(documents[i]); indexed++; }
-    catch (error) { errors.push((documents[i].name || 'File') + ': ' + (error && error.message || 'Could not index file.')); }
+    catch (error) { if (attachedHere) errors.push((documents[i].name || 'File') + ' is in this chat, but saving it to your reference library failed: ' + (error && error.message || 'Could not index file.')); }
   }
   if (event && event.target) event.target.value = '';
+  if (attached && !indexed) showComposerStatus(attached + ' file' + (attached === 1 ? '' : 's') + ' added to this chat. Ask a question about ' + (attached === 1 && margFilesCount() === 1 ? 'it' : 'them') + '.', 'success', true);
   if (indexed) showComposerStatus(indexed + ' reference file' + (indexed === 1 ? '' : 's') + ' indexed for this ' + (margPersistenceScope().kind === 'goal' ? 'goal' : 'General chat') + '.', 'success', true);
   if (errors.length) showComposerStatus(errors.join(' '), 'error', true);
 }
@@ -9881,6 +9996,8 @@ function buildHistoryWithImageAttachment(history, attachments, userText, diagnos
   if (margKnowledgePrompt) requestHistory.unshift({ role:'user', content:margKnowledgePrompt });
   var margDataBlock = extras && extras.margData ? margDataBlockForModel() : '';
   if (margDataBlock) requestHistory.unshift({ role:'user', content:margDataBlock });
+  var margFilesBlock = extras && extras.margData ? margFilesBlockForModel(userText) : '';
+  if (margFilesBlock) requestHistory.unshift({ role:'user', content:margFilesBlock });
   if (margPersistentMemoryPrompt) requestHistory.unshift({ role:'user', content:margPersistentMemoryPrompt });
   // Packet budgeting may shorten its copy of a very large current turn. The
   // accepted live request remains authoritative and is always delivered in
@@ -33189,9 +33306,11 @@ async function sendMessage(fromQueue, submissionOptions) {
   const imageAttachments = pendingImageAttachments.filter(function(item) { return item && item.data; }).slice();
   const hasImages = imageAttachments.length > 0;
   margDataValidate();
+  margFilesValidate();
   const hasData = !!(margDataAttachment && !hasImages);
-  const hasContent = !!(typedText || hasImages || hasData);
-  const text = typedText || (hasData ? 'Please tell me what is in this data file, anything that looks wrong or incomplete, and what I could ask about it.' : imageAttachments.length > 1 ? 'Please analyze these images in page order.' : 'Please analyze this image.');
+  const hasFiles = !!(margFilesCount() && !hasImages);
+  const hasContent = !!(typedText || hasImages || hasData || hasFiles);
+  const text = typedText || (hasFiles ? 'Please tell me what each attached file is about, how they relate, and anything that looks missing or unclear.' : hasData ? 'Please tell me what is in this data file, anything that looks wrong or incomplete, and what I could ask about it.' :imageAttachments.length > 1 ? 'Please analyze these images in page order.' : 'Please analyze this image.');
   var reuseFailedUserMessage = !!(!reuseHomepageUserMessage && !hasImages && lastFailedOutgoingMessage && lastFailedOutgoingMessage.text === text &&
     conversationHistory.length && conversationHistory[conversationHistory.length - 1].role === 'user' &&
     String(conversationHistory[conversationHistory.length - 1].content || '').trim() === text);

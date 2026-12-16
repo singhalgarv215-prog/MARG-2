@@ -108,7 +108,7 @@ check(!('innerHTML' in c.card) && /<img src=x/.test(c.card.text), 'a hostile fil
 check(/extras && extras\.margData \? margDataBlockForModel\(\)/.test(appSource), 'only requests that opt in add the data block');
 check(/surface:'chat', hasImage:effectiveHasImages, margData:true/.test(appSource), 'the main chat send opts in');
 check(!/surface:'ask-marg'[^\n]*margData:true/.test(appSource) && !/surface:'conversational'[^\n]*margData:true/.test(appSource), 'Ask Marg and onboarding do not opt in');
-check(/const hasContent = !!\(typedText \|\| hasImages \|\| hasData\)/.test(appSource), 'a data file alone counts as content, so attach-and-send is not a dead end');
+check(/const hasContent = !!\(typedText \|\| hasImages \|\| hasData(?: \|\| hasFiles)?\)/.test(appSource), 'a data file alone counts as content, so attach-and-send is not a dead end');
 check(!/if \(margDataAttachment\) clearMargDataAttachment\(\);\n\s+if \(!isGuestMode\) saveChatMessage\('assistant'/.test(appSource), 'the file is not cleared after one reply');
 check(/function updateComposerControls\(\) \{\n  if \(typeof margDataValidate/.test(appSource), 'a stale file is checked whenever the composer refreshes');
 
