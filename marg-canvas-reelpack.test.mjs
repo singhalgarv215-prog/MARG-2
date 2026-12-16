@@ -134,7 +134,7 @@ for (const [field, patch] of [['hook', { hook: 'Visit https://example.com now' }
   bad(p, 'reel_links', /web address|link/i, 'a web address in the ' + field + ' is refused');
 }
 check(gen(tweak(1, { voiceover: 'Say the site name out loud instead of a link.' })).ok, 'plain talk about links is fine');
-for (const phrase of ['This will go viral.', 'This reel is guaranteed to go viral', 'You will get 100k views', 'Gets you 10,000 followers in a week', 'We guarantee reach', 'sure to go viral']) {
+for (const phrase of ['This will go viral.', 'This reel is guaranteed to go viral', 'You will get 100k views', 'This gets you 10,000 followers in a week', 'We guarantee reach', 'sure to go viral']) {
   bad(tweak(1, { voiceover: phrase }), 'reel_claims', /reach|views|viral|promis/i, 'promised reach is refused: ' + phrase);
 }
 bad(pack({ captions: { short: 'Guaranteed to blow up', long: '' } }), 'reel_claims', /reach|viral|promis/i, 'a promise in the caption is refused');
@@ -153,17 +153,55 @@ const wide = pack({ title: 'Étude “smart” – plan', hook: 'Quoi de neuf ?'
 const emoji = pack({ hook: 'Study 🎬 now' }); const em = gen(emoji, 'pdf'); check(em.ok === false && em.code === 'pdf_unicode_unsupported', 'a PDF with unsupported characters is refused with the existing clear message');
 check(gen(emoji, 'docx').ok, 'the same pack works as DOCX');
 
+// ---------- review round: promises, links, pace, coverage, CJK ----------
+for (const phrase of ['This will definitely blow up', 'It will definitely go viral', 'sure to blow up', 'This is 100% viral', 'Get 10x your views', 'This can get you 1 million views', 'You will get lakhs of views', "You'll get a thousand followers"]) {
+  bad(tweak(1, { voiceover: phrase }), 'reel_claims', /reach|views|viral|promis/i, 'promised reach is refused: ' + phrase);
+}
+for (const phrase of ['How to get 1000 followers', 'It can take 2 views to learn', 'You can see 3 views per hour in analytics', 'I can make 5 subscribers happy', 'You will need 10 likes', 'There is no guarantee this works', 'I cannot guarantee results', "I can't guarantee anything", 'Our money-back guarantee is clear', 'This will not go viral, and that is fine', 'Some reels go viral but most do not']) {
+  check(gen(tweak(1, { voiceover: phrase })).ok, 'honest sentence is accepted: ' + phrase);
+}
+for (const phrase of ['Visit mysite.xyz now', 'see example.page today', 'go to foo.store', 'open t.me/channel', 'bit.ly/abc is short', 'mysite.in/offer']) {
+  bad(tweak(1, { voiceover: phrase }), 'reel_links', /web address|link/i, 'a web address is refused: ' + phrase);
+}
+for (const phrase of ['Ok.In summary, sleep early', 'Study.in the morning works', 'This works.me too', 'Do it.Co-op style', 'e.g. a timer']) {
+  check(gen(tweak(1, { voiceover: phrase })).ok, 'a missing space after a full stop is not a web address: ' + phrase);
+}
+const paceBad = pack(); paceBad.beats = [{ start: 0, end: 2, voiceover: 'a '.repeat(100).trim(), visual: 'x', on_screen_text: '' }, { start: 2, end: 45, voiceover: 'ok', visual: 'y', on_screen_text: '' }];
+const pb = gen(paceBad); check(pb.ok === false && pb.code === 'reel_words' && /beat 1 has about 100 spoken words, but its 2 seconds fits about 5 words/.test(pb.message), 'one beat with far too many words for its time is refused: ' + pb.message);
+const paceEdge = pack(); paceEdge.beats = [{ start: 0, end: 4, voiceover: 'a b c d e f g h i j', visual: 'x', on_screen_text: '' }, { start: 4, end: 45, voiceover: 'ok', visual: 'y', on_screen_text: '' }];
+check(gen(paceEdge).ok, 'a beat exactly at its pace (10 words in 4 seconds) is accepted');
+paceEdge.beats[0].voiceover += ' k'; check(gen(paceEdge).code === 'reel_words', 'one word over a beat’s pace is refused');
+const shortBeat = pack(); shortBeat.beats = [{ start: 0, end: 1, voiceover: 'one two three', visual: 'x', on_screen_text: '' }, { start: 1, end: 45, voiceover: 'ok', visual: 'y', on_screen_text: '' }];
+check(gen(shortBeat).ok, 'a very short beat may still hold three words');
+shortBeat.beats[0].voiceover = 'one two three four'; check(gen(shortBeat).code === 'reel_words', 'but not four');
+const early = pack(); early.beats = [{ start: 0, end: 2, voiceover: 'Hi', visual: 'x', on_screen_text: '' }, { start: 2, end: 3, voiceover: 'bye', visual: 'y', on_screen_text: '' }];
+const er = gen(early); check(er.ok === false && er.code === 'reel_timing' && /end at 3 s but the reel is 45 seconds.*at least 36/.test(er.message), 'beats that stop far short of the length are refused: ' + er.message);
+const near = pack(); near.beats = [{ start: 0, end: 36, voiceover: 'Hello there', visual: 'x', on_screen_text: '' }]; check(gen(near).ok, 'beats that run to exactly 80% of the length are accepted');
+near.beats[0].end = 35; check(gen(near).code === 'reel_timing', 'and 35 of 45 is refused');
+const zh = pack({ length_seconds: 15, hook: '你好', beats: [{ start: 0, end: 15, voiceover: '这是一个很长很长的没有空格的中文口播内容'.repeat(10), visual: 'x', on_screen_text: '' }] });
+check(gen(zh).code === 'reel_words', 'unspaced Chinese is counted by characters, not as one word');
+check(gen(pack({ hook: '这是一个超过十二个词的很长很长很长很长很长很长很长很长的钩子文字内容在这里' })).code === 'reel_hook', 'a long unspaced hook is refused');
+check(gen(pack({ length_seconds: 15, hook: '你好', beats: [{ start: 0, end: 15, voiceover: '大家好今天我们聊聊学习方法', visual: 'x', on_screen_text: '' }] })).ok, 'a short Chinese script is accepted');
+const tfile = new TextDecoder().decode(gen(pack(), 'txt').bytes);
+check(tfile.includes('Reel: Study smarter in 20 minutes'), 'the pack title is written inside the file');
+check(/obvious promises of reach are rejected; this is a filter/.test(gen(pack()).verification.find((v) => v.id === 'reel_structure').detail), 'the card does not overclaim what the filter catches');
+
+// pace: each beat fits its own time, but the 3-word minimum for very short beats must not let the total run over
+const sum = pack(); sum.hook = 'Quick hook'; sum.beats = Array.from({ length: 11 }, (_, i) => ({ start: i, end: i + 1, voiceover: 'one two three', visual: 'x', on_screen_text: '' })).concat([{ start: 11, end: 45, voiceover: 'a '.repeat(80).trim(), visual: 'y', on_screen_text: '' }]);
+const su = gen(sum); check(su.ok === false && su.code === 'reel_words' && /about 113 words/.test(su.message) && /45 seconds fits about 112/.test(su.message), 'every beat within its own pace but the total one word over is still refused: ' + su.message);
+sum.beats[11].voiceover = 'a '.repeat(79).trim(); check(gen(sum).ok, 'and exactly the budget is accepted');
+
 // ---------- contract: when it is offered ----------
 const ctx = (id) => ({ conversationId: id });
 const offered = (m) => /"kind":"reelpack"/.test(C.promptContract(m, ctx('reel-fresh-' + m.length + m.slice(0, 5))));
-['make a reel about study tips', 'Create a 30 second reel on how to revise', 'write me a script for a youtube short', 'plan a tiktok for my coaching page', 'I need a reel script for my channel', 'can you draft a video script for instagram reels', 'give me a short video script on sleep', 'make 3 reels for my profile', 'generate a youtube shorts plan on saving money', 'storyboard a reel about my college day'].forEach((m) => check(offered(m), 'offered: ' + m));
-["I can't reel in my attention while studying", 'how long should reels be', 'I watch reels all day and cannot focus', 'make a short summary of this chapter', 'write an essay about reels and attention', 'my shorts are torn, make a shopping list', 'what is the reel size for instagram', 'create a study plan for CAT', 'make a presentation on reels', 'reel in the fish', 'plan how to reel in more followers on my page', 'draft a plan to reel in new clients'].forEach((m) => check(!offered(m), 'not offered: ' + m));
+['make a reel about study tips', 'Create a 30 second reel on how to revise', 'write me a script for a youtube short', 'plan a tiktok for my coaching page', 'I need a reel script for my channel', 'can you draft a video script for instagram reels', 'give me a short video script on sleep', 'make 3 reels for my profile', 'generate a youtube shorts plan on saving money', 'storyboard a reel about my college day', 'make a pdf reel script about exams', 'script a Reel in Hindi', 'add a new reel about my hostel life', 'make a short video about sleep', 'write a reel script and give it as a docx'].forEach((m) => check(offered(m), 'offered: ' + m));
+["I can't reel in my attention while studying", 'how long should reels be', 'I watch reels all day and cannot focus', 'make a short summary of this chapter', 'write an essay about reels and attention', 'my shorts are torn, make a shopping list', 'what is the reel size for instagram', 'create a study plan for CAT', 'make a presentation on reels', 'reel in the fish', 'plan how to reel in more followers on my page', 'draft a plan to reel in new clients', 'draft a short plan for tomorrow', 'make a short plan for my mock week', 'give me a short plan for DILR', 'make a plan to reduce reel time', 'write a short note on reel addiction', 'make a short script of this RC', 'write a short idea list', 'plan a short video lecture schedule', 'write a research report on Instagram reels engagement', 'make a short summary of reels research'].forEach((m) => check(!offered(m), 'not offered: ' + m));
 const c = C.promptContract('make a reel about study tips', ctx('reel-c1'));
 check(/\[\[MARG_FILE\]\]/.test(c) && /"format":"docx"/.test(c) && /15 to 90|15–90|15-90/.test(c) && /2\.5 words/.test(c) && /\[check this\]/.test(c) && /never promise|do not promise|no promise/i.test(c) && /12 words/.test(c), 'the contract states the format, limits, pace, markers and the no-promise rule');
 check(!/CAT|VARC|DILR|\bQA\b/.test(c), 'the contract is not CAT-specific');
 check(!/"kind":"deck"/.test(c), 'a reel request does not get the deck contract');
 check(C.shouldOfferReelContract('make a presentation on reels') === false && C.shouldOfferReelContract('make a reel about sleep') === true, 'the reel check on its own leaves presentation requests to the deck contract');
-check(!offered('I want to watch reels for study ideas') && !offered('I need to stop scrolling reels'), 'watching or scrolling reels is not a request to make one');
+check(C.shouldOfferReelContract('create slides for my reel') === false && !offered('plan my watching reels schedule') && !offered('write what I can reel in') && !offered('plan a talk about reels') && !offered('plan a reduced reel schedule') && !offered('write a report for my reel') && !offered('write an essay for my reel') && offered('write a brief reel script on sleep') && !offered('I want to watch reels for study ideas') && !offered('I need to stop scrolling reels'), 'watching or scrolling reels is not a request to make one');
 check(!/"kind":"reelpack"/.test(C.promptContract('make a presentation on reels', ctx('reel-c2'))) && /"kind":"deck"/.test(C.promptContract('make a presentation on reels', ctx('reel-c2b'))), 'a presentation request still gets the deck contract');
 check(!/"kind":"reelpack"/.test(C.promptContract('create a docx report of my reels plan', ctx('reel-c3'))), 'an explicit file-format request is not hijacked');
 
@@ -174,7 +212,7 @@ check(prepared.cards.length === 1 && /Study reel/.test(prepared.cards[0]) && !pr
 const bareBad = C.prepareResponse('Plan.\n' + block(pack({ hook: 'a b c d e f g h i j k l m n' })), { conversationId: 'conv-reel-bad', messageId: 'm2' });
 check(bareBad.cards.length === 0 && /could not be created/.test(bareBad.visibleText), 'an invalid pack gives the existing friendly error and no card');
 const row = C.getArtifact ? null : null;
-['make the hook shorter', 'shorten it', 'change the hashtags', 'make the voiceover simpler', 'add a beat about sleep', 'rewrite the caption', 'make beat 2 shorter', 'remove the last hashtag', 'make it 30 seconds', 'make the script more casual'].forEach((m) => check(/"kind":"reelpack"/.test(C.promptContract(m, ctx('conv-reel'))) && /artifactId/.test(C.promptContract(m, ctx('conv-reel'))), 'edit follow-up revises the pack: ' + m));
+['change it to tiktok', 'rewrite this', 'make the hook shorter', 'shorten it', 'change the hashtags', 'make the voiceover simpler', 'add a beat about sleep', 'rewrite the caption', 'make beat 2 shorter', 'remove the last hashtag', 'make it 30 seconds', 'make the script more casual'].forEach((m) => check(/"kind":"reelpack"/.test(C.promptContract(m, ctx('conv-reel'))) && /artifactId/.test(C.promptContract(m, ctx('conv-reel'))), 'edit follow-up revises the pack: ' + m));
 ['make a new reel about sleep', 'make another reel for my channel', 'create a separate reel script for tiktok', 'what is a good bedtime', 'add 2 and 3', 'change my study plan'].forEach((m) => { const p = C.promptContract(m, ctx('conv-reel')); check(!/artifactId/.test(p), 'not an edit of the active pack: ' + m); });
 check(/"kind":"reelpack"/.test(C.promptContract('make a new reel about sleep', ctx('conv-reel'))) && !/artifactId/.test(C.promptContract('make a new reel about sleep', ctx('conv-reel'))), 'a new reel request gets a fresh (non-revision) contract');
 const store = C.createStore();
