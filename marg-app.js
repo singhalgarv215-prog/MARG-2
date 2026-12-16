@@ -1417,6 +1417,17 @@ function normalizeReplyMarkdownForDisplay(text) {
 function renderMentorStructuredText(text) {
   if (looksLikeBookQuestionSelection(text)) return renderSelectedQuestionList(collectSelectedBookQuestions(stripMentorDisplayControlTags(text)));
   ensureMentorRichTextStyles();
+  var canvasPrepared = null, canvasCards = '';
+  if (window.MargCanvas) {
+    window.MargCanvas.configure({
+      getOwnerId:function(){ return currentUser && currentUser.id || 'guest'; },
+      saveArtifact:async function(artifact,version){ var client=getMargLibraryClient();return client?client.saveCreatedArtifact({id:artifact.id,type:artifact.type,title:artifact.title,sourceConversationId:artifact.sourceConversationId,sourceMessageId:artifact.sourceMessageId,version:version}):{ok:false,reason:'save_unavailable'}; },
+      deleteArtifact:async function(id){ var client=getMargLibraryClient();return client?client.deleteCreatedArtifact(id):{ok:false,reason:'delete_unavailable'}; }
+    });
+    canvasPrepared = window.MargCanvas.prepareResponse(String(text || ''), { conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general' });
+    text = canvasPrepared.visibleText;
+    canvasCards = (canvasPrepared.cards || []).join('');
+  }
   var visualBlocks = [];
   function hold(rendered) {
     if (!rendered) return '';
@@ -1453,7 +1464,7 @@ function renderMentorStructuredText(text) {
     .replace(/\n{3,}/g, '\n\n')
     .trim());
   var interactive = mentorInteractiveSuffix(text);
-  if (!value) return interactive ? '<div class="mentor-rich">' + interactive + '</div>' : '';
+  if (!value) return (interactive || canvasCards) ? '<div class="mentor-rich">' + interactive + canvasCards + '</div>' : '';
 
   function inline(source) {
     var escaped = String(source || '')
@@ -1465,7 +1476,7 @@ function renderMentorStructuredText(text) {
   }
 
   if (mentorTextIsCatExercise(value)) {
-    return '<div class="mentor-rich study-rich">' + MargStudy.renderBlocks(value, { inline: inline, raw: visualBlocks }) + interactive + '</div>';
+    return '<div class="mentor-rich study-rich">' + MargStudy.renderBlocks(value, { inline: inline, raw: visualBlocks }) + interactive + canvasCards + '</div>';
   }
 
   var blocks = [];
@@ -1601,7 +1612,7 @@ function renderMentorStructuredText(text) {
     } else paragraph.push(line);
   }
   flushParagraph();
-  return '<div class="mentor-rich">' + blocks.join('') + interactive + '</div>';
+  return '<div class="mentor-rich">' + blocks.join('') + interactive + canvasCards + '</div>';
 }
 
 function convertLatexToPlainText(text) {
@@ -2482,7 +2493,10 @@ function renderMargLibraryFiles(files) {
   body.textContent = '';
   if (!files.length) { margLibraryMessage('Files you share with Marg will appear here.'); return; }
   var list = margLibraryEl('div', 'marg-library-files');
-  files.forEach(function(file) {
+  function renderGroup(label,items){
+    if(!items.length)return;
+    list.appendChild(margLibraryEl('h3','marg-library-group-title',label));
+    items.forEach(function(file) {
     var row = margLibraryEl('div', 'marg-library-file');
     var info = margLibraryEl('div');
     info.appendChild(margLibraryEl('div', 'marg-library-name', file.name));
@@ -2490,10 +2504,13 @@ function renderMargLibraryFiles(files) {
     info.appendChild(margLibraryEl('div', 'marg-library-meta', meta));
     var actions = margLibraryEl('div', 'marg-library-actions');
     var del = margLibraryEl('button', 'danger', 'Delete'); del.type = 'button';
-    del.onclick = function() { deleteMargLibraryItem('files', file.id, file.name); };
+    del.onclick = function() { deleteMargLibraryItem(file.source === 'created' ? 'created' : 'files', file.id, file.name); };
     actions.appendChild(del);
     row.appendChild(info); row.appendChild(actions); list.appendChild(row);
-  });
+    });
+  }
+  renderGroup('Created by MARG',files.filter(function(file){return file.source==='created';}));
+  renderGroup('Shared with MARG',files.filter(function(file){return file.source!=='created';}));
   body.appendChild(list);
 }
 function renderMargLibraryPhotos(photos, client, token) {
@@ -2530,12 +2547,12 @@ function renderMargLibraryPhotos(photos, client, token) {
 async function deleteMargLibraryItem(kind, id, name) {
   var client = getMargLibraryClient();
   if (!client) return false;
-  var label = kind === 'files' ? 'file' : 'photo';
+  var label = kind === 'files' || kind === 'created' ? 'file' : 'photo';
   if (!window.confirm('Delete this ' + label + (name ? ' (' + name + ')' : '') + '? This cannot be undone.')) return false;
-  var result = kind === 'files' ? await client.deleteFile(id) : await client.deletePhoto(id);
+  var result = kind === 'created' ? await client.deleteCreatedArtifact(id) : kind === 'files' ? await client.deleteFile(id) : await client.deletePhoto(id);
   if (!result || !result.ok) { showComposerStatus('That ' + label + ' could not be deleted. Please try again.', 'error', true); return false; }
   showComposerStatus('Deleted.', 'info');
-  return openMargLibrary(kind);
+  return openMargLibrary(kind === 'created' ? 'files' : kind);
 }
 function closeMargLibrary() {
   margLibraryToken++;
@@ -5440,6 +5457,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   // delimited user-role data below the Worker-owned trusted instruction.
   body += mentorAnalysis && mentorAnalysis.directive || (typeof MargIntelligence !== 'undefined' ? MargIntelligence.buildTurnDirective(plan) : '');
   if (window.MargDecisionEngine) body += window.MargDecisionEngine.promptContract(message);
+  if (window.MargCanvas) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
@@ -9132,13 +9150,29 @@ function stripGroundingSourceMarker(text) {
 function appendGroundingSources(response, payload) {
   if (typeof MargSources !== 'undefined' && MargSources) {
     var info = MargSources.parse(payload);
-    if (!info.sources.length && !info.queries.length) return response;
     var cited = info.sources.length ? MargSources.annotate(String(response || ''), info) : String(response || '');
+    if (typeof MargSources.finalizeReports === 'function') cited = MargSources.finalizeReports(cited, info, { now:function(){ return new Date(); } });
+    if (!info.sources.length && !info.queries.length) return cited;
     return cited.replace(/\s+$/, '') + '\n\n' + MargSources.encodeMarker(info);
   }
   var sources = getGeminiGroundingSources(payload);
   if (!sources.length) return response;
   return String(response || '').replace(/\s+$/, '') + '\n\n[MARG_SOURCES:' + encodeURIComponent(JSON.stringify(sources)) + ']';
+}
+
+function groundingInfoFromSavedMarkers(text) {
+  if (typeof MargSources === 'undefined' || !MargSources) return { queries:[], sources:[], supports:[] };
+  var infos=[],pattern=/\[MARG_SOURCES:([^\]]+)\]/g,match;
+  while ((match=pattern.exec(String(text || '')))) infos.push(MargSources.decodeMarker(match[1]));
+  return typeof MargSources.mergeInfos === 'function' ? MargSources.mergeInfos(infos) : (infos[0] || { queries:[], sources:[], supports:[] });
+}
+
+function mergeGroundingPayloadsForContinuation(target, next) {
+  if (!target || !next || typeof MargSources === 'undefined' || !MargSources || typeof MargSources.mergePayloads !== 'function') return target;
+  var merged = MargSources.mergePayloads(target, next);
+  Object.keys(target).forEach(function(key) { delete target[key]; });
+  Object.keys(merged).forEach(function(key) { target[key] = merged[key]; });
+  return target;
 }
 
 function renderGroundingSourcesForChat(text) {
@@ -22462,6 +22496,7 @@ async function regenerateAssistantMessage(wrap) {
     if (resolveStudyReply.unfinished) throw new Error('Regenerated mentor output hit the token ceiling');
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
+    if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
     var previousSourceMarkers = previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -23056,6 +23091,7 @@ function addMessage(role, html, showAvatar) {
   if (role === 'user') bindSentImagePreviews(wrap);
   if (role === 'marg') decoratePassageMessage(wrap);
   if (role === 'marg') bindMentorInteractiveControls(wrap);
+  if (role === 'marg' && window.MargCanvas) window.MargCanvas.bind(wrap);
   if (role === 'marg') attachRecoveryButtons(wrap);
   if (role === 'marg' || role === 'user') addMessageActions(wrap, role);
   if (!isRestoringConversation) scrollChatToLatest();
@@ -27766,7 +27802,7 @@ function finalizeMentorSavedText(text, diagnosis) {
   // A requested email, code block, lesson or document is user-owned output.
   // CAT-era prose guards can rewrite equations, headings, questions and line
   // breaks inside those deliverables, so preserve the model's checked draft.
-  if (diagnosis && diagnosis.deliverableType) return String(text == null ? '' : text);
+  if (diagnosis && diagnosis.deliverableType || /\[\[MARG_(?:FILE|REPORT)\]\][\s\S]*\[\[\/MARG_(?:FILE|REPORT)\]\]/.test(String(text || ''))) return String(text == null ? '' : text);
   var value = guardDeterministicArithmeticEqualities(String(text || ''));
   value = alignStatedTargetResult(value, diagnosis);
   value = guardUnverifiedInstituteClaims(value, diagnosis);
@@ -32896,6 +32932,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
   }
   if (!text) {
     var retryPayload = await call(copyRequestForContinuation(request, true));
+    if (typeof mergeGroundingPayloadsForContinuation === 'function') mergeGroundingPayloadsForContinuation(payload, retryPayload);
     truncated = isGeminiStructuredResponseTruncated(retryPayload);
     try { text = getGeminiText(retryPayload); } catch (error) { if (!truncated) throw error; text = ''; }
   }
@@ -32917,6 +32954,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
       { role:'user', parts:[{ text:MargStudy.buildContinuationPrompt(text) }] }
     ]);
     var payloadNext = await call(next);
+    if (typeof mergeGroundingPayloadsForContinuation === 'function') mergeGroundingPayloadsForContinuation(payload, payloadNext);
     continued = true;
     truncated = isGeminiStructuredResponseTruncated(payloadNext);
     var chunk = '';
