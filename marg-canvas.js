@@ -98,7 +98,7 @@
   function deckListIssue(n,list,label,max){
     if(!Array.isArray(list)||!list.length)return deckSlideError(n,'needs at least one bullet'+(label?' in the '+label+' column':''));
     if(list.length>max)return deckSlideError(n,'has more than '+max+' bullets'+(label?' in the '+label+' column':''));
-    for(var i=0;i<list.length;i++){if(typeof list[i]!=='string')return deckSlideError(n,'has a bullet that is not text');if(oneLine(list[i]).length>DECK_MAX.bullet)return deckSlideError(n,'has a bullet over '+DECK_MAX.bullet+' characters');}
+    for(var i=0;i<list.length;i++){if(typeof list[i]!=='string')return deckSlideError(n,'has a bullet that is not text');if(!oneLine(list[i]))return deckSlideError(n,'has an empty bullet');if(oneLine(list[i]).length>DECK_MAX.bullet)return deckSlideError(n,'has a bullet over '+DECK_MAX.bullet+' characters');}
     return null;
   }
   function validateDeck(content){
@@ -131,6 +131,7 @@
           for(var c=0;c<2;c++){
             var side=sides[c][1],name=sides[c][0];
             if(!side||typeof side!=='object'||Array.isArray(side))return deckSlideError(n,'needs a '+name+' column');
+            var sideExtra=Object.keys(side).filter(function(key){return side[key]!==undefined&&key!=='heading'&&key!=='bullets';});if(sideExtra.length)return deckSlideError(n,'has "'+sideExtra[0]+'" in the '+name+' column, which is not used');
             e=textField(side.heading,DECK_MAX.heading,'a '+name+' heading',false);if(e)return e;
             e=deckListIssue(n,side.bullets,name,DECK_MAX.bullets);if(e)return e;side.bullets.forEach(function(b){chars+=b.length;});
           }
@@ -180,7 +181,14 @@
   }
   function deckCanonical(content){return(content&&content.slides||[]).map(function(slide){if(slide&&Array.isArray(slide.texts))return{layout:String(slide.layout||''),texts:slide.texts.map(String),notes:notesClean(slide.notes)};var n=normaliseSlide(slide);return{layout:n.layout,texts:deckTexts(n),notes:n.notes};});}
   /* Fit estimate: Helvetica metrics (a little wider than Calibri) against fixed boxes. An estimate, not a render. */
-  function lineCount(value,width,size,bold){return wrapMeasured(value,width,size,bold).length;}
+  var WIDE_CHARS=/[ᄀ-ᇿ☀-➿⺀-꓏가-힯豈-﫿︰-﹏＀-￯]|[\ud83c-\ud83e][\udc00-\udfff]/g;
+  function lineCount(value,width,size,bold){
+    var text0=String(value==null?'':value),lines=wrapMeasured(text0,width,size,bold).length,wide=text0.match(WIDE_CHARS);
+    if(!wide)return lines;
+    /* Chinese, Japanese, Korean and emoji are about one em wide; the font table underestimates them, so count them at full width. */
+    var total=(wide.length*size+measuredWidth(text0.replace(WIDE_CHARS,''),size,bold))*1.05;
+    return Math.max(lines,Math.ceil(total/width));
+  }
   function deckFit(n){
     var W=DECK_FIT.textWidth,H=DECK_FIT.bodyHeight,need,room,lh;
     function over(problem,needLines,roomLines){return{ok:false,problem:problem,need:needLines,room:roomLines};}
@@ -326,13 +334,21 @@
     return h+'</div>';
   }
   function deckOutline(content){return(content.slides||[]).map(function(slide,i){var n=normaliseSlide(slide);return'Slide '+(i+1)+' ('+n.layout+')\n'+deckTexts(n).map(function(t){return'  '+t;}).join('\n')+(n.notes?'\n  Notes: '+n.notes.replace(/\n/g,' '):'');}).join('\n\n');}
+  var DECK_NOUN='(?:presentation(?!\\s+(?:of|skills?|tips|style|anxiety|feedback|advice|techniques?))|slide ?deck|pitch deck|deck(?!\\s+of\\s+cards)|powerpoint|pptx?|keynote|slides?)';
+  var DECK_VERB='(?:create|make|build|generate|prepare|write|design|draft)';
   function shouldOfferDeckContract(message){
     var textValue=String(message||'');
-    if(/\b(?:pdf|docx?|xlsx?|csv|spreadsheet|markdown|json|txt|word (?:doc|document|file)|excel|web ?page|web ?site|landing page|html)\b/i.test(textValue))return false;
+    if(new RegExp('\\b'+DECK_VERB+'\\s+(?:me\\s+)?(?:(?:an?|the|some)\\s+)?(?:\\w+\\s+)?(?:pdf|docx?|xlsx?|csv|spreadsheet|markdown|json|txt|word (?:doc|document|file)|excel|web ?page|web ?site|landing page|html)\\b','i').test(textValue))return false;
     if(/\b(?:practi[sc]e|rehearse|get ready|prepare)\s+for\b/i.test(textValue))return false;
-    return/\b(?:create|make|build|generate|prepare|write|design|draft)\b[\s\S]{0,40}\b(?:presentation(?!\s+(?:skills?|tips|style|anxiety|feedback|advice|techniques?))|slide ?deck|pitch deck|powerpoint|pptx?|slides)\b|\b(?:need|want|give me|get me)\b[\s\S]{0,30}\b(?:slide ?deck|pitch deck|powerpoint|pptx|slides)\b/i.test(textValue);
+    return new RegExp('\\b'+DECK_VERB+'\\s+(?:me\\s+)?(?:(?:an?|some|the|my|\\d+|few)\\s+){0,2}(?:\\w+\\s+){0,2}'+DECK_NOUN+'\\b','i').test(textValue)||new RegExp('\\b(?:need|want|give me|get me)\\s+(?:(?:an?|some|\\d+)\\s+){0,2}(?:\\w+\\s+){0,2}'+DECK_NOUN+'\\b','i').test(textValue);
   }
-  function isDeckEdit(message){return/\b(?:revise|update|edit|shorten|make|add|remove|change|rename|set|move|fix|reorder|split|merge|delete|expand|rewrite)\b/i.test(message)&&/\b(?:slides?|deck|presentation|bullets?|speaker notes)\b/i.test(message);}
+  function isDeckEdit(message){
+    var m=String(message||'');
+    if(!/\b(?:revise|update|edit|shorten|make|add|remove|change|rename|set|move|fix|reorder|split|merge|delete|expand|rewrite|reword|simplify|trim|cut|improve)\b/i.test(m))return false;
+    if(/\b(?:new|another|different|separate|second|fresh)\s+(?:\w+\s+){0,2}(?:presentation|slide ?deck|deck|pitch deck)\b/i.test(m)||/\b(?:make|create|build|generate|write|prepare|add)\s+(?:me\s+)?(?:an?|one)\s+(?:\w+\s+){0,2}(?:presentation|slide ?deck|deck|pitch deck)\b/i.test(m))return false;
+    if(/\b(?:notes?|summary|summaries|summari[sz]e|explain|explanation|flashcards?|quiz)\s+(?:from|of|on|about|for)\b/i.test(m))return false;
+    return/\b(?:slides?|deck|presentation|bullets?|speaker notes)\b/i.test(m)||/\b(?:it|this|that|them)\b|\b(?:shorter|longer|concise|simpler|clearer|shorten|more points?|points?|title|wording|look better)\b/i.test(m);
+  }
   function deckContract(revisionId){return'\nPRESENTATION CREATION: The user asked for slides or a presentation. After a short normal reply, emit exactly one complete [[MARG_FILE]] JSON block with format pptx'+(revisionId?'. This revises artifactId '+revisionId+'; include exactly "artifactId":"'+revisionId+'"':'')+'. Content is {"kind":"deck","slides":[...],"assumptions":[]}. Each slide has a "layout" from exactly this set: title, section, bullets, two_column, table, quote, closing. Fields: title {title, subtitle?}; section {title, subtitle?}; bullets {title, bullets:[...]}; two_column {title, left:{heading?, bullets}, right:{heading?, bullets}}; table {title, rows:[[header...],[row...]]} (first row is the header); quote {quote, attribution?}; closing {title, subtitle?, bullets? (at most 4)}. Any slide may add "notes" (speaker notes). Limits: 40 slides, 8 bullets per slide, 140 characters per bullet, 90 per title, 8 table columns, 12 data rows, 80 per table cell, 1,200 per notes. Keep slides short: a slide that cannot fit its text is rejected. Plain text only: no images, charts, links, formatting marks or HTML. Do not invent statistics, dates, quotes or sources; where a number or claim cannot be supported from the conversation, write it and add [check this] right after it so the student can verify it. Do not say the deck was checked or will look a certain way in PowerPoint. Never emit a partial block. [[MARG_FILE]]{"format":"pptx","title":"Title","filename":"title.pptx","content":{"kind":"deck","slides":[{"layout":"title","title":"Title","subtitle":"Who it is for"},{"layout":"bullets","title":"Point","bullets":["One idea"],"notes":"What to say"}],"assumptions":[]}}[[/MARG_FILE]]';}
   /* Sandboxed app pages. The WALL is the iframe sandbox ("allow-scripts" only, so an opaque origin) plus the
    * no-network CSP below. The lint is a safety net that rejects (never repairs) obviously unsafe files; it is a
@@ -597,8 +613,8 @@
     if(valid.type==='app'){var linted=lintApp(content.html);verification.push({id:'app_lint',label:'Safety filter passed ('+linted.rulesChecked+' rule groups)',status:linted.ok?'pass':'fail',detail:'The source was checked for external addresses, network calls and similar. This is a filter, not proof the page is harmless.'});verification.push({id:'app_sandbox',label:'Isolated preview',status:'info',detail:'The preview runs with sandbox="allow-scripts" and a policy that stops the page loading scripts, images, fonts, frames or fetch requests from outside it. Marg has not run or tested this page, and has not checked how it behaves.'});}
     if(valid.type==='deck'){
       var deckCount=content.slides.length,markers=deckReviewMarkers(content);
-      verification.push({id:'deck_limits',label:'Structure and limits checked ('+deckCount+' slide'+(deckCount===1?'':'s')+')',status:'pass',detail:'Every slide uses one of Marg’s seven layouts and stays inside the length limits. No images, links, embedded objects or macros are written.'});
-      verification.push({id:'deck_fit',label:'Text-fit estimate passed',status:'pass',detail:'This is an estimate from standard font widths, not a rendering. Lines can still wrap differently in other apps.'});
+      verification.push({id:'deck_limits',label:'Structure and limits checked ('+deckCount+' slide'+(deckCount===1?'':'s')+')',status:'pass',detail:'Every slide uses one of Marg’s seven layouts and stays inside the length limits. No clickable links, images, embedded objects or macros are written; web addresses in the text stay plain text.'});
+      verification.push({id:'deck_fit',label:'Text-fit estimate passed',status:'pass',detail:'This is an estimate from standard Latin font widths (Chinese, Japanese, Korean and emoji are counted at full width), not a rendering. Lines can still wrap differently in other apps.'});
       if(markers)verification.push({id:'review_markers',label:markers+' “[check this]” marker'+(markers===1?'':'s')+' to resolve',status:'info',detail:'These claims were flagged as unsupported by the conversation. Check each one and delete the marker before presenting.'});
       verification.push({id:'deck_unchecked',label:'Not checked',status:'info',detail:'Whether the facts and numbers are right, how the design looks, and how the file shows in PowerPoint, Keynote or Google Slides were not checked. Read it through before you present.'});
     }

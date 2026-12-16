@@ -217,6 +217,34 @@ const heavy = Array.from({ length: 40 }, (_, i) => ({ layout: 'bullets', title: 
 const tooBig = gen(heavy);
 check(tooBig.ok === false && tooBig.code === 'source_limit' && /60,000/.test(tooBig.message), 'the whole deck has a text limit: ' + tooBig.code);
 
+// ---------- review round 1 ----------
+// wrong triggers (note/summary/reply requests that merely mention slides) must not start a deck
+['make notes from these slides I uploaded', 'write a summary of the slides', 'write an essay about presentation of data', 'draft a reply about the presentation', 'make a study plan; slides are boring', 'create a research report on slides'].forEach((m) => check(!offer(m), 'review: does not offer deck contract: ' + m));
+// wrong misses (plain presentation requests, including ones that mention a source file type)
+['give me a presentation on time management', 'I need a presentation on DILR sets', 'make a presentation from this pdf', 'build a presentation about json parsing', 'make a presentation using excel data', 'Make a presentation about my csv analysis', 'make slides from my docx notes', 'generate a keynote', 'create a 6 slide deck about sleep', 'I want slides on photosynthesis'].forEach((m) => check(offer(m), 'review: offers deck contract: ' + m));
+// follow-ups on an active deck
+const followId = '77777777-7777-4777-8777-777777777777';
+C.prepareResponse('Deck.\n' + block(deck(SLIDES)), { conversationId: 'conv-follow', messageId: 'msg-follow' });
+['make it shorter', 'shorten it', 'change the title', 'add 3 more points', 'make it more concise', 'make it look better', 'make slide 2 shorter', 'rewrite the bullets on slide 3', 'remove the quote slide'].forEach((m) => check(/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'conv-follow' })) && /artifactId/.test(C.promptContract(m, { conversationId: 'conv-follow' })), 'review: deck follow-up is a revision: ' + m));
+['make a new presentation on DILR', 'rewrite it as a separate presentation for my parents', 'add a deck of flashcards', 'make notes from these slides', 'add 2 and 3', 'change my study plan', 'what is a good bedtime'].forEach((m) => check(!/artifactId/.test(C.promptContract(m, { conversationId: 'conv-follow' })), 'review: not a revision of the old deck: ' + m));
+check(/"kind":"deck"/.test(C.promptContract('make a new presentation on DILR', { conversationId: 'conv-follow' })), 'review: a new deck request still gets a (new) deck contract');
+// empty bullets
+for (const empty of ['', '   ', '\ud800']) { const r = gen([{ layout: 'bullets', title: 'T', bullets: ['ok', empty] }]); check(r.ok === false && r.code === 'invalid_slide' && /empty bullet/.test(r.message), 'review: empty bullet rejected: ' + JSON.stringify(empty) + ' ' + r.code); }
+const emptyCol = gen([{ layout: 'two_column', title: 'T', left: { bullets: ['a'] }, right: { bullets: [' '] } }]);
+check(emptyCol.ok === false && /empty bullet/.test(emptyCol.message), 'review: empty column bullet rejected');
+const strayCol = gen([{ layout: 'two_column', title: 'T', left: { bullets: ['a'], foo: 2 }, right: { bullets: ['b'] } }]);
+check(strayCol.ok === false && strayCol.code === 'invalid_slide' && /slide 1[\s\S]*foo/.test(strayCol.message), 'review: unused key inside a column is rejected');
+// wide characters (CJK, emoji) in the fit estimate
+const cjk = gen([{ layout: 'bullets', title: 'T', bullets: Array.from({ length: 8 }, () => '这'.repeat(70)) }]);
+check(cjk.ok === false && cjk.code === 'slide_overflow', 'review: CJK overflow is rejected, not passed');
+const emoji = gen([{ layout: 'bullets', title: 'T', bullets: Array.from({ length: 8 }, () => '🔥'.repeat(60)) }]);
+check(emoji.ok === false && emoji.code === 'slide_overflow', 'review: emoji overflow is rejected');
+const cjkTitle = gen([{ layout: 'bullets', title: '这'.repeat(60), bullets: ['a'] }]);
+check(cjkTitle.ok === false && cjkTitle.code === 'slide_overflow', 'review: a CJK title that needs 3+ lines is rejected');
+check(gen([{ layout: 'bullets', title: '学习计划', bullets: ['每天练习数学', '十一点之前睡觉'] }]).ok, 'review: short CJK text still fits');
+check(/Chinese|wide/i.test(made.verification.find((v) => v.id === 'deck_fit').detail), 'review: the fit note says wide characters are counted at full width');
+check(!/No (?:images, )?links/.test(made.verification.find((v) => v.id === 'deck_limits').detail), 'review: no blanket "no links" claim while text can contain web addresses');
+
 // ---------- speed and size ----------
 const t0 = Date.now();
 const full = gen(Array.from({ length: 40 }, (_, i) => (i % 2 ? { layout: 'bullets', title: 'Slide ' + i, bullets: ['One', 'Two', 'Three'], notes: 'Notes ' + i } : { layout: 'table', title: 'Slide ' + i, rows: [['a', 'b'], ['1', '2']], notes: 'Notes ' + i })));
