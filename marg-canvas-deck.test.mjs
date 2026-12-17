@@ -253,4 +253,30 @@ check(stray.ok === false && stray.code === 'invalid_slide' && /slide 1[\s\S]*bul
 check(full.ok && Date.now() - t0 < 2000 && full.bytes.length < 1024 * 1024, '40 slides generate quickly and stay small (' + (Date.now() - t0) + ' ms, ' + (full.bytes && full.bytes.length) + ' bytes)');
 check(full.verification.every((v) => v.status !== 'fail'), 'a full deck has no failed checks');
 
+// ---------- review fixes: flashcards and generic edits must not be taken for slides ----------
+['create a flashcard deck', 'make a deck of flashcards', 'create a deck of questions on RC', 'make a quiz deck for DILR', 'build a revision deck of cards', 'generate flashcards for vocabulary', 'make a study set of cards'].forEach((m, i) => {
+  check(!/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'deck-route-' + i })), 'flashcards and question decks are not turned into a PowerPoint: ' + m);
+});
+['make a 6 slide deck on sleep', 'create a presentation about photosynthesis', 'make a flashcard presentation with slides', 'build a pitch deck for my startup'].forEach((m, i) => {
+  check(/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'deck-route-yes-' + i })), 'a real slides request still gets the deck contract: ' + m);
+});
+['I got 60% in the mock, add that', 'fix my grammar in this', 'add it to my notes', 'what does this mean', 'make this into a quiz', 'explain this to me', 'update my schedule with this', 'rewrite this paragraph', 'add that score to my plan'].forEach((m) => {
+  check(!/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'conv-deck' })), 'with a deck open, an ordinary message is not a deck edit: ' + m);
+});
+['make slide 2 shorter', 'shorten it', 'add a bullet to slide 3', 'make the title bigger', 'make the deck more concise', 'remove the last slide'].forEach((m) => {
+  check(/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'conv-deck' })) && /artifactId/.test(C.promptContract(m, { conversationId: 'conv-deck' })), 'a real edit still revises the deck: ' + m);
+});
+
+// ---------- review fixes: the edge cases the first routing tests missed ----------
+['what should I change in this', 'how do I improve this', 'which one should I fix first', 'why would I remove this', 'is it better to shorten this'].forEach((m) => {
+  check(!/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'conv-deck' })), 'a question with an edit word is not a deck edit: ' + m);
+});
+check(!/"kind":"deck"/.test(C.promptContract('shorten it a little bit and also make the whole thing a lot more simple for me please thanks', { conversationId: 'conv-deck' })), 'a long message with no slide words is not a deck edit');
+['add 60% to this', 'change it to 75 %', 'set this to 80%'].forEach((m) => {
+  check(!/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'conv-deck' })), 'a message about a percentage is not a deck edit: ' + m);
+});
+['change the weather today', 'update me tomorrow morning', 'add some milk', 'remove the noise'].forEach((m) => {
+  check(!/"kind":"deck"/.test(C.promptContract(m, { conversationId: 'conv-deck' })), 'a message with no pronoun, slide word or edit target is not a deck edit: ' + m);
+});
+
 console.log(`MARG_STANDALONE_RESULT ${JSON.stringify({ version: 1, status: 'passed', assertionCount: assertions, failedAssertions: 0, skippedAssertions: 0 })}`);

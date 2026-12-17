@@ -30,9 +30,9 @@
 <script defer src="/marg-memory-client.js?v=20261130-memory1"></script>
 <script defer src="/marg-memory-supabase.js?v=20261130-memory1"></script>
 <script defer src="/marg-decision-engine.js?v=20261206-slice1"></script>
-<script defer src="/marg-extract.js?v=20261216-data1"></script>
-<script defer src="/marg-data.js?v=20261216-data1"></script>
-<script defer src="/marg-files.js?v=20261217-files1"></script>
+<script defer src="/marg-extract.js?v=20261218-data2"></script>
+<script defer src="/marg-data.js?v=20261218-data2"></script>
+<script defer src="/marg-files.js?v=20261218-files2"></script>
 <script defer src="/marg-user-controls.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-observability.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-adult-gate.js?v=20261205-blueprint1"></script>
@@ -41,13 +41,14 @@
 <script defer src="/marg-knowledge-client.js?v=20261130-knowledge1"></script>
 <script defer src="/marg-response-verifier.js?v=20261130-verify1"></script>
 <script defer src="/marg-library.js?v=20261209-library1"></script>
-<script defer src="/marg-canvas.js?v=20261214-canvas1"></script>
+<script defer src="/marg-canvas.js?v=20261218-canvas2"></script>
+<script defer src="/marg-image.js?v=20261218-image1"></script>
 <script defer src="/marg-work-progress.js?v=20261209-work1"></script>
 <script defer src="/marg-reply-format.js?v=20261209-format1"></script>
 <script defer src="/marg-sources.js?v=20261210-sources1"></script>
 <script defer src="/marg-live-feed.js?v=20261211-live1"></script>
 <script defer src="/chat-topics.js?v=20261209-threads-general1"></script>
-<script defer src="/landing-bootstrap.js?v=20261119-general1"></script>
+<script defer src="/landing-bootstrap.js?v=20261218-general2"></script>
 <style>
 .marg-file-card{margin-top:14px;padding:14px;border:1px solid var(--border2);border-left:3px solid var(--green);border-radius:var(--radius-sm);background:var(--surface);display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}.marg-file-card-label{grid-column:1/-1;color:var(--green);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.marg-file-card strong{font-size:15px}.marg-file-card span{grid-column:1;color:var(--text-muted);font-size:12px}.marg-file-open,.marg-canvas-action,.marg-canvas-tab,.marg-canvas-close,.marg-canvas-back,.marg-canvas-version{min-height:44px;padding:9px 13px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2);color:var(--text);font:13px 'DM Sans',sans-serif;cursor:pointer}.marg-file-open{grid-column:2;grid-row:2/4}.marg-file-open:focus-visible,.marg-canvas-action:focus-visible,.marg-canvas-tab:focus-visible,.marg-canvas-close:focus-visible,.marg-canvas-back:focus-visible,.marg-canvas-version:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px}
 .marg-report{display:grid;gap:18px;max-width:100%;font:14px/1.6 'DM Sans',sans-serif;color:var(--text);overflow-wrap:anywhere}.marg-report header,.marg-report section,.marg-report footer{display:grid;gap:9px}.marg-report h3,.marg-report h4,.marg-report p{margin:0}.marg-report h3{font:500 22px/1.25 'Playfair Display',serif}.marg-report h4{font-size:14px}.marg-report-kicker{color:var(--text-muted);font-size:12px}.marg-report-claim{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;padding:10px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2)}.marg-report-claim p,.marg-report-claim small{grid-column:1/-1}.marg-report-claim small{color:var(--text-muted)}.marg-report-badge,.marg-report-source-nums{display:inline-flex;align-items:center;min-height:24px;width:max-content;padding:2px 7px;border:1px solid var(--border2);border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.04em}.marg-report-badge{color:var(--gold-light)}.marg-report-source-nums{color:var(--text-muted)}.marg-report-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border2);border-radius:9px}.marg-report table{width:max-content;min-width:100%;border-collapse:collapse}.marg-report th,.marg-report td{min-width:180px;max-width:300px;padding:9px;vertical-align:top;text-align:left;border-bottom:1px solid var(--border)}.marg-report td .marg-report-claim{border:0;padding:0;background:transparent}.marg-report footer{padding-top:12px;border-top:1px solid var(--border2);color:var(--text-muted);font-size:12px}.marg-report a{color:var(--green);overflow-wrap:anywhere}.marg-deck{display:grid;gap:14px;max-width:100%;font:14px/1.55 'DM Sans',sans-serif;color:var(--text);overflow-wrap:anywhere}.marg-deck-note{margin:0;color:var(--text-muted);font-size:12px}.marg-deck-slide{display:grid;gap:8px;min-width:0;padding:14px;border:1px solid var(--border2);border-radius:10px;background:var(--surface2)}.marg-deck-slide small{color:var(--text-muted);font-size:11px;letter-spacing:.04em;text-transform:uppercase}.marg-deck-slide h4{margin:0;font:500 18px/1.3 'Playfair Display',serif}.marg-deck-slide ul{margin:0;padding-left:20px;display:grid;gap:4px}.marg-deck-slide blockquote{margin:0;padding-left:12px;border-left:3px solid var(--border2);font-style:italic}.marg-deck-sub{margin:0;color:var(--text-muted)}.marg-deck-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.marg-deck-cols>div{min-width:0}.marg-deck-table{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.marg-deck-table table{border-collapse:collapse;min-width:100%;overflow-wrap:normal}.marg-deck-table th,.marg-deck-table td{min-width:84px;padding:6px 8px;text-align:left;border-bottom:1px solid var(--border)}.marg-deck-notes{margin:0;padding-top:8px;border-top:1px dashed var(--border2);color:var(--text-muted);font-size:12px}#marg-canvas-export-format{min-height:44px;padding:9px 30px 9px 10px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2);color:var(--text)}

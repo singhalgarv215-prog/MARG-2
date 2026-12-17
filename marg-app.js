@@ -9592,6 +9592,17 @@ function loadImageForResize(dataUrl) {
   });
 }
 
+// Makes the student's own attached pictures available to the deck writer for this chat only.
+function margRegisterPhotosForDecks(attachments) {
+  if (!window.MargCanvas || typeof window.MargCanvas.registerPhoto !== 'function') return;
+  var conversationId = typeof margActiveThreadId !== 'undefined' ? margActiveThreadId : 'general';
+  (attachments || []).forEach(function(item) {
+    if (!item || !item.data || item.margPhotoRegistered) return;
+    item.margPhotoRegistered = true;
+    try { window.MargCanvas.registerPhoto(conversationId, { data:item.data }); } catch (e) {}
+  });
+}
+
 async function prepareImageAttachment(file) {
   if (!file || !/^image\//i.test(file.type || '')) throw new Error('Choose an image file');
   if (file.size > 15 * 1024 * 1024) throw new Error('That image is too large. Choose one under 15 MB.');
@@ -33382,6 +33393,7 @@ async function sendMessage(fromQueue, submissionOptions) {
   lastSentMessage = text; lastSentAt = Date.now();
   input.value = ''; input.style.height = 'auto';
   saveCurrentChatDraft();
+  if (hasImages) margRegisterPhotosForDecks(imageAttachments);
   try {
     isLoading = true;
     updateComposerControls();

@@ -57,4 +57,28 @@ check(/enable row level security/i.test(sql),'migration must enable RLS');
 check(/storage\.objects/i.test(sql)&&/marg-created-files/.test(sql),'migration must protect private storage');
 check(!/public\s*=\s*true/i.test(sql),'created-files bucket must not be public');
 
+// ---- the saved-file database rules must allow every file Marg can save (static check; not run against PostgreSQL) ----
+{
+  const Canvas=require('./marg-canvas.js');
+  const base=fs.readFileSync(new URL('./supabase/migrations/20261214000100_marg_canvas.sql',root),'utf8');
+  const wide=fs.readFileSync(new URL('./supabase/migrations/20261218000100_marg_canvas_file_types.sql',root),'utf8');
+  const back=fs.readFileSync(new URL('./supabase/migrations/20261218000100_marg_canvas_file_types.rollback.sql',root),'utf8');
+  const list=(sql,name)=>{const m=new RegExp("(?<![a-z_])"+name+"\\s+in\\s*\\(([^)]*)\\)","i").exec(sql);return m?m[1].split(',').map((x)=>x.trim().replace(/'/g,'')).filter(Boolean):[];};
+  const savedTypes=Object.keys(Canvas.TYPES).filter((t)=>t!=='app');
+  const savedFormats=[...new Set(savedTypes.flatMap((t)=>Canvas.TYPES[t].formats))];
+  check(savedTypes.length>=8&&savedFormats.includes('pptx'),'the canvas has the types and the pptx format this migration must allow');
+  const typeList=list(wide,'artifact_type'),curList=list(wide,'current_format'),fmtList=list(wide,'format');
+  check(savedTypes.every((t)=>typeList.includes(t)),'every saved type is allowed: '+savedTypes.filter((t)=>!typeList.includes(t)).join(','));
+  check(typeList.every((t)=>savedTypes.includes(t)),'no type is allowed that the canvas never saves');
+  check(!typeList.includes('app'),'web pages stay local-only and are not allowed in the library');
+  check(savedFormats.every((x)=>curList.includes(x)&&fmtList.includes(x)),'every saved format is allowed on the artifact and on each version');
+  const bucket=/allowed_mime_types\s*=\s*array\[([\s\S]*?)\]/i.exec(wide);
+  const mimes=bucket?bucket[1].split(',').map((x)=>x.trim().replace(/'/g,'')).filter(Boolean):[];
+  check(savedFormats.every((x)=>mimes.includes(Canvas.MIME[x].split(';')[0])),'the storage bucket allows the file type of every saved format: '+savedFormats.filter((x)=>!mimes.includes(Canvas.MIME[x].split(';')[0])).join(','));
+  check(/id\s*=\s*'marg-created-files'/.test(wide)&&!/public\s*=\s*true/i.test(wide),'only the private created-files bucket is touched and it stays private');
+  check(!/\bdelete\s+from\b|\btruncate\b|\bdrop\s+(?:table|policy|function|schema)\b|\bdrop\s+column\b/i.test(wide),'the migration deletes no data and drops no table, policy or column');
+  check(/create policy|enable row level security/i.test(base)&&!/create policy|disable row level security/i.test(wide),'the migration does not change who can read or write files');
+  check(/not valid/i.test(back)&&!/\bdelete\s+from\b|\btruncate\b/i.test(back)&&!/'deck'/.test(back),'the rollback keeps existing rows and restores only the original types');
+}
+
 console.log(`MARG_STANDALONE_RESULT ${JSON.stringify({version:1,status:'passed',assertionCount:assertions,failedAssertions:0,skippedAssertions:0})}`);
