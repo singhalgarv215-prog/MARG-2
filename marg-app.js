@@ -1428,6 +1428,7 @@ function renderMentorStructuredText(text) {
     text = canvasPrepared.visibleText;
     canvasCards = (canvasPrepared.cards || []).join('');
   }
+  if (typeof margFilesReplyNoteHtml === 'function') canvasCards += margFilesReplyNoteHtml(String(text || ''));
   var visualBlocks = [];
   function hold(rendered) {
     if (!rendered) return '';
@@ -9493,10 +9494,12 @@ function showComposerStatus(message, type, persist) {
 
 function composerHasContent() {
   var input = document.getElementById('user-input');
-  return !!((input && input.value.trim()) || pendingImageAttachments.some(function(item) { return item && item.data; }));
+  return !!((input && input.value.trim()) || pendingImageAttachments.some(function(item) { return item && item.data; }) || (typeof margDataAttachment !== 'undefined' && margDataAttachment) || (typeof margFilesCount === 'function' && margFilesCount()));
 }
 
 function updateComposerControls() {
+  if (typeof margDataValidate === 'function') margDataValidate();
+  if (typeof margFilesValidate === 'function') margFilesValidate();
   var input = document.getElementById('user-input');
   var sendButton = document.getElementById('send-btn');
   var attachButton = document.getElementById('attach-image-btn');
@@ -9589,6 +9592,17 @@ function loadImageForResize(dataUrl) {
   });
 }
 
+// Makes the student's own attached pictures available to the deck writer for this chat only.
+function margRegisterPhotosForDecks(attachments) {
+  if (!window.MargCanvas || typeof window.MargCanvas.registerPhoto !== 'function') return;
+  var conversationId = typeof margActiveThreadId !== 'undefined' ? margActiveThreadId : 'general';
+  (attachments || []).forEach(function(item) {
+    if (!item || !item.data || item.margPhotoRegistered) return;
+    item.margPhotoRegistered = true;
+    try { window.MargCanvas.registerPhoto(conversationId, { data:item.data }); } catch (e) {}
+  });
+}
+
 async function prepareImageAttachment(file) {
   if (!file || !/^image\//i.test(file.type || '')) throw new Error('Choose an image file');
   if (file.size > 15 * 1024 * 1024) throw new Error('That image is too large. Choose one under 15 MB.');
@@ -9668,18 +9682,206 @@ async function ingestMargKnowledgeFile(file) {
   if (!result || result.state !== 'ok') throw new Error(result && result.error || 'The file could not be indexed.');
   return result;
 }
+/* Spreadsheet analysis: numbers are computed in the browser by marg-data.js. The model only receives
+ * the computed summary (and up to 20 sample rows unless the student turns that off) for ONE message. */
+var margDataAttachment = null;
+function margIsDataFile(file) { return /\.(?:csv|tsv|xlsx|xls)$/i.test(file && file.name || ''); }
+function margDataBlockForModel() {
+  if (!margDataAttachment || !window.MargData || !margDataValidate()) return '';
+  var table = margDataAttachment.tables[margDataAttachment.index];
+  return table ? window.MargData.modelBlock(table, { sampleRows: margDataAttachment.sendSamples ? 20 : 0 }) : '';
+}
+function margDataScopeKey() { var sc = typeof margPersistenceScope === 'function' ? margPersistenceScope() : null; return sc ? sc.kind + ':' + (sc.goalId || '') : ''; }
+/* The attachment stays with the chat it was added in. A new chat, another goal or a cleared history drops it, so an old file never rides into a different conversation. */
+function margDataValidate() {
+  if (!margDataAttachment) return true;
+  var a = margDataAttachment;
+  if (a.history === conversationHistory && conversationHistory.length >= a.historyLength && a.scopeKey === margDataScopeKey()) return true;
+  clearMargDataAttachment();
+  if (typeof showComposerStatus === 'function') showComposerStatus('The data file belonged to a different chat, so it was removed. Attach it again here if you need it.', 'info', true);
+  return false;
+}
+function clearMargDataAttachment() { margDataAttachment = null; renderMargDataCard(); }
+function renderMargDataCard() {
+  var card = document.getElementById('marg-data-card');
+  if (!card) return;
+  card.textContent = '';
+  if (!margDataAttachment || !window.MargData) { card.hidden = true; return; }
+  var a = margDataAttachment, table = a.tables[a.index], prof = window.MargData.profile(table);
+  var title = document.createElement('div'); title.className = 'md-title';
+  title.textContent = 'Data summary: ' + a.fileName + (a.tables.length > 1 ? ' (sheet ' + (a.index + 1) + ' of ' + a.tables.length + ': ' + table.name + ')' : '');
+  card.appendChild(title);
+  var facts = document.createElement('div');
+  facts.textContent = prof.rowCount.toLocaleString('en-US') + ' rows, ' + prof.columnCount + ' columns. Marg computed these numbers from your file; the AI explains them and does not recalculate. The summary goes with every message in this chat until you remove the file.';
+  card.appendChild(facts);
+  var list = document.createElement('ul');
+  prof.columns.slice(0, 8).forEach(function(c) {
+    var li = document.createElement('li');
+    li.textContent = c.name + ' (' + c.type + ')' + (c.type === 'number' ? ': sum ' + c.sum + ', average ' + c.mean + ', ' + c.count + ' values' + (c.missing ? ', ' + c.missing + ' blank' : '') : c.type === 'text' ? ': ' + c.distinct + ' different values' : '');
+    list.appendChild(li);
+  });
+  card.appendChild(list);
+  if (prof.columns.length > 8) { var more = document.createElement('div'); more.textContent = '+ ' + (prof.columns.length - 8) + ' more columns.'; card.appendChild(more); }
+  (a.warnings.concat(table.warnings || [], prof.warnings)).slice(0, 6).forEach(function(w) { var p = document.createElement('div'); p.className = 'md-warn'; p.textContent = 'Note: ' + w; card.appendChild(p); });
+  if (a.tables.length > 1) {
+    var pick = document.createElement('select'); pick.setAttribute('aria-label', 'Choose a sheet');
+    a.tables.forEach(function(t, i) { var o = document.createElement('option'); o.value = String(i); o.textContent = t.name; if (i === a.index) o.selected = true; pick.appendChild(o); });
+    pick.onchange = function() { margDataAttachment.index = Number(pick.value) || 0; renderMargDataCard(); };
+    card.appendChild(pick);
+  }
+  var label = document.createElement('label'), box = document.createElement('input'); box.type = 'checkbox'; box.checked = !!a.sendSamples;
+  box.onchange = function() { margDataAttachment.sendSamples = box.checked; };
+  label.appendChild(box); label.appendChild(document.createTextNode('Also send up to 20 sample rows to Marg’s AI. Column names, totals and category names are always sent; untick to keep individual rows private.'));
+  card.appendChild(label);
+  var remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove file'; remove.onclick = clearMargDataAttachment;
+  card.appendChild(remove);
+  card.hidden = false;
+}
+async function ingestMargDataFile(file) {
+  if (!window.MargData) throw new Error('Spreadsheet reading is not available right now.');
+  var parsed = await window.MargData.parseFile({ name:file.name, bytes:new Uint8Array(await file.arrayBuffer()) });
+  if (!parsed || !parsed.ok) throw new Error(parsed && parsed.message || 'Marg could not read this file.');
+  margDataAttachment = { fileName:file.name || 'data file', tables:parsed.tables, index:0, warnings:parsed.warnings || [], sendSamples:true, history:conversationHistory, historyLength:conversationHistory.length, scopeKey:margDataScopeKey() };
+  renderMargDataCard();
+}
+/* Several files in one chat: a working set of up to 5 documents held in the browser, answered across with "File N" citations.
+ * Same validity rule as the data file: a new chat, another goal or a cleared history drops it, with a message. */
+var margFilesSet = null, margFilesMeta = null, margFilesNotes = {}, margFilesNoteCount = 0, margFilesSentSig = '';
+function margFilesSignature() { return margFilesSet && margFilesSet.files ? margFilesSet.files.map(function(f) { return f.id + ':' + f.n; }).join(',') : ''; }
+function margFilesEscape(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function margFilesHtmlToText(html) {
+  var s = String(html), lower = s.toLowerCase(), out = [], i = 0, n = s.length;
+  while (i < n) {
+    var lt = s.indexOf('<', i);
+    if (lt < 0) { out.push(s.slice(i)); break; }
+    out.push(s.slice(i, lt));
+    var gt = s.indexOf('>', lt);
+    if (gt < 0) { out.push(' ' + s.slice(lt + 1)); break; }
+    var named = /^<\/?(script|style)(?=[\s>\/])/.exec(lower.slice(lt, lt + 10));
+    if (named && lower.charAt(lt + 1) !== '/') {
+      var end = lower.indexOf('</' + named[1], gt);
+      if (end < 0) break;
+      var endGt = s.indexOf('>', end);
+      i = endGt < 0 ? n : endGt + 1; out.push(' '); continue;
+    }
+    out.push(' '); i = gt + 1;
+  }
+  return out.join('').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n');
+}
+async function margFilesReadText(file) {
+  if (file.size > 10 * 1024 * 1024) throw new Error('That file is too large. Choose one under 10 MB.');
+  var kind = window.MargExtract ? window.MargExtract.kindOf(file.name, file.type) : '';
+  if (kind) {
+    var extracted = await window.MargExtract.extractText({ name:file.name, mimeType:file.type, bytes:new Uint8Array(await file.arrayBuffer()) });
+    if (!extracted || !extracted.ok) throw new Error(margExtractionMessage(extracted && extracted.error));
+    return extracted.text;
+  }
+  if (!/\.(?:txt|md|markdown|json|html?)$/i.test(file.name || '') && !/^text\//i.test(file.type || '')) throw new Error('Marg can read TXT, Markdown, JSON, HTML, DOCX and text-based PDF files.');
+  var raw = await file.text();
+  return /\.html?$/i.test(file.name || '') ? margFilesHtmlToText(raw) : raw;
+}
+function margFilesValidate() {
+  if (!margFilesSet) return true;
+  var a = margFilesMeta;
+  if (a && a.history === conversationHistory && conversationHistory.length >= a.historyLength && a.scopeKey === margDataScopeKey()) return true;
+  clearMargFiles();
+  if (typeof showComposerStatus === 'function') showComposerStatus('The attached files belonged to a different chat, so they were removed. Attach them again here if you need them.', 'info', true);
+  return false;
+}
+function clearMargFiles() { margFilesSet = null; margFilesMeta = null; renderMargFilesCard(); }
+function margFilesRemove(id) {
+  if (!margFilesSet || !window.MargFiles) return;
+  window.MargFiles.removeFile(margFilesSet, id);
+  if (margFilesMeta) margFilesMeta.report = [];
+  if (!margFilesSet.files.length) clearMargFiles(); else renderMargFilesCard();
+  if (typeof updateComposerControls === 'function') updateComposerControls();
+}
+function margFilesCount() { return margFilesSet && margFilesSet.files ? margFilesSet.files.length : 0; }
+async function ingestMargFile(file) {
+  if (!window.MargFiles) throw new Error('Reading several files is not available right now.');
+  margFilesValidate();
+  var text = await margFilesReadText(file);
+  if (!margFilesSet) { margFilesSet = window.MargFiles.create(); margFilesMeta = { history:conversationHistory, historyLength:conversationHistory.length, scopeKey:margDataScopeKey(), report:[] }; }
+  var added = window.MargFiles.addFile(margFilesSet, { name:file.name, text:text, kind:'text' });
+  if (!added.ok) { if (!margFilesSet.files.length) { margFilesSet = null; margFilesMeta = null; } throw new Error(added.message); }
+  margFilesMeta.report = [];
+  renderMargFilesCard();
+  return added.file;
+}
+function margFilesBlockForModel(question) {
+  if (!margFilesCount() || !window.MargFiles || !margFilesValidate()) return '';
+  var prepared = window.MargFiles.prepare(margFilesSet, question);
+  margFilesMeta.report = prepared.report;
+  margFilesSentSig = margFilesSignature();
+  renderMargFilesCard();
+  return prepared.text;
+}
+function renderMargFilesCard() {
+  var card = document.getElementById('marg-files-card');
+  if (!card) return;
+  card.textContent = '';
+  if (!margFilesCount() || !window.MargFiles) { card.hidden = true; return; }
+  var set = margFilesSet, report = margFilesMeta && margFilesMeta.report || [];
+  var title = document.createElement('div'); title.className = 'mf-title';
+  title.textContent = 'Files in this chat (' + set.files.length + ' of ' + window.MargFiles.LIMITS.files + ')';
+  card.appendChild(title);
+  var facts = document.createElement('div');
+  facts.textContent = 'These files stay in your browser for this chat. With each message Marg sends the AI a share of every file, and tells you here when a file was only partly read.';
+  card.appendChild(facts);
+  var list = document.createElement('ul');
+  set.files.forEach(function(file) {
+    var li = document.createElement('li'), row = report.filter(function(r) { return r.id === file.id; })[0];
+    var status = row ? ('read ' + row.readChars.toLocaleString('en-US') + ' of ' + row.totalChars.toLocaleString('en-US') + ' characters' + (row.partial ? ' (partly read: ' + row.mode + ')' : '')) : (file.totalChars.toLocaleString('en-US') + ' characters' + (file.cutAtLoad ? ', only the first ' + file.keptChars.toLocaleString('en-US') + ' kept' : '') + '; read when you send');
+    li.appendChild(document.createTextNode('File ' + file.n + ': ' + file.name + ' — ' + status + ' '));
+    var remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove ' + file.name); remove.onclick = function() { margFilesRemove(file.id); };
+    li.appendChild(remove); list.appendChild(li);
+  });
+  card.appendChild(list);
+  card.hidden = false;
+}
+/* After a reply: file numbers and quotes are matched against the attached text. Only problems are shown; a quiet reply is not a guarantee. */
+function margFilesReplyNoteHtml(text) {
+  text = String(text || '');
+  if (Object.prototype.hasOwnProperty.call(margFilesNotes, text)) return margFilesNotes[text];
+  var html = '';
+  /* A reply is only checked against the files it was written for. If files were added, removed or renumbered since the last send, say nothing rather than check against the wrong numbering. */
+  if (margFilesCount() && margFilesSentSig && margFilesSentSig !== margFilesSignature()) return '';
+  if (margFilesCount() && window.MargFiles && margFilesValidate()) {
+    var result = window.MargFiles.checkReply(text, margFilesSet);
+    if (result.issues.length) html = '<div class="marg-files-note" role="note"><strong>Check this against your files:</strong><ul>' + result.issues.slice(0, 5).map(function(issue) { return '<li>' + margFilesEscape(window.MargFiles.describeIssue(issue, margFilesSet)) + '</li>'; }).join('') + '</ul></div>';
+  }
+  if (margFilesNoteCount > 300) { margFilesNotes = {}; margFilesNoteCount = 0; }
+  margFilesNotes[text] = html; margFilesNoteCount += 1;
+  return html;
+}
 async function handleAttachmentSelection(event) {
   var files = event && event.target && event.target.files ? Array.from(event.target.files) : [];
   if (!files.length) return;
+  var dataFiles = files.filter(margIsDataFile);
+  files = files.filter(function(file){ return !margIsDataFile(file); });
+  var dataErrors = [];
+  if (dataFiles.length) {
+    if (dataFiles.length > 1) dataErrors.push('Marg reads one data file at a time; using ' + dataFiles[0].name + '.');
+    try { await ingestMargDataFile(dataFiles[0]); } catch (error) { dataErrors.push((dataFiles[0].name || 'File') + ': ' + (error && error.message || 'Could not read file.')); }
+    if (dataErrors.length) showComposerStatus(dataErrors.join(' '), margDataAttachment ? 'info' : 'error', true);
+  }
+  if (!files.length) { if (event && event.target) event.target.value = ''; return; }
   var images = files.filter(function(file){ return /^image\//i.test(file.type || ''); });
   var documents = files.filter(function(file){ return !/^image\//i.test(file.type || ''); });
   if (images.length) await handleImageSelection({ target:{ files:images, value:'' } });
-  var indexed = 0, errors = [];
+  var indexed = 0, errors = [], attached = 0;
   for (var i=0;i<documents.length;i++) {
+    var attachedHere = false;
+    try { await ingestMargFile(documents[i]); attached++; attachedHere = true; }
+    catch (fileError) { errors.push((documents[i].name || 'File') + ': ' + (fileError && fileError.message || 'Could not read file.')); }
+    /* Signed-in students still get the persistent reference index as before; signed-out students just use the chat working set. */
+    if (!getMargKnowledgeClient()) continue;
     try { await ingestMargKnowledgeFile(documents[i]); indexed++; }
-    catch (error) { errors.push((documents[i].name || 'File') + ': ' + (error && error.message || 'Could not index file.')); }
+    catch (error) { if (attachedHere) errors.push((documents[i].name || 'File') + ' is in this chat, but saving it to your reference library failed: ' + (error && error.message || 'Could not index file.')); }
   }
   if (event && event.target) event.target.value = '';
+  if (attached && !indexed) showComposerStatus(attached + ' file' + (attached === 1 ? '' : 's') + ' added to this chat. Ask a question about ' + (attached === 1 && margFilesCount() === 1 ? 'it' : 'them') + '.', 'success', true);
   if (indexed) showComposerStatus(indexed + ' reference file' + (indexed === 1 ? '' : 's') + ' indexed for this ' + (margPersistenceScope().kind === 'goal' ? 'goal' : 'General chat') + '.', 'success', true);
   if (errors.length) showComposerStatus(errors.join(' '), 'error', true);
 }
@@ -9807,6 +10009,10 @@ function buildHistoryWithImageAttachment(history, attachments, userText, diagnos
   var untrustedGoal = generalPlan ? serializeMargGoalContextForModel(generalPlan, extras) : '';
   if (untrustedGoal) requestHistory.unshift({ role:'user', content:untrustedGoal });
   if (margKnowledgePrompt) requestHistory.unshift({ role:'user', content:margKnowledgePrompt });
+  var margDataBlock = extras && extras.margData ? margDataBlockForModel() : '';
+  if (margDataBlock) requestHistory.unshift({ role:'user', content:margDataBlock });
+  var margFilesBlock = extras && extras.margData ? margFilesBlockForModel(userText) : '';
+  if (margFilesBlock) requestHistory.unshift({ role:'user', content:margFilesBlock });
   if (margPersistentMemoryPrompt) requestHistory.unshift({ role:'user', content:margPersistentMemoryPrompt });
   // Packet budgeting may shorten its copy of a very large current turn. The
   // accepted live request remains authoritative and is always delivered in
@@ -9844,6 +10050,7 @@ function trimHistoryForGroundedRequest(requestHistory) {
   // turns makes Google Search grounding slower without improving the lookup.
   if (history.length <= 6) return history;
   var sliced = history.slice(-6);
+  var pinned = history.filter(function(item, idx) { return idx < history.length - 6 && item && item.role === 'user' && typeof item.content === 'string' && item.content.indexOf('FILES ATTACHED BY THE USER (') === 0; });
   var cut = history.length - 6;
   var supplyAt = -1;
   for (var i = cut - 1; i >= Math.max(0, cut - 8); i--) {
@@ -9853,7 +10060,9 @@ function trimHistoryForGroundedRequest(requestHistory) {
     var hasImage = Array.isArray(item.parts) && item.parts.some(function(part) { return part && part.inlineData; });
     if (hasImage || text.length > 280) supplyAt = i;
   }
-  return supplyAt === -1 ? sliced : history.slice(supplyAt);
+  var kept = supplyAt === -1 ? sliced : history.slice(supplyAt);
+  // The attached-files block is pinned: dropping it would leave the card saying a file was read when the AI never saw it.
+  return pinned.length && kept.indexOf(pinned[0]) === -1 ? pinned.concat(kept) : kept;
 }
 
 function getImageAnalysisDirective(attachments) {
@@ -33114,8 +33323,12 @@ async function sendMessage(fromQueue, submissionOptions) {
   const typedText = input.value.trim();
   const imageAttachments = pendingImageAttachments.filter(function(item) { return item && item.data; }).slice();
   const hasImages = imageAttachments.length > 0;
-  const hasContent = !!(typedText || hasImages);
-  const text = typedText || (imageAttachments.length > 1 ? 'Please analyze these images in page order.' : 'Please analyze this image.');
+  margDataValidate();
+  margFilesValidate();
+  const hasData = !!(margDataAttachment && !hasImages);
+  const hasFiles = !!(margFilesCount() && !hasImages);
+  const hasContent = !!(typedText || hasImages || hasData || hasFiles);
+  const text = typedText || (hasFiles ? 'Please tell me what each attached file is about, how they relate, and anything that looks missing or unclear.' : hasData ? 'Please tell me what is in this data file, anything that looks wrong or incomplete, and what I could ask about it.' :imageAttachments.length > 1 ? 'Please analyze these images in page order.' : 'Please analyze this image.');
   var reuseFailedUserMessage = !!(!reuseHomepageUserMessage && !hasImages && lastFailedOutgoingMessage && lastFailedOutgoingMessage.text === text &&
     conversationHistory.length && conversationHistory[conversationHistory.length - 1].role === 'user' &&
     String(conversationHistory[conversationHistory.length - 1].content || '').trim() === text);
@@ -33180,6 +33393,7 @@ async function sendMessage(fromQueue, submissionOptions) {
   lastSentMessage = text; lastSentAt = Date.now();
   input.value = ''; input.style.height = 'auto';
   saveCurrentChatDraft();
+  if (hasImages) margRegisterPhotosForDecks(imageAttachments);
   try {
     isLoading = true;
     updateComposerControls();
@@ -33364,7 +33578,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     const mentorMaxTokens = getMentorResponseMaxTokens(mentorAnalysis.diagnosis);
     const mentorTimeout = getMentorRequestTimeout(mentorAnalysis.diagnosis, useWebGrounding);
     await refreshMargPersistentContextForTurn(text, mentorAnalysis.diagnosis);
-    let requestHistory = buildHistoryWithImageAttachment(conversationHistory, effectiveImageAttachments, text, mentorAnalysis.diagnosis, { surface:'chat', hasImage:effectiveHasImages });
+    let requestHistory = buildHistoryWithImageAttachment(conversationHistory, effectiveImageAttachments, text, mentorAnalysis.diagnosis, { surface:'chat', hasImage:effectiveHasImages, margData:true });
     if (useWebGrounding) requestHistory = trimHistoryForGroundedRequest(requestHistory);
     const mentorRequest = buildGeminiRequest(buildMargSystemPrompt(text, mentorAnalysis.diagnosis) + profileContext, requestHistory, mentorMaxTokens);
     // Reasoning shares the output cap. Study text is long, so keep reasoning light.

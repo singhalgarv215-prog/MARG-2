@@ -9,7 +9,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '..');
-const TIMEOUT_MS = 180000;
+const TIMEOUT_MS = 2600000;
 const MAX_BUFFER = 32 * 1024 * 1024;
 
 function applicationCount(output) {

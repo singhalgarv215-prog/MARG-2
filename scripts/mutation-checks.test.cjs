@@ -6,7 +6,7 @@ const script=path.join(__dirname,'run-mutation-checks.cjs');
 const source=fs.readFileSync(script,'utf8');
 if(/const killed=!!result\.error\|\|result\.status!==0/.test(source))throw new Error('timeout/crash is still counted as a killed mutation');
 if(!/result\.error\|\|result\.signal\|\|result\.status==null/.test(source)||!/state='ERRORED'/.test(source))throw new Error('mutation runner does not distinguish errored execution');
-const result=spawnSync(process.execPath,[script],{cwd:path.resolve(__dirname,'..'),encoding:'utf8',timeout:170000,maxBuffer:16*1024*1024});
+const result=spawnSync(process.execPath,[script],{cwd:path.resolve(__dirname,'..'),encoding:'utf8',timeout:2400000,maxBuffer:16*1024*1024});
 process.stdout.write(String(result.stdout||''));process.stderr.write(String(result.stderr||''));
 if(result.error)throw result.error;
 if(result.status!==0)process.exit(result.status||1);

@@ -139,4 +139,24 @@ test('known server credential material is absent from the artifact', () => {
   }
 });
 
+test('every local script that index.html loads is shipped by the build manifest', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const tags = [...html.matchAll(/<script[^>]*\ssrc="\/([^"?#]+\.js)/g)].map((m) => m[1]);
+  assert.ok(tags.length > 20, 'expected to find the page scripts');
+  const shipped = new Set(manifest.files);
+  const missing = tags.filter((t) => !shipped.has(t));
+  assert.deepEqual(missing, [], 'scripts loaded by index.html but not shipped: ' + missing.join(', '));
+  assert.ok(tags.includes('marg-data.js') && tags.includes('marg-files.js') && tags.includes('marg-image.js'), 'the data, files and image scripts are loaded by the page');
+});
+test('the scripts changed in the Canvas, data, files and image work carry the new version tags', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  for (const [file, version] of [['marg-extract.js', '20261218-data2'], ['marg-data.js', '20261218-data2'], ['marg-files.js', '20261218-files2'], ['marg-canvas.js', '20261218-canvas2'], ['marg-image.js', '20261218-image1'], ['landing-bootstrap.js', '20261218-general2']]) {
+    assert.ok(html.includes('/' + file + '?v=' + version), file + ' must be loaded as v=' + version);
+  }
+  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261218-images1'"), 'the app bundle must be loaded as v=20261218-images1');
+});
+test('the worker-only image route file is never shipped to the browser', () => {
+  assert.ok(!manifest.files.includes('marg-image-worker.mjs') && !(manifest.requiredRuntimeAssets || []).includes('marg-image-worker.mjs'));
+});
+
 if (!process.exitCode) console.log(`PASS ${passed} frontend artifact checks`);
