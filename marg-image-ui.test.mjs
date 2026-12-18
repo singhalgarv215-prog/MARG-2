@@ -97,6 +97,8 @@ calls.length = 0; clickOn(buttonFor(1));
 eq([calls[0].prompt, calls[0].aspect], [ITEMS[1].prompt, '1:1'], 'an image with no style notes sends just its description');
 calls.length = 0; clickOn(buttonFor(5)); clickOn(buttonFor(-1)); clickOn(buttonFor('x')); clickOn(buttonFor(0, 'not-an-artifact'));
 eq(calls.length, 0, 'a bad number or an unknown card makes nothing');
+check(/can no longer be made from here\. Ask Marg for the image description again\./.test(slots[0].textContent), 'and a card that can no longer be served says so in its own slot');
+slots[0].textContent = '';
 C.configure({ getOwnerId: () => 'someone-else' });
 calls.length = 0; clickOn(buttonFor(0));
 eq(calls.length, 0, 'another account cannot make a picture from this student’s brief');
@@ -138,7 +140,7 @@ function maker(fetchFn, extra) {
   const slot = new Node('div'); const trigger = new Node('button');
   const pending = m.make({ prompt: 'a tidy desk with a notebook', aspect: '1:1', alt: 'A desk with a notebook', conversationId: 'conv-pm', slot, button: trigger });
   check(trigger.disabled === true, 'the button is disabled while the picture is being made');
-  check(/Making your picture\. This can take up to 45 seconds and uses one of your 5 pictures a day\./.test(slot.textContent), 'the student is told it takes time and uses one of 5');
+  check(/Making your picture\. This can take up to 60 seconds and uses one of your 5 pictures a day\./.test(slot.textContent), 'the student is told it takes time and uses one of 5');
   eq(slot.children[0].getAttribute('role'), 'status', 'progress is announced politely');
   const r = await pending;
   eq([r.ok, hits.length, trigger.disabled], [true, 1, false], 'one request was made and the button is back');
@@ -167,6 +169,21 @@ function maker(fetchFn, extra) {
   eq([second.ok, log.revoked], [true, ['blob:fake-1:image/png:' + png().length]], 'making another picture in the same slot frees the previous picture');
   check(slot.all().filter((n) => n.tagName === 'img').length === 1, 'and only one picture is shown');
   m.clear(slot); eq([slot.children.length, log.revoked.length], [0, 2], 'clearing a slot frees its picture too');
+}
+{ // two pictures alive at once: making or failing one must not break the other
+  const hits = []; const { m, log } = maker(okFetch(hits)); const slotA = new Node('div'), slotB = new Node('div');
+  await m.make({ prompt: 'a tidy desk', aspect: '1:1', alt: 'A', conversationId: 'c', slot: slotA });
+  await m.make({ prompt: 'a lamp on a table', aspect: '1:1', alt: 'B', conversationId: 'c', slot: slotB });
+  eq(log.revoked, [], 'making a second picture in another slot frees nothing');
+  const imgA = slotA.all().find((n) => n.tagName === 'img'), imgB = slotB.all().find((n) => n.tagName === 'img');
+  check(imgA && imgB && imgA.getAttribute('src') !== imgB.getAttribute('src') && log.revoked.indexOf(imgA.getAttribute('src')) === -1, 'both pictures still point at live addresses');
+  const busyFail = maker(failFetch(500, null)); const slotC = new Node('div');
+  await busyFail.m.make({ prompt: 'a tidy desk', aspect: '1:1', alt: 'x', conversationId: 'c', slot: slotC });
+  await m.make({ prompt: 'a poster with text reading "Hello class"', aspect: '1:1', alt: 'x', conversationId: 'c', slot: slotB });
+  check(log.revoked.length === 0 || log.revoked.every((u) => u !== imgA.getAttribute('src')), 'a refused or failed attempt in one slot never frees another slot’s picture');
+  await m.make({ prompt: 'a lamp on a table', aspect: '1:1', alt: 'B2', conversationId: 'c', slot: slotB });
+  eq(log.revoked.length >= 1 && log.revoked.every((u) => u !== imgA.getAttribute('src')), true, 'replacing slot B frees only slot B’s old picture');
+  m.clear(slotA); check(log.revoked.indexOf(imgA.getAttribute('src')) !== -1, 'clearing slot A frees slot A’s picture');
 }
 {
   const { m, log } = maker(failFetch(422, { ok: false, code: 'image_blocked', safety: { blocked: true, reason: 'SAFETY' } }));
@@ -254,6 +271,13 @@ for (const [status, body, code, re] of [[429, { code: 'image_daily_limit', reset
 const imageSource = fs.readFileSync(new URL('./marg-image.js', import.meta.url), 'utf8');
 check(!/innerHTML|insertAdjacentHTML|document\.write/.test(imageSource), 'the picture maker never builds HTML from text');
 const appSource = fs.readFileSync(new URL('./marg-app.js', import.meta.url), 'utf8');
+{ // the canvas is configured when the app starts, not only after the first reply is drawn
+  const s0 = appSource.indexOf('var MARG_IMAGES_ENABLED = false;'), e0 = appSource.indexOf('function renderMentorStructuredText(text) {');
+  const run = (flag) => { const g = appSource.slice(s0, e0).replace('var MARG_IMAGES_ENABLED = false;', 'var MARG_IMAGES_ENABLED = ' + flag + ';'); C.configure({ makePicture: undefined }); new Function('window', 'document', 'WORKER_URL', 'SUPABASE_TOKEN', 'getAcquisitionVisitorId', 'margAdultAccessGranted', 'margEnsureAdultWorkerAssertion', 'showMargAdultGate', g)({ MargImage: I, MargCanvas: C, fetch: async () => ({}) }, doc, 'https://w.test/', 't', () => 'v', true, async () => '', () => {}); return C.promptContract('make an image prompt for my study deck cover', { conversationId: 'conv-start-' + flag }); };
+  check(/Make picture/.test(run('true')), 'switched on, the very first image request already tells the model about the button, before any reply is drawn');
+  check(!/Make picture/.test(run('false')), 'switched off, it does not');
+  C.configure({ makePicture: undefined });
+}
 check(/^var MARG_IMAGES_ENABLED = false;$/m.test(appSource), 'picture making ships switched OFF in the app');
 check(/makePicture:MARG_IMAGES_ENABLED \? margMakePicture : undefined/.test(appSource), 'the card buttons only exist when the app switch is on');
 check(/new URL\('image', WORKER_URL\)/.test(appSource), 'the app calls the Worker’s /image address');

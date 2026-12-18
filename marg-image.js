@@ -7,7 +7,7 @@
   if(root)root.MargImage=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(root){
   'use strict';
-  var LIMITS={promptChars:600,imageBytes:3*1024*1024,aspects:['1:1','4:5','9:16','16:9'],timeoutMs:45000,perDay:5};
+  var LIMITS={promptChars:600,imageBytes:3*1024*1024,aspects:['1:1','4:5','9:16','16:9'],timeoutMs:60000,perDay:5};
   var NOTE='AI pictures can contain wrong details. Check before you use one.';
   var LABEL='AI-generated';
   function result(ok,code,message,extra){return Object.assign({ok:ok,code:code,message:message},extra||{});}
@@ -45,13 +45,23 @@
         var data=null;try{data=await Promise.race([response.json(),timeout]);}catch(_e){data=null;}
         if(!response.ok){
           var code=data&&typeof data.code==='string'?data.code:'';
-          if(response.status===429||code==='image_daily_limit')return result(false,'daily_limit','You have used today’s '+LIMITS.perDay+' pictures. They come back tomorrow.',{remaining:0,resetsAt:data&&typeof data.resets_at==='string'?data.resets_at:''});
-          if(response.status===403||code==='sign_in_required')return result(false,'sign_in_required','Sign in to make pictures.');
-          if(code==='image_blocked'||data&&data.safety&&data.safety.blocked===true)return result(false,'blocked','The picture service would not make this picture. Try describing something different. Nothing was saved.',{reason:data&&data.safety&&typeof data.safety.reason==='string'?data.safety.reason.slice(0,120):''});
+          if(code==='image_daily_limit')return result(false,'daily_limit','You have used today’s '+LIMITS.perDay+' pictures. They come back tomorrow.',{remaining:0,resetsAt:data&&typeof data.resets_at==='string'?data.resets_at:''});
+          if(code==='sign_in_required'||response.status===401)return result(false,'sign_in_required',response.status===401?'Your sign-in is no longer valid. Sign in again to make pictures.':'Sign in to make pictures.');
+          if(code==='adult_confirmation_required')return result(false,'adult_required','Confirm that you are 18 or older, then press the button again.');
+          if(code==='image_blocked'||data&&data.safety&&data.safety.blocked===true){var left=data&&Number.isInteger(data.remaining)&&data.remaining>=0&&data.remaining<=LIMITS.perDay?data.remaining:null;return result(false,'blocked','The picture service would not make this picture. Try describing something different. This try counted toward today’s '+LIMITS.perDay+' pictures'+(left===null?'':' ('+left+' left)')+'. Nothing was saved.',{reason:data&&data.safety&&typeof data.safety.reason==='string'?data.safety.reason.slice(0,120):'',remaining:left});}
           if(code==='image_capacity')return result(false,'capacity','Marg has made all the pictures it can for today. Try again tomorrow. Nothing was counted against you.');
           if(code==='image_quota_unavailable')return result(false,'quota_unavailable','Marg could not check your daily picture limit right now, so no picture was made. Try again later.');
           if(response.status===422)return result(false,'prompt_refused','This description was not accepted, so nothing was made and nothing was counted. Try describing something different.');
-          if(response.status===503)return result(false,'unavailable','Picture making is not switched on right now.');
+          if(code==='image_paused')return result(false,'paused','Picture making is paused right now. Try again later.');
+          if(code==='image_not_configured')return result(false,'unavailable','Picture making is not switched on right now.');
+          if(response.status===429)return result(false,'busy','Marg is getting too many requests right now. Wait a minute and try again. Nothing was counted.');
+          if(response.status===503)return result(false,'try_later','Marg could not check your sign-in or limits right now. Try again in a moment. Nothing was counted.');
+          if(code==='image_provider_error'||code==='image_timeout'||code==='image_bad_output'){
+            /* the Worker knows whether this try counted toward the day's pictures; show its own words and count, never a guess */
+            var said=data&&typeof data.message==='string'&&data.message.length>0&&data.message.length<=300?data.message:'';
+            var left2=data&&Number.isInteger(data.remaining)&&data.remaining>=0&&data.remaining<=LIMITS.perDay?data.remaining:null;
+            if(said)return result(false,'failed',said+' Nothing was saved.',{remaining:left2});
+          }
           return result(false,'failed','The picture could not be made. It was not counted if the service failed. Nothing was saved.');
         }
         if(!data||typeof data!=='object'||data.ok!==true)return result(false,'bad_response','The picture service gave an answer Marg could not check, so it was not used.');
@@ -63,7 +73,7 @@
         var remaining=Number.isInteger(data.remaining)&&data.remaining>=0&&data.remaining<=LIMITS.perDay?data.remaining:null;
         return {ok:true,code:'ok',message:'',label:LABEL,note:NOTE,mime:info.mime,bytes:bytes,width:info.width,height:info.height,remaining:remaining,limit:LIMITS.perDay,quotaText:remaining===null?'':remaining+' of '+LIMITS.perDay+' left today',aspect:input.aspect};
       }catch(error){
-        if(timedOut||error&&error.message==='timeout')return result(false,'timeout','The picture took too long, so it was cancelled. Nothing was saved.');
+        if(timedOut||error&&error.message==='timeout')return result(false,'timeout','The picture took too long, so it was cancelled. If Marg had already made it, it may still have counted toward today’s limit. Nothing was saved.');
         return result(false,'network','Marg could not reach the picture service. Nothing was saved.');
       }finally{
         if(timer!=null)(options.clearTimeout||clearTimeout)(timer);
@@ -103,9 +113,9 @@
      saved unless the student presses a button. All text is set with textContent, never as HTML. */
   function createPictureMaker(options){
     options=options||{};
-    var doc=options.document||root.document,urls=[];
+    var doc=options.document||root.document,urls=[];/* [{slot,url}]: each picture's link belongs to its own slot */
     function el(tag,className,text){var n=doc.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=text;return n;}
-    function clear(slot){slot.textContent='';while(urls.length){try{if(typeof options.revokeUrl==='function')options.revokeUrl(urls.pop());else urls.pop();}catch(_e){}}}
+    function clear(slot){slot.textContent='';urls=urls.filter(function(entry){if(entry.slot!==slot)return true;try{if(typeof options.revokeUrl==='function')options.revokeUrl(entry.url);}catch(_e){}return false;});}
     function say(slot,text,kind){clear(slot);var p=el('p','marg-picture-status',text);p.setAttribute('role',kind==='error'?'alert':'status');slot.appendChild(p);return p;}
     function button(label,aria,handler){var b=el('button','marg-picture-action',label);b.setAttribute('type','button');b.setAttribute('aria-label',aria||label);b.addEventListener('click',handler);return b;}
     async function make(args){
@@ -122,7 +132,7 @@
       if(!made||!made.ok){say(slot,made&&made.message||'The picture could not be made. Nothing was saved.','error');return made||result(false,'failed','');}
       clear(slot);
       var url=typeof options.makeUrl==='function'?options.makeUrl(made.bytes,made.mime):'';
-      if(url)urls.push(url);
+      if(url)urls.push({slot:slot,url:url});
       var fig=el('figure','marg-picture');
       if(url){var img=el('img','marg-picture-img');img.setAttribute('src',url);img.setAttribute('alt',(LABEL+': '+String(args.alt||'a picture made from your description')).slice(0,200));img.setAttribute('width',String(made.width));img.setAttribute('height',String(made.height));fig.appendChild(img);}
       var cap=el('figcaption','marg-picture-caption');

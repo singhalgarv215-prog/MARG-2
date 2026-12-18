@@ -88,6 +88,15 @@ for (const [prompt, code] of [['A photo of Narendra Modi', 'image_real_person'],
 { const s = setup(); s.deps.quota = { take: async () => { throw new Error('storage down'); }, refund: async () => {} }; const r = await call(s, P); check(r.status === 503 && r.body.code === 'image_quota_unavailable' && s.provider.calls.length === 0, 'a quota error also generates nothing'); }
 { const s = setup(); s.deps.quota = { take: async () => null, refund: async () => {} }; const r = await call(s, P); check(r.status === 503 && s.provider.calls.length === 0, 'a null quota answer generates nothing'); }
 
+// ----- the daily number of pictures given back is limited, and the answer says honestly what happened -----
+{ const s = setup(() => { throw new Error('upstream 500'); }); const base = s.quota.refund; s.quota.refund = async function (...a) { await base.apply(this, a); return { refunded: false }; }; const r = await call(s, P);
+  check(r.status === 502 && r.body.code === 'image_provider_error' && /counted toward your limit, because several pictures have already failed today/.test(r.body.message) && !/did not count/.test(r.body.message) && r.body.remaining === 4, 'when the refund limit is used up the answer says the picture counted, and the count stays down'); }
+{ const s = setup(() => { throw new Error('upstream 500'); }); s.quota.refund = async () => { throw new Error('ledger down'); }; const r = await call(s, P);
+  check(r.status === 502 && /counted toward your limit/.test(r.body.message) && r.body.remaining === 4, 'if giving it back fails, the answer says it counted'); }
+{ const s = setup(async () => ({ safety: { blocked: false, reason: '' }, mime: 'image/webp', data: 'AAAA' })); const base = s.quota.refund; s.quota.refund = async function (...a) { await base.apply(this, a); return { refunded: false }; }; const r = await call(s, P);
+  check(r.status === 502 && r.body.code === 'image_bad_output' && /counted toward your limit/.test(r.body.message) && r.body.remaining === 4, 'an unusable picture that is not given back says so'); }
+{ const s = setup(async () => ({ safety: { blocked: false, reason: '' }, mime: 'image/webp', data: 'AAAA' })); s.quota.refund = async function () { return { refunded: true }; }; const r = await call(s, P);
+  check(r.status === 502 && /did not count toward your limit/.test(r.body.message) && r.body.remaining === 5, 'an explicit refunded:true still reads as not counted'); }
 // ----- provider failures give the picture back -----
 {
   const s = setup(() => { throw new Error('upstream 500'); }); await call(s, P); const r = await call(s, P);
@@ -115,6 +124,8 @@ for (const [prompt, code] of [['A photo of Narendra Modi', 'image_real_person'],
   check(s.quota.refunds === 0, 'a blocked picture is not refunded');
 }
 { const s = setup(() => ({ mime: 'image/png', data: png().toString('base64'), safety: { blocked: true } })); const r = await call(s, P); check(r.status === 422 && r.body.safety.reason === '', 'a blocked answer with no reason is fine'); }
+{ const s = setup(() => ({ mime: 'image/png', data: png().toString('base64') })); const base = s.quota.refund; s.quota.refund = async function (...a) { await base.apply(this, a); return { refunded: false }; }; const r = await call(s, P);
+  check(r.status === 502 && r.body.code === 'image_bad_output' && /counted toward your limit, because several pictures have already failed today/.test(r.body.message) && !/did not count/.test(r.body.message) && r.body.remaining === 4, 'an answer the route cannot check says it counted when it is not given back'); }
 for (const [label, out] of [['no safety field', { mime: 'image/png', data: png().toString('base64') }], ['safety not an object', { mime: 'image/png', data: png().toString('base64'), safety: 'ok' }], ['blocked not a boolean', { mime: 'image/png', data: png().toString('base64'), safety: { blocked: 'no' } }], ['null result', null], ['string result', 'picture']]) {
   const s = setup(() => out); const r = await call(s, P);
   check(r.status === 502 && r.body.code === 'image_bad_output' && s.quota.refunds === 1 && r.body.remaining === 5, 'an answer the route cannot check is refused and refunded: ' + label);
@@ -237,19 +248,44 @@ check(I.LIMITS.promptChars === IMAGE_LIMITS.promptChars && I.LIMITS.imageBytes =
 const failFetch = (status, body, jsonThrows) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => { if (jsonThrows) throw new SyntaxError('bad json'); return body; } });
 const failing = (fn, extra) => I.createImageClient({ fetch: fn, endpoint: 'x', canvas: C, setTimeout: never, clearTimeout: never, ...(extra || {}) });
 for (const [label, fn, code, re] of [
-  ['429', failFetch(429, { code: 'image_daily_limit', resets_at: '2026-12-18T00:00:00.000Z' }), 'daily_limit', /today’s 5/], ['429 with no body', failFetch(429, null, true), 'daily_limit', /today’s 5/],
-  ['403', failFetch(403, { code: 'sign_in_required' }), 'sign_in_required', /Sign in/], ['503', failFetch(503, { code: 'image_not_configured' }), 'unavailable', /not switched on/], ['503 with no body', failFetch(503, null, true), 'unavailable', /not switched on/],
+  ['429', failFetch(429, { code: 'image_daily_limit', resets_at: '2026-12-18T00:00:00.000Z' }), 'daily_limit', /today’s 5/], ['429 with no body (the per-minute limit, not the daily one)', failFetch(429, null, true), 'busy', /too many requests.*Nothing was counted/], ['429 from the shared rate limiter', failFetch(429, { error: { status: 'RATE_LIMITED' } }), 'busy', /too many requests/],
+  ['403', failFetch(403, { code: 'sign_in_required' }), 'sign_in_required', /Sign in/], ['503', failFetch(503, { code: 'image_not_configured' }), 'unavailable', /not switched on/], ['503 with no body (a sign-in or limits outage, not "switched off")', failFetch(503, null, true), 'try_later', /Try again in a moment.*Nothing was counted/], ['503 AUTH_UNAVAILABLE', failFetch(503, { status: 'AUTH_UNAVAILABLE' }), 'try_later', /Try again in a moment/], ['503 paused', failFetch(503, { code: 'image_paused' }), 'paused', /paused right now/], ['403 adult confirmation', failFetch(403, { code: 'adult_confirmation_required' }), 'adult_required', /18 or older.*press the button again/], ['403 from elsewhere is not "sign in"', failFetch(403, { error: { status: 'ORIGIN_NOT_ALLOWED' } }), 'failed', /could not be made/], ['401 invalid session', failFetch(401, null, true), 'sign_in_required', /no longer valid/],
   ['422 blocked', failFetch(422, { code: 'image_blocked', safety: { blocked: true, reason: 'not allowed' } }), 'blocked', /would not make this picture.*Nothing was saved/], ['blocked with odd status', failFetch(400, { safety: { blocked: true } }), 'blocked', /Nothing was saved/],
   ['500', failFetch(500, { error: 'secret provider text' }), 'failed', /could not be made/], ['502 with no body', failFetch(502, null, true), 'failed', /could not be made/],
   ['network error', async () => { throw new TypeError('fetch failed: secret-host.internal'); }, 'network', /could not reach/]]) {
   const c = failing(fn); const r = await c.generate(CP);
   check(r.ok === false && r.code === code && re.test(r.message) && !/secret/.test(JSON.stringify(r)) && c.isBusy() === false, 'failure handled: ' + label);
 }
+{ const r = await failing(failFetch(422, { code: 'image_blocked', safety: { blocked: true, reason: 'not allowed' }, remaining: 3 })).generate(CP); check(r.code === 'blocked' && /counted toward today’s 5 pictures \(3 left\)/.test(r.message) && r.remaining === 3, 'a refusal tells the student it counted and how many are left'); }
+{ const r = await failing(failFetch(422, { code: 'image_blocked', safety: { blocked: true } })).generate(CP); check(/counted toward today’s 5 pictures\./.test(r.message) && !/left\)/.test(r.message), 'with no count from the server it still says it counted, and invents no number'); }
+{ const r = await failing(failFetch(422, { code: 'image_blocked', safety: { blocked: true }, remaining: 99 })).generate(CP); check(!/99/.test(r.message), 'an impossible count is not shown'); }
+{ for (const bad of [2.5, '3', -1, null]) { const r = await failing(failFetch(422, { code: 'image_blocked', safety: { blocked: true }, remaining: bad })).generate(CP); check(!/left\)/.test(r.message) && r.remaining === null, 'a count that is not a whole number from 0 to 5 is not shown: ' + JSON.stringify(bad)); } }
 { const r = await failing(failFetch(422, { code: 'image_blocked', safety: { blocked: true, reason: 'r'.repeat(500) } })).generate(CP); check(r.reason.length === 120, 'a long reason is clipped on the device too'); }
 { const r = await failing(failFetch(429, { code: 'image_daily_limit', resets_at: 5 })).generate(CP); check(r.resetsAt === '', 'a non-text reset time is ignored'); }
+// ----- the device shows the Worker's own words and count when a picture fails (it knows whether the try counted) -----
+for (const [status, code] of [[502, 'image_provider_error'], [504, 'image_timeout'], [502, 'image_bad_output']]) {
+  const counted = 'The picture service failed. It counted toward your limit, because several pictures have already failed today.';
+  let r = await failing(failFetch(status, { code, message: counted, remaining: 1 })).generate(CP);
+  check(r.ok === false && r.code === 'failed' && r.message.indexOf('It counted toward your limit') !== -1 && !/not counted/.test(r.message) && /Nothing was saved\.$/.test(r.message) && r.remaining === 1, 'a counted failure is shown as counted, with the real number left: ' + code);
+  r = await failing(failFetch(status, { code, message: 'The picture service failed. It did not count toward your limit.', remaining: 5 })).generate(CP);
+  check(/did not count toward your limit/.test(r.message) && r.remaining === 5, 'a failure that was given back says so: ' + code);
+  r = await failing(failFetch(status, { code, message: 'x'.repeat(301), remaining: 2 })).generate(CP);
+  check(/It was not counted if the service failed/.test(r.message) && r.message.length < 200, 'an over-long message is not shown, the safe text is: ' + code);
+  r = await failing(failFetch(status, { code, remaining: 3 })).generate(CP);
+  check(/It was not counted if the service failed/.test(r.message), 'with no message from the Worker the safe text is shown: ' + code);
+  r = await failing(failFetch(status, { code, message: counted, remaining: 99 })).generate(CP);
+  check(r.remaining === null && r.message.indexOf('It counted toward your limit') !== -1, 'an impossible count is dropped but the message stays: ' + code);
+}
+{ const r = await failing(failFetch(500, { message: 'The picture service failed. It did not count toward your limit.', remaining: 5 })).generate(CP);
+  check(/It was not counted if the service failed/.test(r.message), 'an uncoded 500 never has its message shown'); }
 {
   let aborted = false; const c = failing(async (_u, init) => new Promise((_res, rej) => { init.signal.addEventListener('abort', () => { aborted = true; rej(new Error('aborted')); }); }), { setTimeout: (fn) => { setImmediate(fn); return 9; } });
   const r = await c.generate(CP); check(r.ok === false && r.code === 'timeout' && aborted && /Nothing was saved/.test(r.message) && !c.isBusy(), 'a hanging request times out, is aborted and frees the client');
+  check(/may still have counted toward today’s limit/.test(r.message), 'and the timeout message says the picture may still have counted');
+}
+{ // the device waits longer than the Worker (45 s), so the Worker can finish and give the picture back first
+  const delays = []; const c = failing(async () => ({ ok: false, status: 500, json: async () => ({}) }), { setTimeout: (fn, ms) => { delays.push(ms); return 1; } });
+  await c.generate(CP); eq(delays, [60000], 'the device waits 60 seconds, longer than the Worker’s own 45');
   const again = failing(okFetch(setup())); check((await again.generate(CP)).ok === true, 'a fresh client works');
 }
 { let cleared = 0; const c = failing(okFetch(setup()), { setTimeout: () => 77, clearTimeout: (t) => { if (t === 77) cleared += 1; } }); await c.generate(CP); eq(cleared, 1, 'the client clears its timer after success'); }

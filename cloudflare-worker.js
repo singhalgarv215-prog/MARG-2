@@ -2276,7 +2276,8 @@ async function applyLedgerOp(storage, op) {
     }
   } else if (action === 'image_take' || action === 'image_refund') {
     // Daily AI-picture counters: one per student and one for everyone, both per UTC day (op.imageDay). They are kept
-    // under their own keys and never touch the model-spend counters or the model ledger's own day roll.
+    // under their own keys and do not touch the model-spend counters (the ledger's own day roll above still runs for
+    // every operation and is harmless here). A student's key is never deleted: one small entry per student.
     const imageDay = String(op.imageDay || '');
     const who = String(op.subject || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(imageDay) || !who) result = { ok:false, unavailable:true };
@@ -2297,9 +2298,14 @@ async function applyLedgerOp(storage, op) {
           result = { ok:true, allowed:true, used:mine.used, remaining:perStudent - mine.used };
         }
       } else {
-        if (mine.used > 0) { mine.used -= 1; await storage.put(mineKey, mine); }
-        if (everyone.used > 0) { everyone.used -= 1; await storage.put('imgall', everyone); }
-        result = { ok:true, refunded:true, used:mine.used, remaining:Math.max(0, perStudent - mine.used) };
+        // A failed call may still have been billed by the provider, so a student gets at most 3 pictures back a day
+        // (at most 8 provider calls a student a day), and the all-students count only goes down with the student's.
+        const givenBack = Number(mine.refunds) > 0 ? Number(mine.refunds) : 0;
+        if (mine.used > 0 && givenBack < 3) {
+          mine.used -= 1; mine.refunds = givenBack + 1; everyone.used = Math.max(0, everyone.used - 1);
+          await storage.put(mineKey, mine); await storage.put('imgall', everyone);
+          result = { ok:true, refunded:true, used:mine.used, remaining:Math.max(0, perStudent - mine.used) };
+        } else result = { ok:true, refunded:false, used:mine.used, remaining:Math.max(0, perStudent - mine.used) };
       }
     }
   } else if (action === 'complete') {
@@ -2549,7 +2555,7 @@ function imageQuota(env, globalLimit) {
       if (!out) return { available:false };
       return { available:true, allowed:out.allowed === true, scope:out.scope, used:out.used, remaining:out.remaining };
     },
-    refund: async (subject, imageDay) => { await call('image_refund', subject, imageDay, 5); }
+    refund: async (subject, imageDay) => { const out = await call('image_refund', subject, imageDay, 5); return { refunded:!!(out && out.refunded === true) }; }
   };
 }
 

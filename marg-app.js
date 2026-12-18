@@ -1452,6 +1452,9 @@ function margMakePicture(args) {
   var maker = margGetPictureMaker();
   return maker ? maker.make(args) : Promise.resolve({ ok:false, code:'not_available' });
 }
+// Set up at start, not only when a reply is drawn, so the very first image-brief request already tells the model
+// whether a Make picture button exists.
+if (window.MargCanvas && typeof window.MargCanvas.configure === 'function') window.MargCanvas.configure({ makePicture:MARG_IMAGES_ENABLED ? margMakePicture : undefined });
 
 function renderMentorStructuredText(text) {
   if (looksLikeBookQuestionSelection(text)) return renderSelectedQuestionList(collectSelectedBookQuestions(stripMentorDisplayControlTags(text)));

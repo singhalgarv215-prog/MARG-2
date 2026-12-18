@@ -176,7 +176,7 @@ try {
 
   // failures give the picture back
   googleReply = () => okReply([{ text: 'sorry' }]);
-  r = await ask('tok-c'); eq([r.status, r.body.code], [502, 'image_provider_error'], 'no picture from Google is an error');
+  r = await ask('tok-c'); eq([r.status, r.body.code], [502, 'image_provider_error'], 'no picture from Google is an error'); check(/did not count toward your limit/.test(r.body.message) && r.body.remaining === 5, 'failure 1 is given back');
   googleStatus = 500; googleReply = () => ({ error: { message: 'boom ' + KEY } });
   r = await ask('tok-c'); eq([r.status, r.body.code], [502, 'image_provider_error'], 'HTTP 500 from Google is an error');
   check(JSON.stringify(r.body).indexOf(KEY) === -1 && JSON.stringify(r.body).indexOf('boom') === -1, 'Google’s message and the key never reach the student');
@@ -184,9 +184,12 @@ try {
   r = await ask('tok-c'); eq([r.status, r.body.code], [502, 'image_bad_output'], 'a picture that is not PNG or JPEG is refused');
   googleReply = () => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ inlineData: { mimeType: 'image/png', data: Buffer.from('not really a png').toString('base64') } }] } }] });
   r = await ask('tok-c'); eq([r.status, r.body.code], [502, 'image_bad_output'], 'bytes that are not a real PNG are refused');
+  check(/counted toward your limit, because several pictures have already failed today/.test(r.body.message) && r.body.remaining === 4, 'the fourth failure of the day is NOT given back, and the answer says so (at most 3 come back, so a billed failure cannot repeat for free)');
+  const callsAtFourth = googleCalls.length;
   googleReply = () => goodReply();
-  for (let i = 0; i < 5; i += 1) { r = await ask('tok-c'); eq([r.status, r.body.remaining], [200, 4 - i], 'after four failures all five pictures are still available, so failures were given back (' + (i + 1) + ')'); }
-  r = await ask('tok-c'); eq(r.status, 429, 'and the sixth is then refused');
+  for (let i = 0; i < 4; i += 1) { r = await ask('tok-c'); eq([r.status, r.body.remaining], [200, 3 - i], 'after four failures only four pictures are left (' + (i + 1) + ')'); }
+  r = await ask('tok-c'); eq(r.status, 429, 'and the fifth is refused');
+  eq(googleCalls.length - callsAtFourth, 4, 'so this student caused 8 Google calls in the day at most (4 failures and 4 pictures)');
 
   // a refusal by Google is not given back
   googleReply = () => ({ promptFeedback: { blockReason: 'SAFETY' } });
@@ -217,6 +220,18 @@ try {
   o = await op('image_take', 'led-5', { imageDay: '2030-01-04' }); eq([o.allowed, o.scope, o.remaining], [false, 'global', 2], 'the fourth student is stopped by the all-students limit, with their own allowance untouched');
   o = await op('image_refund', 'led-2', { imageDay: '2030-01-04' }); eq(o.ok, true, 'a refund also gives back the all-students count');
   o = await op('image_take', 'led-5', { imageDay: '2030-01-04' }); eq(o.allowed, true, 'so another student can then make one');
+  { const w = { day: '2030-02-01' }; const t = (who, extra) => op('image_take', who, Object.assign({ limit: 9, globalLimit: 100 }, w, extra)); const rf = (who) => op('image_refund', who, Object.assign({ limit: 9, globalLimit: 100 }, w));
+    for (let i = 0; i < 6; i += 1) await t('ref-1'); let g = [];
+    for (let i = 0; i < 5; i += 1) g.push((await rf('ref-1')).refunded);
+    eq(g, [true, true, true, false, false], 'only three pictures come back to a student in a day');
+    o = await rf('ref-1'); eq([o.refunded, o.used], [false, 3], 'a refused refund changes nothing');
+    o = await rf('ref-nobody'); eq([o.ok, o.refunded], [true, false], 'a student who took nothing gets nothing back');
+    const before = await t('ref-2', { globalLimit: 7 }); // everyone so far: ref-1 holds 3, ref-2 now 1
+    await rf('ref-nobody'); await rf('ref-nobody');
+    o = await t('ref-3', { globalLimit: 5 }); eq(o.allowed, true, 'refunds by a student who took nothing do not lower the all-students count');
+    o = await t('ref-4', { globalLimit: 5 }); o = await t('ref-5', { globalLimit: 5 }); eq([o.allowed, o.scope], [false, 'global'], 'so the all-students limit still holds');
+    o = await t('ref-1', { imageDay: '2030-02-02' }); eq(o.allowed, true, 'a new day starts again'); const first = await rf('ref-1'); void first;
+    check(before && before.allowed === true, 'setup ok'); }
   o = await op('image_take', '', {}); eq([o.ok, o.unavailable], [false, true], 'no student: unavailable');
   o = await op('image_take', 'led-9', { imageDay: 'tomorrow' }); eq([o.ok, o.unavailable], [false, true], 'a day that is not a date: unavailable');
   o = await op('image_take', 'led-9', { imageDay: '2030-01-05', limit: 9999, globalLimit: 99999999 }); eq([o.allowed, o.remaining], [true, 49], 'the per-student limit is clamped to 50');

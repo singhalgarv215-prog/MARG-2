@@ -74,7 +74,11 @@ export async function handleImageRequest({ payload, caller, env, deps }) {
   if (!taken.allowed && taken.scope === 'global') return fail(503, 'image_capacity', 'Marg has made all the pictures it can for today. Try again tomorrow. Nothing was counted against you.', {}, logRecord('capacity'));
   if (!taken.allowed) return fail(429, 'image_daily_limit', 'You have used today’s ' + limit + ' pictures. They reset at midnight UTC.', { remaining: 0, limit, resets_at: nextUtcMidnight(now) }, logRecord('daily_limit'));
   const remainingAfter = Math.max(0, Math.min(limit, Number.isFinite(taken.remaining) ? taken.remaining : limit - (Number(taken.used) || 1)));
-  async function refund() { try { await d.quota.refund(String(caller.subject), day); } catch (_error) { /* the user keeps the smaller allowance */ } }
+  // Gives the picture back and says whether it really did: the counter limits how many a student gets back in a day,
+  // because a failed call may still have been billed by the provider.
+  async function refund() { try { const given = await d.quota.refund(String(caller.subject), day); return !(given && given.refunded === false); } catch (_error) { return false; } }
+  const after = (gave) => (gave ? Math.min(limit, remainingAfter + 1) : remainingAfter);
+  const tail = (gave) => (gave ? ' It did not count toward your limit.' : ' It counted toward your limit, because several pictures have already failed today.');
 
   let result; let timer = null; let controller = null;
   try {
@@ -85,15 +89,15 @@ export async function handleImageRequest({ payload, caller, env, deps }) {
     timeout.catch(() => {});
     result = await Promise.race([generating, timeout]);
   } catch (error) {
-    await refund();
+    const gave = await refund();
     const timedOut = error && error.message === 'image_timeout';
-    return fail(timedOut ? 504 : 502, timedOut ? 'image_timeout' : 'image_provider_error', timedOut ? 'The picture took too long, so it was cancelled. It did not count toward your limit.' : 'The picture service failed. It did not count toward your limit.', { remaining: Math.min(limit, remainingAfter + 1), limit }, logRecord(timedOut ? 'timeout' : 'provider_error', { provider: providerName }));
+    return fail(timedOut ? 504 : 502, timedOut ? 'image_timeout' : 'image_provider_error', (timedOut ? 'The picture took too long, so it was cancelled.' : 'The picture service failed.') + tail(gave), { remaining: after(gave), limit }, logRecord(timedOut ? 'timeout' : 'provider_error', { provider: providerName }));
   } finally { if (timer != null) (d.clearTimeout || clearTimeout)(timer); }
 
   const safety = result && typeof result === 'object' && result.safety && typeof result.safety === 'object' ? result.safety : null;
   if (!safety || typeof safety.blocked !== 'boolean') {
-    await refund();
-    return fail(502, 'image_bad_output', 'The picture service gave an answer Marg could not check, so it was not used. It did not count toward your limit.', { remaining: Math.min(limit, remainingAfter + 1), limit }, logRecord('bad_output', { provider: providerName }));
+    const gave = await refund();
+    return fail(502, 'image_bad_output', 'The picture service gave an answer Marg could not check, so it was not used.' + tail(gave), { remaining: after(gave), limit }, logRecord('bad_output', { provider: providerName }));
   }
   if (safety.blocked) {
     return fail(422, 'image_blocked', 'The picture service would not make this picture. Try describing something different.', { safety: { blocked: true, reason: cleanReason(safety.reason) }, remaining: remainingAfter, limit }, logRecord('blocked', { provider: providerName }));
@@ -102,8 +106,8 @@ export async function handleImageRequest({ payload, caller, env, deps }) {
   let info = null;
   try { info = bytes && bytes.length <= IMAGE_LIMITS.imageBytes ? d.imageInfo(bytes) : null; } catch (_error) { info = null; }
   if (!info || info.mime !== result.mime) {
-    await refund();
-    return fail(502, 'image_bad_output', 'The picture service returned something that does not look like a PNG or JPEG picture within ' + Math.floor(IMAGE_LIMITS.imageBytes / 1048576) + ' MB, so it was not used. It did not count toward your limit.', { remaining: Math.min(limit, remainingAfter + 1), limit }, logRecord('bad_output', { provider: providerName }));
+    const gave = await refund();
+    return fail(502, 'image_bad_output', 'The picture service returned something that does not look like a PNG or JPEG picture within ' + Math.floor(IMAGE_LIMITS.imageBytes / 1048576) + ' MB, so it was not used.' + tail(gave), { remaining: after(gave), limit }, logRecord('bad_output', { provider: providerName }));
   }
   const seed = Number.isSafeInteger(result.seed) ? result.seed : undefined;
   const body = { ok: true, mime: result.mime, data: String(result.data).replace(/\s+/g, ''), label: 'AI-generated', safety: { blocked: false, reason: '' }, remaining: remainingAfter, limit };
