@@ -585,7 +585,7 @@ const mutations=[
   {"id":"DEPLOY-data-script-not-shipped","file":"frontend-artifact.json","from":"    \"marg-data.js\",\n","to":"","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-files-script-not-shipped","file":"frontend-artifact.json","from":"    \"marg-files.js\",\n","to":"","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-image-script-not-shipped","file":"frontend-artifact.json","from":"    \"marg-image.js\",\n","to":"","test":"frontend-artifact.test.mjs"},
-  {"id":"DEPLOY-canvas-version-stale","file":"index.html","from":"/marg-canvas.js?v=20261218-canvas4","to":"/marg-canvas.js?v=20261214-canvas1","test":"frontend-artifact.test.mjs"},
+  {"id":"DEPLOY-canvas-version-stale","file":"index.html","from":"/marg-canvas.js?v=20261218-canvas5","to":"/marg-canvas.js?v=20261214-canvas1","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-files-version-stale","file":"index.html","from":"/marg-files.js?v=20261218-files2","to":"/marg-files.js?v=20261217-files1","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-app-bundle-version-stale","file":"landing-bootstrap.js","from":"'/marg-app.js?v=20261218-images3'","to":"'/marg-app.js?v=20261119-general1'","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-worker-file-shipped","file":"frontend-artifact.json","from":"    \"marg-image.js\",\n","to":"    \"marg-image-worker.mjs\",\n    \"marg-image.js\",\n","test":"frontend-artifact.test.mjs"},
@@ -690,7 +690,13 @@ const mutations=[
   {"id":"FIX3-message-length-unchecked","file":"marg-image.js","from":"&&data.message.length>0&&data.message.length<=300?data.message:''","to":"?data.message:''","test":"marg-image-gen.test.mjs"},
   {"id":"FIX3-message-shown-for-any-code","file":"marg-image.js","from":"if(code==='image_provider_error'||code==='image_timeout'||code==='image_bad_output'){","to":"if(true){","test":"marg-image-gen.test.mjs"},
   {"id":"FIX3-count-unchecked","file":"marg-image.js","from":"var left2=data&&Number.isInteger(data.remaining)&&data.remaining>=0&&data.remaining<=LIMITS.perDay?data.remaining:null;","to":"var left2=data&&data.remaining!==undefined?data.remaining:null;","test":"marg-image-gen.test.mjs"},
-  {"id":"FIX3-timeout-code-dropped","file":"marg-image.js","from":"||code==='image_timeout'||code==='image_bad_output'){","to":"||code==='image_bad_output'){","test":"marg-image-gen.test.mjs"}
+  {"id":"FIX3-timeout-code-dropped","file":"marg-image.js","from":"||code==='image_timeout'||code==='image_bad_output'){","to":"||code==='image_bad_output'){","test":"marg-image-gen.test.mjs"},
+  {"id":"FIX4-natural-request-ignored","file":"marg-canvas.js","from":"if(typeof runtimeConfig.makePicture==='function'&&PICTURE_NOW.test(textValue))return true;","to":"","test":"marg-image-ui.test.mjs"},
+  {"id":"FIX4-natural-request-when-off","file":"marg-canvas.js","from":"if(typeof runtimeConfig.makePicture==='function'&&PICTURE_NOW.test(textValue))return true;","to":"if(PICTURE_NOW.test(textValue))return true;","test":"marg-image-ui.test.mjs"},
+  {"id":"FIX4-any-word-between","file":"marg-canvas.js","from":"(?:(?:an?|some|the|my|our|ai|new|nice|good|simple|cute|clear|realistic|\\d+|few)\\s+){0,3}(?:image|picture","to":"(?:(?:\\w+)\\s+){0,3}(?:image|picture","test":"marg-image-ui.test.mjs"},
+  {"id":"FIX4-no-preposition-needed","file":"marg-canvas.js","from":"(?:image|picture|illustration|artwork|pic)s?\\s+(?:of|for|about|showing|with)\\b/i;","to":"(?:image|picture|illustration|artwork|pic)s?\\b/i;","test":"marg-image-ui.test.mjs"},
+  {"id":"FIX4-wording-never-updated","file":"marg-canvas.js","from":"'The user asked for a picture, or for prompts for pictures. You cannot make a picture yourself; write the description of each picture. '","to":"'The user asked for written prompts for pictures. No picture is generated. '","test":"marg-image-ui.test.mjs"},
+  {"id":"FIX4-wording-always-new","file":"marg-canvas.js","from":"(typeof runtimeConfig.makePicture==='function'?'The user asked for a picture, or","to":"(true?'The user asked for a picture, or","test":"marg-image-ui.test.mjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}
 let survivors=0,errored=0;
