@@ -1414,6 +1414,48 @@ function normalizeReplyMarkdownForDisplay(text) {
     : String(text || '');
 }
 
+// Picture making (Gemini, through the Worker's /image route). OFF by default: the Make picture buttons only appear
+// when this is true AND the Worker has MARG_IMAGE_PROVIDER and MARG_IMAGE_MODEL set. Flip it in the same release
+// that switches the Worker on. Nothing about chat changes while it is false.
+var MARG_IMAGES_ENABLED = false;
+var margPictureMaker = null;
+function margGetPictureMaker() {
+  if (margPictureMaker) return margPictureMaker;
+  if (!window.MargImage || typeof window.MargImage.createPictureMaker !== 'function') return null;
+  var endpoint = '';
+  try { endpoint = new URL('image', WORKER_URL).href; } catch (_error) { return null; }
+  var client = window.MargImage.createImageClient({
+    endpoint:endpoint,
+    canvas:window.MargCanvas,
+    fetch:window.MargImage.createWorkerFetch({
+      fetch:function (url, init) { return window.fetch(url, init); },
+      getToken:function () { return typeof SUPABASE_TOKEN !== 'undefined' ? SUPABASE_TOKEN : ''; },
+      getClientId:function () { try { return typeof getAcquisitionVisitorId === 'function' ? getAcquisitionVisitorId() : ''; } catch (_error) { return ''; } },
+      getAdult:async function () { try { return window.MargAdultGate && margAdultAccessGranted ? await margEnsureAdultWorkerAssertion(false) : ''; } catch (_error) { return ''; } }
+    })
+  });
+  margPictureMaker = window.MargImage.createPictureMaker({
+    client:client,
+    document:document,
+    makeUrl:function (bytes, mime) { return URL.createObjectURL(new Blob([bytes], { type:mime })); },
+    revokeUrl:function (url) { URL.revokeObjectURL(url); },
+    download:function (url, name) { var link = document.createElement('a'); link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove(); },
+    preflight:function () {
+      if (typeof SUPABASE_TOKEN === 'undefined' || !SUPABASE_TOKEN) return { ok:false, code:'sign_in_required', message:'Sign in to make pictures.' };
+      if (window.MargAdultGate && !margAdultAccessGranted) { showMargAdultGate(); return { ok:false, code:'adult_confirmation_required', message:'Confirm that you are 18 or older, then press the button again.' }; }
+      return { ok:true };
+    }
+  });
+  return margPictureMaker;
+}
+function margMakePicture(args) {
+  var maker = margGetPictureMaker();
+  return maker ? maker.make(args) : Promise.resolve({ ok:false, code:'not_available' });
+}
+// Set up at start, not only when a reply is drawn, so the very first image-brief request already tells the model
+// whether a Make picture button exists.
+if (window.MargCanvas && typeof window.MargCanvas.configure === 'function') window.MargCanvas.configure({ makePicture:MARG_IMAGES_ENABLED ? margMakePicture : undefined });
+
 function renderMentorStructuredText(text) {
   if (looksLikeBookQuestionSelection(text)) return renderSelectedQuestionList(collectSelectedBookQuestions(stripMentorDisplayControlTags(text)));
   ensureMentorRichTextStyles();
@@ -1421,6 +1463,7 @@ function renderMentorStructuredText(text) {
   if (window.MargCanvas) {
     window.MargCanvas.configure({
       getOwnerId:function(){ return currentUser && currentUser.id || 'guest'; },
+      makePicture:MARG_IMAGES_ENABLED ? margMakePicture : undefined,
       saveArtifact:async function(artifact,version){ var client=getMargLibraryClient();return client?client.saveCreatedArtifact({id:artifact.id,type:artifact.type,title:artifact.title,sourceConversationId:artifact.sourceConversationId,sourceMessageId:artifact.sourceMessageId,version:version}):{ok:false,reason:'save_unavailable'}; },
       deleteArtifact:async function(id){ var client=getMargLibraryClient();return client?client.deleteCreatedArtifact(id):{ok:false,reason:'delete_unavailable'}; }
     });

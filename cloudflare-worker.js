@@ -2274,6 +2274,40 @@ async function applyLedgerOp(storage, op) {
         result = { ok:true, settledTokens:Math.max(0, Math.round(Number(op.billedTokens) || 0)), settledMicros:Math.max(0, Math.round(Number(op.billedMicros) || 0)) };
       }
     }
+  } else if (action === 'image_take' || action === 'image_refund') {
+    // Daily AI-picture counters: one per student and one for everyone, both per UTC day (op.imageDay). They are kept
+    // under their own keys and do not touch the model-spend counters (the ledger's own day roll above still runs for
+    // every operation and is harmless here). A student's key is never deleted: one small entry per student.
+    const imageDay = String(op.imageDay || '');
+    const who = String(op.subject || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(imageDay) || !who) result = { ok:false, unavailable:true };
+    else {
+      const perStudent = Math.max(1, Math.min(50, Math.floor(Number(op.limit)) || 5));
+      const perDay = Math.max(1, Math.min(100000, Math.floor(Number(op.globalLimit)) || 200));
+      const mineKey = 'img:' + who;
+      let mine = await storage.get(mineKey);
+      if (!mine || typeof mine !== 'object' || mine.day !== imageDay || !(mine.used >= 0)) mine = { day:imageDay, used:0 };
+      let everyone = await storage.get('imgall');
+      if (!everyone || typeof everyone !== 'object' || everyone.day !== imageDay || !(everyone.used >= 0)) everyone = { day:imageDay, used:0 };
+      if (action === 'image_take') {
+        if (mine.used >= perStudent) result = { ok:true, allowed:false, scope:'user', used:mine.used, remaining:0 };
+        else if (everyone.used >= perDay) result = { ok:true, allowed:false, scope:'global', used:mine.used, remaining:Math.max(0, perStudent - mine.used) };
+        else {
+          mine.used += 1; everyone.used += 1;
+          await storage.put(mineKey, mine); await storage.put('imgall', everyone);
+          result = { ok:true, allowed:true, used:mine.used, remaining:perStudent - mine.used };
+        }
+      } else {
+        // A failed call may still have been billed by the provider, so a student gets at most 3 pictures back a day
+        // (at most 8 provider calls a student a day), and the all-students count only goes down with the student's.
+        const givenBack = Number(mine.refunds) > 0 ? Number(mine.refunds) : 0;
+        if (mine.used > 0 && givenBack < 3) {
+          mine.used -= 1; mine.refunds = givenBack + 1; everyone.used = Math.max(0, everyone.used - 1);
+          await storage.put(mineKey, mine); await storage.put('imgall', everyone);
+          result = { ok:true, refunded:true, used:mine.used, remaining:Math.max(0, perStudent - mine.used) };
+        } else result = { ok:true, refunded:false, used:mine.used, remaining:Math.max(0, perStudent - mine.used) };
+      }
+    }
   } else if (action === 'complete') {
     const key = String(op.idempotencyKey || '');
     const subject = String(op.subject || '');
@@ -2498,6 +2532,70 @@ async function readBoundedBody(request) {
   return { json:await request.json() };
 }
 
+// POST /image: AI picture generation. The route logic, the Gemini adapter and the picture and prompt checks live in
+// their own files and are loaded only when this route is used, so every other route behaves exactly as before. Any
+// missing piece makes the route refuse (503) and never make a picture.
+async function loadImageModules() {
+  const routeModule = await import('./marg-image-worker.mjs');
+  const geminiModule = await import('./marg-image-gemini.mjs');
+  const canvasModule = await import('./marg-canvas.js');
+  const canvas = canvasModule && (canvasModule.default || canvasModule);
+  return { handleImageRequest:routeModule.handleImageRequest, createGeminiImageProvider:geminiModule.createGeminiImageProvider, canvas };
+}
+
+function imageQuota(env, globalLimit) {
+  const call = async (action, subject, imageDay, limit) => {
+    const now = Date.now();
+    const out = await ledgerFetch(env, { action, now, day:usageDay(now), imageDay, subject, limit, globalLimit });
+    return out && out.ok === true ? out : null;
+  };
+  return {
+    take: async (subject, imageDay, limit) => {
+      const out = await call('image_take', subject, imageDay, limit);
+      if (!out) return { available:false };
+      return { available:true, allowed:out.allowed === true, scope:out.scope, used:out.used, remaining:out.remaining };
+    },
+    refund: async (subject, imageDay) => { const out = await call('image_refund', subject, imageDay, 5); return { refunded:!!(out && out.refunded === true) }; }
+  };
+}
+
+async function imageRoute(context) {
+  const { request, env, caller, configuration, requestId, responseHeaders } = context;
+  const send = (status, body) => jsonResponse(Object.assign({ request_id:requestId }, body), status, responseHeaders);
+  if (request.method !== 'POST') return send(405, { ok:false, code:'image_bad_request', message:'Use POST.' });
+  if (!caller || caller.kind !== 'user' || !caller.subject) return send(403, { ok:false, code:'sign_in_required', message:'Sign in to make pictures.' });
+  if (!configuration.localDevelopment) {
+    const signingSecret = String(env && env.MARG_GUEST_SIGNING_KEY || '');
+    const presented = String(request.headers && request.headers.get('X-Marg-Adult-Confirmed') || '');
+    const adult = await verifyAdultConfirmationToken(presented, signingSecret, env, caller.subject, Date.now());
+    if (!adult.ok) return send(403, { ok:false, code:'adult_confirmation_required', message:'Confirm that you are 18 or older before using Marg pictures. This is a self-declaration, not age verification.' });
+  }
+  let payload;
+  try {
+    const body = await readBoundedBody(request);
+    if (body.tooLarge) return send(413, { ok:false, code:'image_bad_request', message:'This request is too large.' });
+    const text = Object.prototype.hasOwnProperty.call(body, 'json') ? JSON.stringify(body.json) : String(body.text || '');
+    if (text.length > 4000) return send(413, { ok:false, code:'image_bad_request', message:'This request is too large.' });
+    payload = JSON.parse(text);
+  } catch (_error) {
+    return send(400, { ok:false, code:'image_bad_request', message:'The request was not understood.' });
+  }
+  let modules = null;
+  try { modules = await loadImageModules(); } catch (_error) { modules = null; }
+  const canvas = modules && modules.canvas;
+  if (!modules || typeof modules.handleImageRequest !== 'function' || !canvas) return send(503, { ok:false, code:'image_not_configured', message:'Picture generation is not switched on yet.' });
+  const globalLimit = configuredInt(env, 'MARG_IMAGE_DAILY_GLOBAL', 200, false);
+  const provider = modules.createGeminiImageProvider({ apiKey:env && env.GEMINI_API_KEY, model:env && env.MARG_IMAGE_MODEL, fetch:(url, init) => fetch(url, init) });
+  const out = await modules.handleImageRequest({
+    payload,
+    caller,
+    env:{ MARG_IMAGE_PROVIDER:env && env.MARG_IMAGE_PROVIDER, MARG_IMAGE_PAUSED:servicePaused(env, caller) ? '1' : String(env && env.MARG_IMAGE_PAUSED || '') },
+    deps:{ providers:provider ? { gemini:provider } : {}, quota:imageQuota(env, globalLimit), imageInfo:canvas._imageInfo, promptProblem:canvas.imagePromptProblem }
+  });
+  if (out && out.record) console.log(JSON.stringify(Object.assign({ requestId }, out.record)));
+  return send(out.status, out.body);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const configuration = workerEnvironmentConfiguration(env);
@@ -2621,6 +2719,10 @@ export default {
       }
       const proof = await mintAdultConfirmationToken(signingSecret, env, caller.subject, Date.now());
       return finish(jsonResponse({ adult_confirmation:{ token:proof.token, expires_at:new Date(proof.expiresAt * 1000).toISOString(), wording:'Self-declaration only; this does not verify age.' } }, 200, responseHeaders), { rejectReasons:[], upstreamCalls:0 });
+    }
+
+    if (requestPath === '/image') {
+      return finish(await imageRoute({ request, env, caller, configuration, requestId, responseHeaders }), { requestClass:'image' });
     }
 
     let payload;
