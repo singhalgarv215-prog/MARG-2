@@ -158,5 +158,10 @@ test('the scripts changed in the Canvas, data, files and image work carry the ne
 test('the worker-only image route file is never shipped to the browser', () => {
   assert.ok(!manifest.files.includes('marg-image-worker.mjs') && !(manifest.requiredRuntimeAssets || []).includes('marg-image-worker.mjs'));
 });
+test('the Gemini picture adapter is Worker-only and is never shipped to the browser', () => {
+  assert.ok(!manifest.files.includes('marg-image-gemini.mjs') && !(manifest.requiredRuntimeAssets || []).includes('marg-image-gemini.mjs'));
+  assert.ok(!fs.readFileSync(path.join(root, 'index.html'), 'utf8').includes('marg-image-gemini'), 'no page loads the adapter');
+  assert.ok(!/GEMINI_API_KEY|x-goog-api-key/.test(fs.readFileSync(path.join(root, 'marg-image.js'), 'utf8')), 'the browser client never mentions the key');
+});
 
 if (!process.exitCode) console.log(`PASS ${passed} frontend artifact checks`);

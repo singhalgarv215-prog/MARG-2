@@ -603,7 +603,32 @@ const mutations=[
   {"id":"ROUTE-image-edit-other-task-words","file":"marg-canvas.js","from":"    if(OTHER_TASK.test(m)||/\\b(?:deck|slides?)\\b/i.test(m))return false;\n    if(/\\b(?:images?|pictures?|photos?|illustrations?|thumbnails?|prompts?)\\b/i.test(m))return true;","to":"    if(/\\b(?:images?|pictures?|photos?|illustrations?|thumbnails?|prompts?)\\b/i.test(m))return true;","test":"marg-canvas-imagebrief.test.mjs"},
   {"id":"ROUTE-image-edit-picture-words-lost","file":"marg-canvas.js","from":"    if(/\\b(?:images?|pictures?|photos?|illustrations?|thumbnails?|prompts?)\\b/i.test(m))return true;\n    if(m.trim()","to":"    if(m.trim()","test":"marg-canvas-imagebrief.test.mjs"},
   {"id":"ROUTE-image-length-cap","file":"marg-canvas.js","from":"    if(m.trim().split(/\\s+/).length>10)return false;\n    return/\\b(?:it|this|that|them)\\b|\\b(?:shorter|longer|simpler|clearer|shorten|brighter|darker)\\b/i.test(m);","to":"    return/\\b(?:it|this|that|them)\\b|\\b(?:shorter|longer|simpler|clearer|shorten|brighter|darker)\\b/i.test(m);","test":"marg-canvas-imagebrief.test.mjs"},
-  {"id":"ROUTE-image-style-notes-edit-lost","file":"marg-canvas.js","from":"/\\b(?:brief|alt text|aspect|style notes?)\\b/i.test(m))return true;","to":"/\\b(?:brief|alt text|aspect)\\b/i.test(m))return true;","test":"marg-canvas-imagebrief.test.mjs"}
+  {"id":"ROUTE-image-style-notes-edit-lost","file":"marg-canvas.js","from":"/\\b(?:brief|alt text|aspect|style notes?)\\b/i.test(m))return true;","to":"/\\b(?:brief|alt text|aspect)\\b/i.test(m))return true;","test":"marg-canvas-imagebrief.test.mjs"},
+  {"id":"GEM-key-header-dropped","file":"marg-image-gemini.mjs","from":"headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },","to":"headers: { 'Content-Type': 'application/json' },","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-thought-part-used","file":"marg-image-gemini.mjs","from":"part.thought === true","to":"false","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-unspecified-block-treated-as-block","file":"marg-image-gemini.mjs","from":"String(blockReason) !== 'BLOCK_REASON_UNSPECIFIED'","to":"true","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-safety-finish-ignored","file":"marg-image-gemini.mjs","from":"if (oneOf(SAFETY_FINISH, candidate.finishReason))","to":"if (false)","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-no-picture-counted-as-success","file":"marg-image-gemini.mjs","from":"throw new Error('gemini_image_no_picture');","to":"return { safety: { blocked: false, reason: '' }, mime: 'image/png', data: '' };","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-http-error-ignored","file":"marg-image-gemini.mjs","from":"if (!response || !response.ok) throw","to":"if (!response) throw","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-aspect-unchecked","file":"marg-image-gemini.mjs","from":"if (!oneOf(ASPECTS, aspect)) throw new Error('gemini_image_bad_input');","to":"","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-image-modality-dropped","file":"marg-image-gemini.mjs","from":"responseModalities: ['TEXT', 'IMAGE']","to":"responseModalities: ['TEXT']","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-snake-case-dropped","file":"marg-image-gemini.mjs","from":"part.inlineData || part.inline_data","to":"part.inlineData","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-reply-size-unchecked","file":"marg-image-gemini.mjs","from":"text.length > MAX_REPLY_CHARS","to":"false","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-model-name-unchecked","file":"marg-image-gemini.mjs","from":"!MODEL_PATTERN.test(model)","to":"false","test":"marg-image-route.test.mjs"},
+  {"id":"GEM-signal-dropped","file":"marg-image-gemini.mjs","from":"signal: input && input.signal","to":"signal: undefined","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-adult-gate-skipped","file":"cloudflare-worker.js","from":"    if (!adult.ok) return send(403, { ok:false, code:'adult_confirmation_required'","to":"    if (false) return send(403, { ok:false, code:'adult_confirmation_required'","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-chat-pause-ignored","file":"cloudflare-worker.js","from":"servicePaused(env, caller) ? '1'","to":"false ? '1'","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-body-cap-dropped","file":"cloudflare-worker.js","from":"if (text.length > 4000)","to":"if (false)","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-refund-noop","file":"cloudflare-worker.js","from":"refund: async (subject, imageDay) => { await call('image_refund', subject, imageDay, 5); }","to":"refund: async () => {}","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-model-guessed","file":"cloudflare-worker.js","from":"model:env && env.MARG_IMAGE_MODEL,","to":"model:(env && env.MARG_IMAGE_MODEL) || 'gemini-3.1-flash-lite-image',","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-route-not-dispatched","file":"cloudflare-worker.js","from":"if (requestPath === '/image') {","to":"if (requestPath === '/image-disabled') {","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-student-limit-ignored","file":"cloudflare-worker.js","from":"if (mine.used >= perStudent) result =","to":"if (false) result =","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-global-limit-ignored","file":"cloudflare-worker.js","from":"else if (everyone.used >= perDay) result =","to":"else if (false) result =","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-refund-does-not-decrement","file":"cloudflare-worker.js","from":"mine.used -= 1; await storage.put(mineKey, mine);","to":"await storage.put(mineKey, mine);","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-refund-global-not-decremented","file":"cloudflare-worker.js","from":"everyone.used -= 1; await storage.put('imgall', everyone);","to":"await storage.put('imgall', everyone);","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-day-rollover-ignored","file":"cloudflare-worker.js","from":"mine.day !== imageDay || !(mine.used >= 0)","to":"!(mine.used >= 0)","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-bad-day-accepted","file":"cloudflare-worker.js","from":"if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(imageDay) || !who)","to":"if (!who)","test":"marg-image-route.test.mjs"},
+  {"id":"IMG-student-clamp-dropped","file":"cloudflare-worker.js","from":"Math.max(1, Math.min(50, Math.floor(Number(op.limit)) || 5))","to":"Math.max(1, Math.floor(Number(op.limit)) || 5)","test":"marg-image-route.test.mjs"}
 ];
 function copyRepo(destination){fs.cpSync(root,destination,{recursive:true,filter(source){const relative=path.relative(root,source);if(!relative)return true;const first=relative.split(path.sep)[0];return first!=='.git'&&first!=='dist'&&first!=='node_modules';}});}
 let survivors=0,errored=0;
