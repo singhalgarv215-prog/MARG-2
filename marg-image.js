@@ -48,6 +48,7 @@
           if(response.status===429||code==='image_daily_limit')return result(false,'daily_limit','You have used today’s '+LIMITS.perDay+' pictures. They come back tomorrow.',{remaining:0,resetsAt:data&&typeof data.resets_at==='string'?data.resets_at:''});
           if(response.status===403||code==='sign_in_required')return result(false,'sign_in_required','Sign in to make pictures.');
           if(code==='image_blocked'||data&&data.safety&&data.safety.blocked===true)return result(false,'blocked','The picture service would not make this picture. Try describing something different. Nothing was saved.',{reason:data&&data.safety&&typeof data.safety.reason==='string'?data.safety.reason.slice(0,120):''});
+          if(code==='image_capacity')return result(false,'capacity','Marg has made all the pictures it can for today. Try again tomorrow. Nothing was counted against you.');
           if(code==='image_quota_unavailable')return result(false,'quota_unavailable','Marg could not check your daily picture limit right now, so no picture was made. Try again later.');
           if(response.status===422)return result(false,'prompt_refused','This description was not accepted, so nothing was made and nothing was counted. Try describing something different.');
           if(response.status===503)return result(false,'unavailable','Picture making is not switched on right now.');
@@ -85,5 +86,63 @@
     }
     return{check:check,generate:generate,addToChat:addToChat,save:save,isBusy:function(){return busy;}};
   }
-  return{LIMITS:LIMITS,LABEL:LABEL,NOTE:NOTE,createImageClient:createImageClient};
+  /* Adds the sign-in, client and adult-confirmation headers a Worker call needs. The picture client itself stays
+     header-agnostic; this wrapper is the only place the three headers are set for /image. */
+  function createWorkerFetch(deps){
+    deps=deps||{};
+    return async function(url,init){
+      var headers=Object.assign({},init&&init.headers||{});
+      var token=typeof deps.getToken==='function'?deps.getToken():'';if(token)headers.Authorization='Bearer '+token;
+      var clientId=typeof deps.getClientId==='function'?deps.getClientId():'';if(clientId)headers['X-Marg-Client-Id']=String(clientId).slice(0,120);
+      var adult=typeof deps.getAdult==='function'?await deps.getAdult():'';if(adult)headers['X-Marg-Adult-Confirmed']=String(adult);
+      return deps.fetch(url,Object.assign({},init,{headers:headers}));
+    };
+  }
+  /* The in-chat "Make picture" control. It draws into a slot under an image-brief card: progress, then the picture
+     (labelled AI-generated, with the accuracy note and what is left today) or a plain reason it failed. Nothing is
+     saved unless the student presses a button. All text is set with textContent, never as HTML. */
+  function createPictureMaker(options){
+    options=options||{};
+    var doc=options.document||root.document,urls=[];
+    function el(tag,className,text){var n=doc.createElement(tag);if(className)n.className=className;if(text!=null)n.textContent=text;return n;}
+    function clear(slot){slot.textContent='';while(urls.length){try{if(typeof options.revokeUrl==='function')options.revokeUrl(urls.pop());else urls.pop();}catch(_e){}}}
+    function say(slot,text,kind){clear(slot);var p=el('p','marg-picture-status',text);p.setAttribute('role',kind==='error'?'alert':'status');slot.appendChild(p);return p;}
+    function button(label,aria,handler){var b=el('button','marg-picture-action',label);b.setAttribute('type','button');b.setAttribute('aria-label',aria||label);b.addEventListener('click',handler);return b;}
+    async function make(args){
+      args=args||{};var slot=args.slot,trigger=args.button;
+      if(!slot||!doc)return result(false,'not_available','Picture making is not available here.');
+      var client=options.client;if(!client)return result(false,'not_available','Picture making is not available here.');
+      if(typeof options.preflight==='function'){var gate=options.preflight();if(gate&&gate.ok===false){say(slot,gate.message||'Picture making is not available right now.','error');return result(false,gate.code||'not_available',gate.message||'');}}
+      if(trigger)trigger.disabled=true;
+      say(slot,'Making your picture. This can take up to '+Math.round(LIMITS.timeoutMs/1000)+' seconds and uses one of your '+LIMITS.perDay+' pictures a day.','status');
+      var made;
+      try{made=await client.generate({prompt:args.prompt,aspect:args.aspect,conversationId:args.conversationId});}
+      catch(_e){made=result(false,'network','Marg could not reach the picture service. Nothing was saved.');}
+      finally{if(trigger)trigger.disabled=false;}
+      if(!made||!made.ok){say(slot,made&&made.message||'The picture could not be made. Nothing was saved.','error');return made||result(false,'failed','');}
+      clear(slot);
+      var url=typeof options.makeUrl==='function'?options.makeUrl(made.bytes,made.mime):'';
+      if(url)urls.push(url);
+      var fig=el('figure','marg-picture');
+      if(url){var img=el('img','marg-picture-img');img.setAttribute('src',url);img.setAttribute('alt',(LABEL+': '+String(args.alt||'a picture made from your description')).slice(0,200));img.setAttribute('width',String(made.width));img.setAttribute('height',String(made.height));fig.appendChild(img);}
+      var cap=el('figcaption','marg-picture-caption');
+      cap.appendChild(el('strong','marg-picture-label',LABEL));
+      cap.appendChild(el('span','marg-picture-note',' '+NOTE));
+      if(made.quotaText)cap.appendChild(el('span','marg-picture-quota',' '+made.quotaText+'.'));
+      fig.appendChild(cap);
+      var bar=el('div','marg-picture-actions');
+      var ext=made.mime==='image/png'?'png':'jpg',addedNote=null;
+      bar.appendChild(button('Download','Download this picture',function(){if(typeof options.download==='function')options.download(url,'marg-picture.'+ext);}));
+      bar.appendChild(button('Use in a deck','Use this picture in a deck in this chat',function(){
+        var added=client.addToChat(args.conversationId||'general',made);
+        if(addedNote&&addedNote.parentNode)addedNote.textContent=added&&added.ok?'Added to this chat as an AI-generated picture. Ask Marg to put it on a slide.':(added&&added.message)||'That picture could not be added to this chat.';
+        else{addedNote=el('p','marg-picture-status',added&&added.ok?'Added to this chat as an AI-generated picture. Ask Marg to put it on a slide.':(added&&added.message)||'That picture could not be added to this chat.');addedNote.setAttribute('role','status');fig.appendChild(addedNote);}
+      }));
+      fig.appendChild(bar);
+      slot.appendChild(fig);
+      return result(true,'ok','');
+    }
+    return{make:make,clear:function(slot){if(slot)clear(slot);}};
+  }
+  return{LIMITS:LIMITS,LABEL:LABEL,NOTE:NOTE,createImageClient:createImageClient,createWorkerFetch:createWorkerFetch,createPictureMaker:createPictureMaker};
 });

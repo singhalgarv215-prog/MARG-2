@@ -150,10 +150,10 @@ test('every local script that index.html loads is shipped by the build manifest'
 });
 test('the scripts changed in the Canvas, data, files and image work carry the new version tags', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  for (const [file, version] of [['marg-extract.js', '20261218-data2'], ['marg-data.js', '20261218-data2'], ['marg-files.js', '20261218-files2'], ['marg-canvas.js', '20261218-canvas2'], ['marg-image.js', '20261218-image1'], ['landing-bootstrap.js', '20261218-general2']]) {
+  for (const [file, version] of [['marg-extract.js', '20261218-data2'], ['marg-data.js', '20261218-data2'], ['marg-files.js', '20261218-files2'], ['marg-canvas.js', '20261218-canvas3'], ['marg-image.js', '20261218-image2'], ['landing-bootstrap.js', '20261218-general2']]) {
     assert.ok(html.includes('/' + file + '?v=' + version), file + ' must be loaded as v=' + version);
   }
-  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261218-images1'"), 'the app bundle must be loaded as v=20261218-images1');
+  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261218-images2'"), 'the app bundle must be loaded as v=20261218-images2');
 });
 test('the worker-only image route file is never shipped to the browser', () => {
   assert.ok(!manifest.files.includes('marg-image-worker.mjs') && !(manifest.requiredRuntimeAssets || []).includes('marg-image-worker.mjs'));

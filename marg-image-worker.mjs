@@ -71,6 +71,7 @@ export async function handleImageRequest({ payload, caller, env, deps }) {
   let taken = null;
   try { taken = await d.quota.take(String(caller.subject), day, limit); } catch (_error) { taken = null; }
   if (!taken || taken.available === false) return fail(503, 'image_quota_unavailable', 'Marg could not check your daily picture limit, so no picture was made.', {}, logRecord('quota_unavailable'));
+  if (!taken.allowed && taken.scope === 'global') return fail(503, 'image_capacity', 'Marg has made all the pictures it can for today. Try again tomorrow. Nothing was counted against you.', {}, logRecord('capacity'));
   if (!taken.allowed) return fail(429, 'image_daily_limit', 'You have used today’s ' + limit + ' pictures. They reset at midnight UTC.', { remaining: 0, limit, resets_at: nextUtcMidnight(now) }, logRecord('daily_limit'));
   const remainingAfter = Math.max(0, Math.min(limit, Number.isFinite(taken.remaining) ? taken.remaining : limit - (Number(taken.used) || 1)));
   async function refund() { try { await d.quota.refund(String(caller.subject), day); } catch (_error) { /* the user keeps the smaller allowance */ } }

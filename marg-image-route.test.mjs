@@ -195,6 +195,13 @@ try {
   googleReply = () => ({ candidates: [{ finishReason: 'IMAGE_SAFETY' }] });
   r = await ask('tok-d'); eq([r.status, r.body.code, r.body.remaining], [422, 'image_blocked', 3], 'an image-safety refusal is the same');
 
+  // the all-students limit, through the real route: refused with its own message, nothing is taken from the student
+  r = await call('tok-b', { prompt: PROMPT, aspect: '1:1' }, { env: Object.assign({}, baseEnv, { MARG_IMAGE_DAILY_GLOBAL: '1' }) });
+  eq([r.status, r.body.code], [503, 'image_capacity'], 'everyone-together limit reached: its own answer');
+  check(/all the pictures it can for today/.test(r.body.message) && !/5 pictures/.test(r.body.message), 'and it does not blame the student');
+  googleReply = () => goodReply();
+  const callsBefore = googleCalls.length; r = await ask('tok-b'); eq([r.status, r.body.remaining], [200, 3], 'the refused request cost the student nothing (4 left before, 3 after one real picture)'); eq(googleCalls.length, callsBefore + 1, 'and Google was not called for the refused one');
+
   // the daily counters themselves, called directly (per student, for everyone, across days, refunds)
   const op = async (action, who, extra) => { const res = await ledger.fetch(new Request('https://ledger.internal/', { method: 'POST', body: JSON.stringify(Object.assign({ action, now: Date.now(), day: '2026-12-17', imageDay: '2030-01-01', subject: who, limit: 2, globalLimit: 3, ledgerSalt: '' }, extra || {})) })); return res.json(); };
   let o = await op('image_take', 'led-1'); eq([o.ok, o.allowed, o.used, o.remaining], [true, true, 1, 1], 'first take');
