@@ -12,7 +12,7 @@ function decodeTopicChatRow(row) {
 function encodeTopicChatContent(content,item) {
   var id=item&&item.threadId||margActiveThreadId,title=item&&item.threadTitle;
   var thread=margChatThreads.find(function(t){return t.id===id;});
-  title=title||thread&&thread.title||'CAT conversation';
+  title=title||thread&&thread.title||'Conversation';
   return String(content)+'\n[MARG_THREAD:'+encodeURIComponent(JSON.stringify({id:id,title:title.slice(0,80),purposeKey:thread&&thread.purposeKey||''}))+']';
 }
 
@@ -56,7 +56,7 @@ function initialiseTopicChats(rows) {
   margThreadStates=saved.states&&typeof saved.states==='object'?saved.states:{};
   margChatThreads=Array.isArray(saved.threads)?saved.threads.filter(function(t){return t&&/^(?:legacy|[a-f0-9-]{36})$/.test(t.id)&&typeof t.title==='string';}):[];
   margAllChatMessages.forEach(function(item){if(!margChatThreads.some(function(t){return t.id===item.threadId;}))margChatThreads.push({id:item.threadId,title:item.threadTitle,purposeKey:item.threadPurpose||''});});
-  if(!margChatThreads.length)margChatThreads=[{id:'legacy',title:'CAT conversation'}];
+  if(!margChatThreads.length)margChatThreads=[{id:'legacy',title:'Conversation'}];
   var latest=margAllChatMessages[margAllChatMessages.length-1];
   margActiveThreadId=margChatThreads.some(function(t){return t.id===saved.active;})?saved.active:latest?latest.threadId:margChatThreads[0].id;
   conversationHistory=margAllChatMessages.filter(function(item){return item.threadId===margActiveThreadId;});

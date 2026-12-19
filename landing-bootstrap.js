@@ -37,22 +37,10 @@
     'Help me compare two options without assuming the answer…',
     'Draft a concise message that gets the point across…',
     'I keep abandoning my weekly plan when work gets busy…',
-    'My CAT mock score fell, but do not infer the cause from the score alone…'
+    'My results dropped, but do not infer the cause from the numbers alone…'
   ];
 
   var HOMEPAGE_DESTINATIONS = {
-    practice:{
-      kicker:'Targeted practice',
-      title:'Choose Practice from the chat.',
-      copy:'Use /practice to choose RC, DILR or QA without losing the conversation that explains why you are doing it.',
-      outcome:'After Google: Marg opens the chat-first Practice tool. No generic onboarding detour.'
-    },
-    mock:{
-      kicker:'Mock analysis',
-      title:'A score shows where the marks fell.',
-      copy:'Enter section scores or add the scorecard image. Marg will not name a cause from the score. Attempts, accuracy and time come first.',
-      outcome:'After Google: Marg opens Mock Analysis inside chat with score and image inputs ready.'
-    },
     chat:{
       kicker:'Mentor chat',
       title:'Bring Marg the problem that is actually on your mind.',

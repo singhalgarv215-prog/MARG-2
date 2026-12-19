@@ -3,7 +3,7 @@ self.addEventListener('push', function(event) {
   try { payload = event.data ? event.data.json() : {}; } catch(error) { payload = { body:event.data ? event.data.text() : '' }; }
   var title = payload.title || 'Marg';
   var options = {
-    body:payload.body || 'The next useful CAT step is ready.',
+    body:payload.body || 'Your next step is ready.',
     icon:payload.icon || '/logo-icon.png',
     badge:payload.badge || '/logo-icon.png',
     tag:payload.tag || 'marg-study-reminder',

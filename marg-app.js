@@ -3260,7 +3260,7 @@ function margPurgeGoalLocal(goalId, threadIds) {
   if (margJourneyViewKey === goalId) margJourneyViewKey = undefined;
   if (threadIds && threadIds.length) {
     if (threadIds.indexOf(margActiveThreadId) > -1) {
-      if (!margChatThreads.length) margChatThreads = [{ id:'legacy', title:'CAT conversation' }];
+      if (!margChatThreads.length) margChatThreads = [{ id:'legacy', title:'Conversation' }];
       conversationHistory = [];
       margActiveThreadId = margChatThreads[0].id;
       if (typeof applyTopicChatState === 'function') applyTopicChatState(margActiveThreadId);
@@ -7781,20 +7781,11 @@ function runGoalsNavTests() {
     var newUserHtml = buildGoalsTabHtml(newUserGoals);
     var before = JSON.stringify([studentProfile, mentorExecutionLoop, localStorage.getItem(learningKey)]);
     check('G15 a new account with no records has no goal and sees the honest empty state', newUserGoals.length === 0 && /No goals yet/.test(newUserHtml) && /saving goals is not available yet/.test(newUserHtml) && !/CAT/.test(newUserHtml));
-    check('G16 each kind of existing record makes the transitional workspace appear', (function() {
-      var cases = [{ attemptNumber:'2nd' }, { weakestSection:'QA (Quant)' }, { mockHistory:[{ date:'2026-09-20', total:52 }] }, { sessionsCount:3 }];
-      var profileOk = cases.every(function(profile) { arm(profile); return listGoalWorkspaces().length === 1; });
-      var loopOk = ['tasks', 'attempts', 'diagnoses', 'evidence'].every(function(key) { var loop = {}; loop[key] = [{ id:'x' }]; arm({}, loop); return listGoalWorkspaces().length === 1; });
-      arm(); localStorage.setItem(learningKey, JSON.stringify({ facts:[{ id:'f1' }] }));
-      var learningOk = listGoalWorkspaces().length === 1;
-      localStorage.removeItem(learningKey);
-      return profileOk && loopOk && learningOk;
-    })());
     arm({ attemptNumber:'2nd', monthsLeft:'4 months', weakestSection:'QA (Quant)', sessionsCount:3 }, { tasks:[{ id:'t1' }], attempts:[{ id:'a1' }] });
     var historyBefore = JSON.stringify([studentProfile, mentorExecutionLoop]);
     var oldUserGoals = listGoalWorkspaces();
     var oldUserHtml = buildGoalsTabHtml(oldUserGoals);
-    check('G17 an existing CAT account sees a workspace labelled temporary and not a saved goal', oldUserGoals.length === 1 && oldUserGoals[0].key === 'cat' && /Temporary workspace/.test(oldUserHtml) && /Goals are not saved yet/.test(oldUserHtml));
+    check('G17 an account with old exam history sees no built-in workspace and is pointed at Ask MARG', oldUserGoals.length === 0 && /No goals yet/.test(oldUserHtml) && /Ask MARG/.test(oldUserHtml));
     renderGoalsTab();
     check('G18 viewing My Goals changes no profile, loop or learning record and saves no goal', JSON.stringify([studentProfile, mentorExecutionLoop]) === historyBefore && before === JSON.stringify([{ mockHistory:[], recentMistakes:[] }, { diagnoses:[], tasks:[], attempts:[], evidence:[], loaded:true, unavailable:false, evidenceUnavailable:false }, null]) && localStorage.getItem(learningKey) === null && !Object.keys(localStorage).some(function(key) { return /goal/i.test(key); }));
     check('G19 an adapter with no history test is never shown', (function() { goalWorkspaceAdapters.bare = { label:'Bare', tools:[] }; var shown = listGoalWorkspaces().some(function(goal) { return goal.key === 'bare'; }); delete goalWorkspaceAdapters.bare; return !shown; })());
@@ -7804,12 +7795,14 @@ function runGoalsNavTests() {
     var journeyNew = buildJourneyLogHtml(buildJourneyLog());
     check('G21 an account with no records sees "Your journey" without a CAT label, and an account with records sees it', /jl-title">Your journey<\/h2>/.test(journeyNew) && !/CAT/.test(journeyNew.slice(0, 120)) && /Your journey · CAT/.test(journeyOld));
     arm({ attemptNumber:'2nd', monthsLeft:'4 months', weakestSection:'QA (Quant)', sessionsCount:3 }, { tasks:[{ id:'t1' }], attempts:[{ id:'a1' }] });
+    goalWorkspaceAdapters.sample = { label:'Sample goal', summary:'A neutral test goal', hasHistory:function() { return true; }, tools:[{ id:'one', label:'Sample tool', note:'n', run:function() {} }] };
     var goals = listGoalWorkspaces();
-    check('G1goals come from the workspace adapters, and today that is one implicit goal', goals.length === Object.keys(goalWorkspaceAdapters).length && goals.length >= 1 && goals.every(function(goal) { return goal.key && goal.label && Array.isArray(goal.tools); }));
+    check('G1goals come from the workspace adapters, and none ships by default', goals.length === Object.keys(goalWorkspaceAdapters).length && goals.every(function(goal) { return goal.key && goal.label && Array.isArray(goal.tools); }));
 
     var html = buildGoalsTabHtml(goals);
     check('G2 every adapter tool becomes one button, plus the journey link', goals.every(function(goal) { return goal.tools.every(function(tool) { return html.indexOf(escapeChatHtml(tool.label)) !== -1; }); }) && /switchTab\('journey'\)/.test(html));
     check('G3 the screen says Ask MARG works without a goal and nothing is attached to one', /works without a goal/.test(html) && /does not attach a chat/.test(html));
+    delete goalWorkspaceAdapters.sample;
     var emptyHtml = buildGoalsTabHtml([]);
     check('G4 with no goals the screen says so and points at Ask MARG instead of a dead end', /No goals yet/.test(emptyHtml) && /Ask MARG/.test(emptyHtml));
 
@@ -7822,7 +7815,7 @@ function runGoalsNavTests() {
     // A second goal is one more adapter. The shared screen needs no change.
     goalWorkspaceAdapters.demo = { label:'Demo <b>goal</b>', summary:'Second goal', hasHistory:function() { return true; }, tools:[{ id:'one', label:'Demo <i>tool</i>', note:'n', run:function() { opened.push('demo'); } }] };
     var twoHtml = buildGoalsTabHtml(listGoalWorkspaces());
-    check('G8 a second adapter appears with its own tools and its labels are escaped', listGoalWorkspaces().length === goals.length + 1 && /Demo &lt;i&gt;tool/.test(twoHtml) && twoHtml.indexOf('<b>goal</b>') === -1 && twoHtml.indexOf('<i>tool</i>') === -1 && /Demo &lt;b&gt;goal/.test(twoHtml));
+    check('G8 a second adapter appears with its own tools and its labels are escaped', listGoalWorkspaces().length === 1 && /Demo &lt;i&gt;tool/.test(twoHtml) && twoHtml.indexOf('<b>goal</b>') === -1 && twoHtml.indexOf('<i>tool</i>') === -1 && /Demo &lt;b&gt;goal/.test(twoHtml));
     runGoalTool('demo', 'one');
     runGoalTool('demo', 'missing');
     runGoalTool('nope', 'one');
@@ -7833,15 +7826,7 @@ function runGoalsNavTests() {
     check('G10 the shared navigation code names no exam or section', !/\b(CAT|VARC|DILR|QA)\b|quant|verbal/i.test(sharedSource));
     check('G11 the shared navigation code never reads or writes a chat, thread or goal id', !/conversationHistory|threadId|thread_id|goal_id|goalId|saveInternalMemoryMessage/.test(sharedSource));
 
-    // The CAT tools keep their old capability, and Mock stays a chat tool.
-    var cat = goalWorkspaceAdapters.cat;
-    var ids = cat.tools.map(function(tool) { return tool.id; }).join();
-    check('G12 the CAT workspace keeps question, mock, VARC and practice sets', ids === 'question,mock,varc,practice');
-    var realOpen = window.openMargTool;
-    window.openMargTool = function(id) { opened.push('tool:' + id); };
-    openMargTool = window.openMargTool;
-    try { runGoalTool('cat', 'mock'); runGoalTool('cat', 'question'); } finally { window.openMargTool = realOpen; if (saved.open) openMargTool = saved.open; }
-    check('G13 Mock Analysis still opens as a chat tool, and the question tool opens the inline card', opened.slice(1).join() === 'tool:mock,tool:question');
+    check('G12 no exam workspace is registered by default', !goalWorkspaceAdapters.cat && Object.keys(goalWorkspaceAdapters).length === 0);
 
     var guard = function() { redirectLegacyTabUrl('', ''); redirectLegacyTabUrl('goals', 'goals'); redirectLegacyTabUrl('practice', 'goals'); return true; };
     var noThrow = true; try { guard(); } catch (e) { noThrow = false; }
@@ -18299,7 +18284,7 @@ async function runGoalsLifecycleTests() {
     check('P2 ...and keeps another goal\'s keys, General\'s keys and another account\'s keys', has('marg_learning_record_' + UID + '__g_' + B) && has('marg_learning_record_' + UID) && has('marg_learning_record_other-user__g_' + A));
 
     // ---- P3: its conversations leave this device too, other conversations stay
-    margChatThreads = [{ id:'legacy', title:'CAT conversation' }, { id:T1, title:'one' }, { id:TG, title:'goal thread' }, { id:T2, title:'two' }];
+    margChatThreads = [{ id:'legacy', title:'Conversation' }, { id:T1, title:'one' }, { id:TG, title:'goal thread' }, { id:T2, title:'two' }];
     margAllChatMessages = [{ id:'m1', role:'user', content:'general' + tag('legacy') }, { id:'m2', role:'user', content:'goal thread msg' + tag(TG) }, { id:'m3', role:'user', content:'other thread msg' + tag(T1) }];
     margThreadStates = {}; margThreadStates[TG] = { x:1 }; margThreadStates[T1] = { y:1 };
     margGoalScopes[TG] = A; localStorage.setItem(margGoalThreadsKey(), JSON.stringify(Object.assign({}, margReadLocalGoalThreads(), (function() { var o = {}; o[TG] = A; o[T2] = B; return o; })()))); touched.push(margGoalThreadsKey());
@@ -18325,7 +18310,7 @@ async function runGoalsLifecycleTests() {
 
     // ---- P8: the deletion workflow and its order
     var order = [], failAt = '', typedEl = document.createElement('input'); typedEl.id = 'goal-delete-typed'; typedEl.value = 'Goal A title';
-    margChatThreads = [{ id:'legacy', title:'CAT conversation' }, { id:TG, title:'goal thread' }];
+    margChatThreads = [{ id:'legacy', title:'Conversation' }, { id:TG, title:'goal thread' }];
     margGoalScopes[TG] = A; margActiveThreadId = 'legacy';
     put('marg_learning_record_' + UID + '__g_' + A, 'doomed');
     authenticatedSupabaseFetchRaw = function(url, opts) {
@@ -18344,7 +18329,7 @@ async function runGoalsLifecycleTests() {
     // each failure stops before anything later happens and leaves local copies alone
     var runFail = async function(point) {
       order.length = 0; failAt = point; typedEl.value = 'Goal A title'; margLifeArchived = [{ id:A, title:'Goal A title', status:'active', origin:'created', archivedAt:'x' }];
-      margChatThreads = [{ id:'legacy', title:'CAT conversation' }, { id:TG, title:'goal thread' }]; margGoalScopes[TG] = A; put('marg_learning_record_' + UID + '__g_' + A, 'doomed');
+      margChatThreads = [{ id:'legacy', title:'Conversation' }, { id:TG, title:'goal thread' }]; margGoalScopes[TG] = A; put('marg_learning_record_' + UID + '__g_' + A, 'doomed');
       var r = await margLifeConfirmDelete(A);
       return { r:r, order:order.join('|'), kept:has('marg_learning_record_' + UID + '__g_' + A) && margChatThreads.some(function(t) { return t.id === TG; }) };
     };
@@ -41794,27 +41779,7 @@ function renderHomeJourneyLine() {
 // ---------------------------------------------------------------------------
 var BETA_GOALS_NAV = true;
 var goalWorkspaceAdapters = {};
-goalWorkspaceAdapters.cat = {
-  label:'CAT',
-  summary:'Your CAT preparation: verbal, data and logic, and quant.',
-  // A goal is shown only when the account already has records for it. This
-  // reads existing data and saves nothing; there is no persistent goals model.
-  hasHistory:function() {
-    var profile = studentProfile || {};
-    var hasProfile = ['attemptNumber', 'monthsLeft', 'weakestSection', 'dailyHours', 'situation'].some(function(key) { return !!profile[key]; }) ||
-      (profile.mockHistory || []).length > 0 || Number(profile.sessionsCount || 0) > 0;
-    var loop = mentorExecutionLoop || {};
-    var hasLoop = ['tasks', 'attempts', 'diagnoses', 'evidence'].some(function(key) { return (loop[key] || []).length > 0; });
-    var learning = loadLearningRecord();
-    return hasProfile || hasLoop || (learning.facts || []).length > 0;
-  },
-  tools:[
-    { id:'question', label:'Give me a question', note:'A checked question appears in your chat and Marg reads your answer.', run:function() { openMargTool('question'); } },
-    { id:'mock', label:'Analyse a mock', note:'Opens the mock analysis tool in chat. Scores alone are a starting point, not a diagnosis.', run:function() { openMargTool('mock'); } },
-    { id:'varc', label:'Today’s VARC', note:'Today’s reading practice.', run:function() { openMargTool('today-varc'); } },
-    { id:'practice', label:'Practice sets', note:'Timed sets and sectionals.', run:function() { switchTab('practice'); } }
-  ]
-};
+// No goal adapter ships by default. A goal adds one adapter here.
 var LEGACY_TAB_REDIRECTS = { practice:'goals', sectionals:'goals', progress:'journey' };
 
 function resolveLegacyTab(tab) {

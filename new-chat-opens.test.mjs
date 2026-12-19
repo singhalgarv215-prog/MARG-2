@@ -20,7 +20,7 @@ function makeEnv() {
   vm.createContext(ctx);
   vm.runInContext(source, ctx);
   ctx.margThreadOwner = 'u1';
-  ctx.margChatThreads = [{ id: 'legacy', title: 'CAT conversation' }];
+  ctx.margChatThreads = [{ id: 'legacy', title: 'Conversation' }];
   ctx.margActiveThreadId = 'legacy';
   return { ctx, calls };
 }

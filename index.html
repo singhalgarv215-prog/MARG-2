@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Marg">
 <title>Marg — Think clearer. Move better.</title>
-<meta name="description" content="Marg is a general-purpose AI mentor for learning, decisions, projects and personal progress, with dedicated CAT support when you need it.">
+<meta name="description" content="Marg is a general-purpose AI mentor for learning, decisions, projects and personal progress, that works with the goal you are working toward.">
 <meta name="google-site-verification" content="GGfQeNtbQtiZDjxQA4eVgwDwKmHIz_YlehOFCWYnkKU" />
 <link rel="icon" href="/logo-icon.png">
 <link rel="apple-touch-icon" href="/logo-icon.png">
@@ -224,7 +224,7 @@ gtag('config', 'G-VZ0N5RH912');
 </div>
 <div style="display:flex;align-items:center;gap:12px;">
 <div style="width:36px;height:36px;background:rgba(76,175,77,0.1);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">📝</div>
-<div style="font-size:13px;color:#C8C4BC;">Daily RC, DILR and QA practice targeting your specific mistakes</div>
+<div style="font-size:13px;color:#C8C4BC;">Small checks that test what is really holding you back</div>
 </div>
 <div style="display:flex;align-items:center;gap:12px;">
 <div style="width:36px;height:36px;background:rgba(100,150,255,0.1);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">📊</div>
@@ -236,8 +236,8 @@ gtag('config', 'G-VZ0N5RH912');
 <div class="tour-slide" id="tour-1" style="display:none;">
 <div style="background:linear-gradient(135deg,#0D0D0D,#1A1A1A);padding:32px 28px 24px;text-align:center;border-bottom:1px solid #1E1E1E;">
 <div style="font-size:40px;margin-bottom:12px;">📝</div>
-<div style="font-size:20px;font-weight:700;color:#F0EDE6;margin-bottom:8px;">Daily Practice Tab</div>
-<div style="font-size:14px;color:#888;line-height:1.6;">Choose RC, DILR or QA. Practise a topic, take a timed check, or work on a pattern you’re investigating.</div>
+<div style="font-size:20px;font-weight:700;color:#F0EDE6;margin-bottom:8px;">Small checks</div>
+<div style="font-size:14px;color:#888;line-height:1.6;">Marg can suggest a small check to test its read of what is holding you back.</div>
 </div>
 <div style="padding:20px 28px 24px;">
 <div style="background:#1A1A1A;border-radius:12px;padding:16px;border-left:3px solid #C9A84C;">
@@ -258,10 +258,10 @@ gtag('config', 'G-VZ0N5RH912');
 </div>
 <div style="padding:20px 28px 24px;">
 <div style="display:flex;flex-direction:column;gap:10px;">
-<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Explain why I keep getting RC inference questions wrong"</div>
-<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Analyse my mock — VARC 28, DILR 18, QA 34"</div>
+<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Explain why I keep putting off my weekly plan"</div>
+<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Help me decide between two job offers"</div>
 <div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"I have 2 hours today, what should I focus on?"</div>
-<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Walk me through this DILR set I got stuck on"</div>
+<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Walk me through this problem I got stuck on"</div>
 </div>
 </div>
 </div>
@@ -734,7 +734,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 <h1 class="hero-title">Bring a question.<br>Leave with a clear next move.</h1>
 <div class="hero-tagline"><strong>Quick when the task is simple. Deeper when it matters.</strong></div>
 <div class="hero-sub">Marg can answer directly, explain a difficult idea, create useful work, or help you reason through an ongoing objective without pretending to know what the evidence does not show.</div>
-<div class="hero-sub"><strong>One assistant, not a collection of personas.</strong> CAT preparation remains available as an optional objective and toolset.</div>
+<div class="hero-sub"><strong>One assistant, not a collection of personas.</strong> Bring any goal: study, work, a decision or a personal project.</div>
 <form class="landing-chat-shell" id="homepage-chat-entry" onsubmit="return submitHomepageChat(event)">
 <label class="landing-chat-label" for="homepage-chat-input">What would you like help with?</label>
 <div class="landing-chat-row">
@@ -764,12 +764,6 @@ Continue with Google
 <div class="landing-entry-grid" role="group" aria-label="Choose where to start in Marg">
 <button type="button" class="landing-entry-card recommended" data-entry-key="diagnosis" aria-pressed="false" onclick="chooseHomepageEntry('diagnosis')">
 <span class="landing-entry-icon">🧠</span><span class="landing-entry-copy"><span class="landing-entry-badge">Recommended</span><span class="landing-entry-title">Work through a problem</span><span class="landing-entry-desc">Start with what is known, challenge assumptions, and choose a useful next action.</span></span><span class="landing-entry-arrow">›</span>
-</button>
-<button type="button" class="landing-entry-card" data-entry-key="practice" aria-pressed="false" onclick="chooseHomepageEntry('practice')">
-<span class="landing-entry-icon">✍️</span><span class="landing-entry-copy"><span class="landing-entry-title">Practise CAT questions</span><span class="landing-entry-desc">Open targeted RC, DILR or QA practice.</span></span><span class="landing-entry-arrow">›</span>
-</button>
-<button type="button" class="landing-entry-card" data-entry-key="mock" aria-pressed="false" onclick="chooseHomepageEntry('mock')">
-<span class="landing-entry-icon">📊</span><span class="landing-entry-copy"><span class="landing-entry-title">Analyse my mock</span><span class="landing-entry-desc">Scores show where the marks fell. They do not name the cause.</span></span><span class="landing-entry-arrow">›</span>
 </button>
 </div>
 <div class="landing-destination-preview" id="landing-destination-preview" aria-live="polite">
@@ -817,7 +811,7 @@ Continue with Google
 <div class="homepage-preview-note" id="homepage-preview-note">Choose honestly.</div>
 </div>
 </div>
-<div class="homepage-trust-strip"><span class="homepage-trust-dot">●</span><span>General mentor with optional CAT resources</span><span>·</span><span>No payment details</span></div>
+<div class="homepage-trust-strip"><span class="homepage-trust-dot">●</span><span>A mentor for any goal</span><span>·</span><span>No payment details</span></div>
 </section>
 <section class="landing-proof-section" id="landing-proof">
 <div class="landing-proof-card">
@@ -860,8 +854,8 @@ Continue with Google
 </div>
 <div style="background:#111;border:1px solid #1E1E1E;border-radius:16px;padding:24px;transition:border-color 0.2s;" onmouseover="this.style.borderColor='#C9A84C'" onmouseout="this.style.borderColor='#1E1E1E'">
 <div style="font-size:28px;margin-bottom:12px;">📊</div>
-<div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">Optional CAT resources</div>
-<div style="font-size:13px;color:var(--text-dim);line-height:1.6;">When CAT is your objective, open verified practice and mock-analysis resources without turning every conversation into exam coaching.</div>
+<div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">Goal workspaces</div>
+<div style="font-size:13px;color:var(--text-dim);line-height:1.6;">Keep each goal in its own place, so Marg can keep the evidence and next steps for each one separate.</div>
 </div>
 <div style="background:#111;border:1px solid #1E1E1E;border-radius:16px;padding:24px;transition:border-color 0.2s;" onmouseover="this.style.borderColor='#C9A84C'" onmouseout="this.style.borderColor='#1E1E1E'">
 <div style="font-size:28px;margin-bottom:12px;">📈</div>
@@ -923,7 +917,7 @@ Continue with Google
 </div>
 <div style="padding:24px;background:#111;border-radius:16px;border:1px solid #1E1E1E;">
 <div style="font-size:32px;font-weight:700;color:#C9A84C;font-family:'Playfair Display',serif;">Free</div>
-<div style="font-size:12px;color:#888;margin-top:6px;">general guidance, with optional CAT tools</div>
+<div style="font-size:12px;color:#888;margin-top:6px;">general guidance for any goal</div>
 </div>
 </div>
 </section>
