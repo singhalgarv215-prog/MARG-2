@@ -29,7 +29,7 @@ check('P2 the sidebar has no Practice, Progress, Mock or Sectionals entry', !/dn
 check('P3 the phone menu lists My Goals and Journey after Ask MARG and has no Practice or Progress entry', order(menu, ["appMenuSwitchTab('chat')", "appMenuSwitchTab('goals')", "appMenuSwitchTab('journey')"]) && !/appMenuSwitchTab\('(practice|progress|mock|sectionals)'\)/.test(menu));
 check('P4 no exam-specific entry is left in the shared menu or sidebar', !/VARC|DILR|\bQA\b|\bCAT\b/.test(sidebar) && !/VARC|DILR|\bQA\b|\bCAT\b/.test(menu));
 check('P5 the My Goals screen exists with a content host', /<section id="goals-tab" class="tab-section destination-shell"/.test(html) && /id="goals-content"/.test(html));
-check('P6 the Practice, Mock, Sectionals and Progress screens are still in the page', ['id="practice-tab"', 'id="mock-tab"', 'id="sectionals-tab"', 'id="progress-tab"'].every((needle) => html.includes(needle)));
+check('P6 the Progress screen is still in the page (the Practice, Mock and Sectionals screens were removed with the CAT features)', ['id="progress-tab"'].every((needle) => html.includes(needle)));
 check('P7 goals navigation is switched on as shipped', /var BETA_GOALS_NAV = true;/.test(app));
 check('P8 the address-bar entry points both go through the redirect', (app.match(/resolveLegacyTab\(/g) || []).length >= 4 && /requestedInitialTab = resolveLegacyTab\(requestedInitialTab\)/.test(app) && /resolveLegacyTab\('practice'\)/.test(app));
 check('P9 switchTab accepts goals and journey, and journey shows the Progress section', /'progress','goals','journey'\]\.indexOf\(tab\)/.test(app) && /if \(tab === 'journey'\) tab = 'progress';/.test(app) && /tab === 'goals'\) \{\s*document\.getElementById\('goals-tab'\)/.test(app));

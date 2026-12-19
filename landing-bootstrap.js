@@ -22,14 +22,10 @@
   var HOMEPAGE_DESTINATION_STORAGE_KEY = 'marg_pending_homepage_destination_v1';
   var DEEP_LINK_QUESTION_STORAGE_KEY = 'marg_pending_deep_link_question_v1';
   var VISITOR_STORAGE_KEY = 'marg_acquisition_visitor_v1';
-  var CHALLENGE_VISITOR_STORAGE_KEY = 'marg_challenge_visitor_v1';
-  var PENDING_REFERRAL_STORAGE_KEY = 'marg_pending_referral_v1';
   var INTENT_MAX_AGE_MS = 86400000;
   var pageViewId = makeId('page-view');
   var appLoadPromise = null;
   var selectedProblemKey = '';
-  var publicChallenge = null;
-  var publicChallengeAnswered = false;
   var homepageTextTypedTracked = false;
   var homepagePlaceholderTimer = null;
   var HOMEPAGE_CHAT_PLACEHOLDERS = [
@@ -50,79 +46,79 @@
   };
 
   var PATTERNS = {
-    rc_options:{
-      intent:'In RC, I understand the passage but get stuck between the final two options.',
+    focus_habits:{
+      intent:'I keep starting things and then dropping them.',
       context:'',
-      question:'When you\'re stuck between two options, which one do you usually pick?',
+      question:'A task you planned stops feeling urgent halfway through. What do you usually do?',
       options:[
-        { id:'coverage', label:'The one that covers more of the passage.' },
-        { id:'confidence', label:'The one that sounds most confident.' },
-        { id:'indistinguishable', label:'I genuinely cannot tell; both feel right.' }
+        { id:'switch_task', label:'Start something new that feels more exciting.' },
+        { id:'wait_mood', label:'Wait until I feel motivated again.' },
+        { id:'shrink_task', label:'Cut the task down to a smaller first step and finish that.' }
       ],
       results:{
-        coverage:{ code:'coverage_over_precision', title:'That is the tell—you reward an option for covering more, even when part of it reaches beyond the author.', body:'That is not a comprehension problem; it is a precision habit at the final choice.' },
-        confidence:{ code:'tone_as_evidence', title:'That is the tell—you let certainty of tone substitute for textual support.', body:'You probably understand the passage; the mark is leaking when confidence feels like evidence.' },
-        indistinguishable:{ code:'elimination_stops_early', title:'That is the tell—you compare how plausible both options sound instead of isolating the exact unsupported word.', body:'This may not be weak comprehension; your elimination process may be stopping one step early.' }
+        switch_task:{ code:'novelty_switching', title:'That is the tell—a new start relieves the discomfort of the unfinished one.', body:'The pattern may be about the dip in the middle of a task, not about discipline. It is a hypothesis: marking where you usually stop would test it.' },
+        wait_mood:{ code:'motivation_dependency', title:'That is the tell—you wait for a feeling before you allow yourself to continue.', body:'The work may stall because it depends on how you feel that day. It is a hypothesis: one session started at a fixed time, whatever the mood, would test it.' },
+        shrink_task:{ code:'smaller_first_step', title:'That is the tell—you already know how to keep a task moving by making it smaller.', body:'Your difficulty may not be follow-through. It could be which tasks you start in the first place. This is a hypothesis to check against what actually happens next week.' }
       }
     },
-    dilr_start:{
-      intent:'In DILR, I often do not know how to start a set.',
+    decision_stuck:{
+      intent:'I am stuck on a decision and keep going back and forth.',
       context:'',
-      question:'Two minutes into a set, no placement is forced. What do you usually do?',
+      question:'You have two reasonable options. What do you usually do next?',
       options:[
-        { id:'reread', label:'Reread every clue, hoping I missed one.' },
-        { id:'same_representation', label:'Keep building the same table because I started it.' },
-        { id:'rescan', label:'Leave and scan for a set with clearer deductions.' }
+        { id:'more_information', label:'Look for more information before deciding.' },
+        { id:'ask_others', label:'Ask several people what they would do.' },
+        { id:'set_deadline', label:'Set a date to decide and write down what would change my mind.' }
       ],
       results:{
-        reread:{ code:'rereading_without_representing', title:'That is the tell—you try to solve uncertainty by consuming the clues again without changing the representation.', body:'Your problem may not be knowing how to start; it may be staying inside a start that produced no deduction.' },
-        same_representation:{ code:'representation_commitment', title:'That is the tell—the first table starts feeling like a commitment simply because you drew it.', body:'Your DILR issue may not be weak logic; it may be failing to abandon a representation that has stopped producing information.' },
-        rescan:{ code:'entry_point_control', title:'That is the tell—you already protect the section when a set gives you no usable entry.', body:'Your DILR problem may not be set selection; we need to test what happens after you commit to a viable set.' }
+        more_information:{ code:'information_loop', title:'That is the tell—more information feels safer than a choice, even when it stopped changing the answer.', body:'The decision may be waiting on a risk you have not named, not on facts. It is a hypothesis: writing down what you are afraid of in each option would test it.' },
+        ask_others:{ code:'outsourced_judgement', title:'That is the tell—you look for agreement from outside before you trust your own read.', body:'Other views may be adding noise rather than clarity. It is a hypothesis: stating your own preference first, before asking, would test it.' },
+        set_deadline:{ code:'decision_rule', title:'That is the tell—you already have a way to close a decision.', body:'The stuck point may be elsewhere, such as acting on the decision once it is made. This is a hypothesis to test with the next decision you make.' }
       }
     },
-    qa_freeze:{
-      intent:'In QA, I can solve questions during practice but freeze in mocks.',
+    plan_time:{
+      intent:'My plan falls apart once the week gets busy.',
       context:'',
-      question:'A mixed timed question looks unfamiliar, but its numbers are simple. What do you usually do first?',
+      question:'On the first day your plan slips, what usually happens?',
       options:[
-        { id:'formula_search', label:'Search my memory for the chapter or formula.' },
-        { id:'relationship_test', label:'Test a relationship using the given information.' },
-        { id:'topic_skip', label:'Skip because I cannot identify the topic.' }
+        { id:'restart_monday', label:'I drop it and plan to restart next Monday.' },
+        { id:'catch_up', label:'I try to catch up by doing double the next day.' },
+        { id:'trim_plan', label:'I cut the plan down to what is still possible.' }
       ],
       results:{
-        formula_search:{ code:'topic_label_dependency', title:'That is the tell—you wait for a chapter label before allowing yourself to begin.', body:'Your concepts may not be weak; topic-wise practice may have trained recognition to depend on being told which method exists.' },
-        relationship_test:{ code:'first_step_available', title:'That is the tell—you can begin without first naming the chapter.', body:'Your QA problem may not be the initial freeze you suspect; we need to test whether time, calculation or abandonment breaks the solution later.' },
-        topic_skip:{ code:'uncertainty_as_inability', title:'That is the tell—you treat not recognising the topic immediately as evidence that you cannot solve the question.', body:'This may not be a concept gap; it may be an early-exit habit triggered by unfamiliar packaging.' }
+        restart_monday:{ code:'all_or_nothing_reset', title:'That is the tell—one missed day turns into a missed week because the plan has no way to bend.', body:'The plan may be too rigid, not too ambitious. It is a hypothesis: a smaller version of the plan for busy days would test it.' },
+        catch_up:{ code:'catch_up_overload', title:'That is the tell—you pay back a missed day with an overloaded one.', body:'The overload may be what breaks the plan on day three. It is a hypothesis: skipping the missed work instead of repaying it would test it.' },
+        trim_plan:{ code:'plan_adjustment', title:'That is the tell—you already adjust the plan instead of abandoning it.', body:'The problem may be the size of the first version of the plan, not what you do when it slips. This is a hypothesis to check against your next busy week.' }
       }
     },
-    mock_collapse:{
-      intent:'My overall mock score collapses even when preparation felt fine.',
+    learning_stall:{
+      intent:'I am learning something new and I have stopped making progress.',
       context:'',
-      question:'One section goes badly with half the mock still left. What usually happens next?',
+      question:'You hit a part you do not understand. What do you usually do?',
       options:[
-        { id:'recover_marks', label:'I chase the lost marks in the same section.' },
-        { id:'carry_frustration', label:'I carry the frustration into the next section.' },
-        { id:'planned_reset', label:'I reset and follow my original section plan.' }
+        { id:'reread', label:'Go back over the same material again.' },
+        { id:'skip_ahead', label:'Skip ahead and hope it makes sense later.' },
+        { id:'test_myself', label:'Try to explain it or use it, and see where it breaks.' }
       ],
       results:{
-        recover_marks:{ code:'loss_recovery_escalation', title:'That is the tell—you respond to lost marks by risking the time that still remains.', body:'Your mock may not be collapsing from low ability; one recovery decision may be converting a contained loss into a section-wide one.' },
-        carry_frustration:{ code:'emotional_carryover', title:'That is the tell—the previous section keeps occupying working memory after the next one has begun.', body:'Your overall score may not reflect three weak sections; it may reflect one bad section being allowed to contaminate the next.' },
-        planned_reset:{ code:'recovery_control', title:'That is the tell—you already know how to contain one bad section instead of trying to win it back immediately.', body:'Your mock problem may not be emotional recovery; we need to locate the earlier decision that caused the section to go bad.' }
+        reread:{ code:'rereading_without_testing', title:'That is the tell—going over the material again feels like progress without showing where the gap is.', body:'The gap may be one specific step you have not located yet. It is a hypothesis: explaining that part aloud, without notes, would test it.' },
+        skip_ahead:{ code:'gap_accumulation', title:'That is the tell—the unclear part follows you into the next one.', body:'Later material may be hard because of the skipped part. It is a hypothesis: going back to that one part first would test it.' },
+        test_myself:{ code:'active_testing', title:'That is the tell—you already look for where your understanding breaks.', body:'The stall may come from something else, such as the amount of time or the order of topics. This is a hypothesis to check against your next session.' }
       }
     },
     something_else:{
-      intent:'Something else keeps disrupting my CAT preparation. Help me identify the real pattern.',
+      intent:'Something else keeps getting in the way of my goal. Help me identify the real pattern.',
       context:'',
-      question:'On a day your preparation collapses, what usually happens first?',
+      question:'On a day your plan for the goal collapses, what usually happens first?',
       options:[
-        { id:'source_reset', label:'I compare plans or resources before starting.' },
-        { id:'switching', label:'I switch topics when the work feels difficult.' },
-        { id:'avoid_evidence', label:'I study, but avoid timed work or reviewing mistakes.' }
+        { id:'source_reset', label:'I compare plans or tools before starting.' },
+        { id:'switching', label:'I switch to something easier when the work feels hard.' },
+        { id:'avoid_evidence', label:'I keep busy but avoid checking whether it is working.' }
       ],
       results:{
-        source_reset:{ code:'system_reset', title:'That is the tell—uncertainty about one source makes you reopen the design of your entire study system.', body:'Your problem may not be inconsistency; repeatedly rebuilding the plan may be what prevents consistency from starting.' },
-        switching:{ code:'discomfort_switching', title:'That is the tell—the moment practice becomes diagnostic, you change the topic and remove the discomfort.', body:'Your problem may not be motivation; switching may be protecting you from staying with evidence of a weakness.' },
-        avoid_evidence:{ code:'evaluation_avoidance', title:'That is the tell—you keep preparation active while avoiding the parts that can prove whether it is working.', body:'Your problem may not be insufficient effort; it may be an effort pattern designed to avoid measurement.' }
+        source_reset:{ code:'system_reset', title:'That is the tell—doubt about one tool makes you reopen the design of the whole system.', body:'The problem may not be in the plan itself. It is a hypothesis: keeping the plan fixed for one week would test it.' },
+        switching:{ code:'discomfort_switching', title:'That is the tell—the moment the work gets hard, you change what you are doing.', body:'The difficulty may be where the work stops being easy. It is a hypothesis: staying with the hard part for a set time would test it.' },
+        avoid_evidence:{ code:'evaluation_avoidance', title:'That is the tell—you keep the work active while avoiding the parts that could show whether it works.', body:'The problem may be what you measure, not how much you do. This is a hypothesis to test with one small, honest check.' }
       }
     }
   };
@@ -134,214 +130,13 @@
   // Meta currently places the ad ID in utm_term and the ad-set ID in
   // utm_content. Keeping this map in the landing shell makes creative matching
   // adjustable without touching the authenticated application.
-  var CAMPAIGN_DIAGNOSIS_MAP = {
-    '120249376433710069':'something_else',
-    '120249376433720069':'something_else',
-    '120249376433750069':'qa_freeze',
-    '120249376433700069':'qa_freeze'
-  };
+  var CAMPAIGN_DIAGNOSIS_MAP = {};
 
   function makeId(prefix) {
     try {
       if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
     } catch(e) {}
     return String(prefix || 'event') + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
-  }
-
-  function isChallengeRoute() {
-    return /^\/challenge\/?$/.test(String(window.location.pathname || ''));
-  }
-
-  function getChallengeToken() {
-    try {
-      return String(new URLSearchParams(window.location.search || '').get('c') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
-    } catch(e) { return ''; }
-  }
-
-  function getChallengeVisitorId() {
-    var existing = safeGet(CHALLENGE_VISITOR_STORAGE_KEY);
-    if (existing && /^[a-zA-Z0-9_-]{8,120}$/.test(existing)) return existing;
-    var created = makeId('challenge-visitor').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
-    safeSet(CHALLENGE_VISITOR_STORAGE_KEY, created);
-    return created;
-  }
-
-  async function challengeRpc(name, body) {
-    var response = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_ANON_KEY },
-      body:JSON.stringify(body || {})
-    });
-    if (!response.ok) throw new Error('Challenge request failed (' + response.status + ')');
-    return response.json();
-  }
-
-  function firstRpcRow(payload) {
-    return Array.isArray(payload) ? (payload[0] || null) : (payload || null);
-  }
-
-  function buildChallengeHelpText(challenge) {
-    var parts = ['Help me solve this ' + String(challenge.section || 'CAT').toUpperCase() + ' challenge a friend sent me.'];
-    if (challenge.context_text) parts.push(challenge.context_text);
-    parts.push(challenge.question_text);
-    if (Array.isArray(challenge.options)) parts.push(challenge.options.join('\n'));
-    return parts.join('\n\n').slice(0, 12000);
-  }
-
-  function setChallengeUnavailable(message) {
-    var loading = document.getElementById('challenge-loading');
-    var content = document.getElementById('challenge-content');
-    var error = document.getElementById('challenge-error');
-    if (loading) loading.style.display = 'none';
-    if (content) content.style.display = 'none';
-    if (error) {
-      error.textContent = message || 'This challenge is unavailable or has expired.';
-      error.style.display = 'block';
-    }
-  }
-
-  function renderPublicChallenge(challenge) {
-    var loading = document.getElementById('challenge-loading');
-    var content = document.getElementById('challenge-content');
-    var section = document.getElementById('challenge-section');
-    var context = document.getElementById('challenge-context');
-    var question = document.getElementById('challenge-question');
-    var options = document.getElementById('challenge-options');
-    if (!content || !question || !options) return false;
-    if (loading) loading.style.display = 'none';
-    if (section) section.textContent = String(challenge.section || 'CAT').toUpperCase();
-    if (context) {
-      context.textContent = challenge.context_text || '';
-      context.style.display = challenge.context_text ? 'block' : 'none';
-    }
-    question.textContent = challenge.question_text || '';
-    options.innerHTML = '';
-    (challenge.options || []).forEach(function(option, index) {
-      var button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'challenge-option';
-      button.textContent = option;
-      button.setAttribute('data-answer-index', String(index));
-      button.onclick = function() { submitPublicChallengeAnswer(index); };
-      options.appendChild(button);
-    });
-    content.style.display = 'block';
-    return true;
-  }
-
-  async function submitPublicChallengeAnswer(answerIndex) {
-    if (publicChallengeAnswered || !publicChallenge) return;
-    publicChallengeAnswered = true;
-    var buttons = Array.prototype.slice.call(document.querySelectorAll('.challenge-option'));
-    buttons.forEach(function(button) { button.disabled = true; });
-    var result = document.getElementById('challenge-result');
-    try {
-      var payload = await challengeRpc('answer_referral_challenge', {
-        p_token:publicChallenge.share_token,
-        p_visitor_id:getChallengeVisitorId(),
-        p_answer_index:answerIndex
-      });
-      var answer = firstRpcRow(payload);
-      if (!answer) throw new Error('Challenge answer unavailable');
-      buttons.forEach(function(button, index) {
-        if (index === Number(answer.correct_index)) button.classList.add('correct');
-        else if (index === answerIndex && !answer.is_correct) button.classList.add('wrong');
-      });
-      if (result) {
-        result.className = 'challenge-result visible ' + (answer.is_correct ? 'correct' : 'wrong');
-        result.innerHTML = '';
-        var resultTitle = document.createElement('strong');
-        resultTitle.textContent = answer.is_correct ? 'You got it. Send the trap back 😄' : 'That was the trap.';
-        var resultCopy = document.createElement('div');
-        resultCopy.textContent = String(answer.explanation || '') + (answer.insight ? '\n\n' + String(answer.insight) : '');
-        resultCopy.style.whiteSpace = 'pre-wrap';
-        result.appendChild(resultTitle);
-        result.appendChild(resultCopy);
-      }
-    } catch(error) {
-      publicChallengeAnswered = false;
-      buttons.forEach(function(button) { button.disabled = false; });
-      if (result) {
-        result.className = 'challenge-result visible wrong';
-        result.innerHTML = '';
-        var errorTitle = document.createElement('strong');
-        errorTitle.textContent = 'Could not check that answer.';
-        result.appendChild(errorTitle);
-        result.appendChild(document.createTextNode('Your choice is still here. Tap it once more in a moment.'));
-      }
-    }
-  }
-
-  function storeChallengeHandoff(challenge) {
-    var visitorId = getChallengeVisitorId();
-    safeSet(DEEP_LINK_QUESTION_STORAGE_KEY, JSON.stringify({ text:buildChallengeHelpText(challenge), createdAt:Date.now() }));
-    safeSet(PENDING_REFERRAL_STORAGE_KEY, JSON.stringify({ token:challenge.share_token, visitorId:visitorId, createdAt:Date.now() }));
-    return visitorId;
-  }
-
-  function askMargFromChallenge() {
-    if (!publicChallenge) return;
-    var visitorId = storeChallengeHandoff(publicChallenge);
-    challengeRpc('track_referral_challenge_event', {
-      p_token:publicChallenge.share_token,
-      p_visitor_id:visitorId,
-      p_event_type:'ask_marg_clicked'
-    }).catch(function() {});
-    var destination = window.location.origin + '/?challenge=' + encodeURIComponent(publicChallenge.share_token);
-    if (safeGet('marg_token')) {
-      window.location.href = destination;
-      return;
-    }
-    window.location.href = SUPABASE_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(destination);
-  }
-
-  async function resharePublicChallenge() {
-    if (!publicChallenge) return;
-    var shareUrl = window.location.origin + '/challenge?c=' + encodeURIComponent(publicChallenge.share_token);
-    var shareData = { title:'One CAT question. Can you beat it?', text:'I think this CAT question might trap you 😄', url:shareUrl };
-    try {
-      if (navigator.share) await navigator.share(shareData);
-      else if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(shareData.text + '\n' + shareUrl);
-        var button = document.getElementById('challenge-reshare');
-        if (button) button.textContent = 'Link copied ✓';
-      }
-      challengeRpc('track_referral_challenge_event', {
-        p_token:publicChallenge.share_token,
-        p_visitor_id:getChallengeVisitorId(),
-        p_event_type:'reshared'
-      }).catch(function() {});
-    } catch(error) {
-      if (!error || error.name !== 'AbortError') {
-        var fallbackButton = document.getElementById('challenge-reshare');
-        if (fallbackButton) fallbackButton.textContent = 'Share unavailable';
-      }
-    }
-  }
-
-  async function initializePublicChallenge() {
-    var token = getChallengeToken();
-    var landing = document.getElementById('landing-page');
-    var loading = document.getElementById('loading-screen');
-    if (landing) landing.style.display = 'none';
-    if (loading) loading.style.display = 'none';
-    document.documentElement.classList.add('marg-challenge-route');
-    if (!token) { setChallengeUnavailable('This challenge link is incomplete. Ask your friend to share it again.'); return; }
-    try {
-      var payload = await challengeRpc('get_referral_challenge', { p_token:token, p_visitor_id:getChallengeVisitorId() });
-      publicChallenge = firstRpcRow(payload);
-      if (!publicChallenge || !Array.isArray(publicChallenge.options) || publicChallenge.options.length !== 4) {
-        setChallengeUnavailable('This challenge is unavailable or has expired.');
-        return;
-      }
-      renderPublicChallenge(publicChallenge);
-      var askButton = document.getElementById('challenge-ask-marg');
-      var reshareButton = document.getElementById('challenge-reshare');
-      if (askButton) askButton.onclick = askMargFromChallenge;
-      if (reshareButton) reshareButton.onclick = resharePublicChallenge;
-    } catch(error) {
-      setChallengeUnavailable('Marg could not open this challenge right now. Please try the link again in a moment.');
-    }
   }
 
   function safeGet(key) {
@@ -692,58 +487,6 @@
     return true;
   }
 
-  var LANDING_PROOF_RESULTS = {
-    A:{ title:'That answer turns criticism into rejection.', copy:'The author warns that metrics can hide choices, but explicitly says measurement is not useless. You strengthened a caution into “abandon it”—a classic RC scope jump.' },
-    B:{ title:'You matched the vocabulary, but not the whole claim.', copy:'Comparability is mentioned, but the passage is really warning that apparent objectivity can hide construction choices. The option kept a detail and dropped the argument.' },
-    C:{ title:'Correct—and the reason matters.', copy:'You preserved both halves of the argument: metrics remain useful, while their apparent objectivity can conceal what their construction leaves out.' },
-    D:{ title:'That answer reverses the author’s position.', copy:'The author does not privilege unmeasurable outcomes. The claim is that metrics should be judged by what they hide as well as what they enable.' }
-  };
-
-  function answerProof(answer) {
-    var result = LANDING_PROOF_RESULTS[String(answer || '').toUpperCase()];
-    if (!result) return false;
-    safeRemove(HOMEPAGE_DESTINATION_STORAGE_KEY);
-    Array.prototype.forEach.call(document.querySelectorAll('.landing-proof-option'), function(button) {
-      var selected = button.getAttribute('data-proof-answer') === String(answer).toUpperCase();
-      button.classList.toggle('selected', selected);
-      button.disabled = true;
-    });
-    var resultBox = document.getElementById('landing-proof-result');
-    var title = document.getElementById('landing-proof-result-title');
-    var copy = document.getElementById('landing-proof-result-copy');
-    if (title) title.textContent = result.title;
-    if (copy) copy.textContent = result.copy;
-    if (resultBox) resultBox.classList.add('visible');
-    var choice = String(answer).toUpperCase();
-    var intent = writeIntent({
-      id:makeId('homepage-proof'),
-      text:'I tried Marg\'s public RC decision check. I chose option ' + choice + '; the correct answer was C. The observed evidence was: ' + result.title + ' ' + result.copy + '\n\nContinue from this evidence. Do not repeat generic onboarding and do not treat one answer as a confirmed diagnosis.',
-      visibleUserText:'I tried the public RC check and chose option ' + choice + '.',
-      visibleDiagnosisText:result.title + '\n\n' + result.copy,
-      handoffType:'public_rc_proof',
-      problemKey:'sample_rc',
-      diagnosticAnswer:choice,
-      diagnosticResult:choice === 'C' ? 'balanced_claim_preserved' : 'rc_option_selection_signal',
-      diagnosticCompleted:true,
-      pageViewId:pageViewId,
-      createdAt:Date.now(),
-      status:'diagnosed',
-      funnel_intent_entered:true
-    });
-    sendAcquisitionEvent('homepage_intent_entered', { source:'public_rc_proof', problem_key:'sample_rc', selected_answer:choice, correct:choice === 'C' }, intent && intent.pageViewId);
-    if (resultBox) resultBox.scrollIntoView({ behavior:'smooth', block:'nearest' });
-    return true;
-  }
-
-  function continueProof() {
-    var intent = readIntent();
-    if (!intent || intent.problemKey !== 'sample_rc') return false;
-    intent = writeIntent(Object.assign({}, intent, { status:'auth_started' }));
-    sendAcquisitionEvent('auth_started', { source:'public_rc_proof', problem_key:'sample_rc', diagnostic_answer:intent.diagnosticAnswer }, intent.pageViewId);
-    startLogin({ funnelAlreadyTracked:true });
-    return true;
-  }
-
   function captureDeepLinkQuestion() {
     try {
       var params = new URLSearchParams(window.location.search || '');
@@ -769,11 +512,6 @@
     for (var i = 0; i < values.length; i++) {
       if (CAMPAIGN_DIAGNOSIS_MAP[values[i]]) return CAMPAIGN_DIAGNOSIS_MAP[values[i]];
     }
-    var semantic = values.join(' ').toLowerCase();
-    if (/\b(?:rc|varc|reading|option)\b/.test(semantic)) return 'rc_options';
-    if (/\b(?:dilr|lrdi|set|arrangement)\b/.test(semantic)) return 'dilr_start';
-    if (/\b(?:qa|quant|quants|arithmetic|algebra)\b/.test(semantic)) return 'qa_freeze';
-    if (/\b(?:mock|score|percentile|collapse)\b/.test(semantic)) return 'mock_collapse';
     return '';
   }
 
@@ -812,7 +550,7 @@
       pattern.intent,
       'In Marg\'s 20-second check, I chose: "' + option.label + '"',
       'That points to a working hypothesis: ' + result.title + ' ' + result.body,
-      'Treat this as a hypothesis, not a confirmed diagnosis. Continue from this evidence and test it with the smallest relevant CAT exercise; do not restart generic onboarding.'
+      'Treat this as a hypothesis, not a confirmed diagnosis. Continue from this evidence and test it with one small check; do not restart generic onboarding.'
     ].join('\n\n');
   }
 
@@ -968,7 +706,7 @@
     var destination = readDestination();
     if (!options || !options.funnelAlreadyTracked) {
       sendAcquisitionEvent('auth_started', {
-        source:intent ? (intent.handoffType === 'public_rc_proof' ? 'public_rc_proof' : intent.handoffType === 'homepage_chat' ? 'homepage_chat' : 'homepage_diagnostic') : destination ? 'homepage_product' : 'direct_login',
+        source:intent ? (intent.handoffType === 'homepage_chat' ? 'homepage_chat' : 'homepage_diagnostic') : destination ? 'homepage_product' : 'direct_login',
         problem_key:intent && intent.problemKey || null,
         destination:destination && destination.destination || null
       }, intent && intent.pageViewId || destination && destination.pageViewId);
@@ -1081,10 +819,6 @@
   }
 
   function initializeLandingShell() {
-    if (isChallengeRoute()) {
-      initializePublicChallenge();
-      return;
-    }
     captureDeepLinkQuestion();
     var loading = document.getElementById('loading-screen');
     var landing = document.getElementById('landing-page');
@@ -1115,8 +849,6 @@
   window.changeHomepageEntry = changeEntry;
   window.focusHomepageEntry = focusEntry;
   window.continueHomepageDestination = continueDestination;
-  window.answerLandingProof = answerProof;
-  window.continueLandingProof = continueProof;
   window.answerHomepageDiagnostic = answerDiagnostic;
   window.resetHomepageDiagnosis = resetDiagnosis;
   window.focusHomepageDiagnosis = focusDiagnosis;
@@ -1127,7 +859,6 @@
   window.getCampaignDiagnosisKey = getCampaignDiagnosisKey;
   window.prioritizeCampaignOption = prioritizeCampaignOption;
   window.loadAuthenticatedMargApp = loadAuthenticatedApp;
-  window.initializePublicChallenge = initializePublicChallenge;
   window.__MARG_LANDING_BOOTSTRAP__ = { initialize:initializeLandingShell, loadAuthenticatedApp:loadAuthenticatedApp };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeLandingShell, { once:true });

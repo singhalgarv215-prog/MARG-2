@@ -86,7 +86,6 @@ for (const [kind, message, happened, kept, action] of messages) {
 }
 check(!/Yaar, connection issue/.test(app), 'recovery copy must not use slang');
 check(/I could not reach the answer service\. Your message is still in this chat\. Try again when the connection is back\./.test(app), 'Ask-Marg network fallback must keep the user turn and give one action');
-check(/Practice is still loading\. Your choices are unchanged\. Wait here for the checked questions\./.test(html), 'practice loading must use the shared recovery grammar');
 check(/function mentorRecoveryActionForNotice[\s\S]*Try this question again[\s\S]*Open practice instead[\s\S]*Retry this answer/.test(app), 'recovery actions must remain distinct');
 check(!/(?:saved|preserved)/i.test('Your message is still in this chat.'), 'unsaved recovery wording must not claim a save');
 

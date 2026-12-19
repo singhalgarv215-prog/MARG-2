@@ -30,9 +30,7 @@ check('C4 the card cannot be wider than the screen: it is capped at 100%, wraps 
 check('C5 options are buttons with a tap height of at least 44px and the check button too', /\.qcard-opt\{[^}]*min-height:48px/.test(css) && /\.qcard-check,\.qcard-action\{[^}]*min-height:44px/.test(css));
 check('C6 the chip is gone from the composer, and the /question command no longer exists', !/id="composer-chips"|id="question-chip"/.test(html) && !/id:'question', command:'\/question'/.test(slash));
 check('C7 the question tool is no longer a slash command or in the tool opener (removed with the CAT features)', !/id:'question'/.test(slash) && !/showQuestionCardConfigurator/.test(slash) && !/requestQuestionCard/.test(slash));
-check('C8 the older Practice screen and its entry points are all still present', ['id="practice-tab"', 'id="ptab-rc"', 'id="ptab-qa"'].every((needle) => html.includes(needle)) && ['function loadDailyPractice(', 'function renderPractice(', 'function selectAnswer(', 'function showPracticeSummary('].every((needle) => app.includes('async ' + needle) || app.includes('\n' + needle)) && /get\('tab'\) === 'practice'/.test(app));
 check('C9 the /practice command and its timed-test forms are no longer in the slash tools (removed with the CAT features)', !/id:'practice'/.test(slash) && !/startTimedTest/.test(slash));
-check('C10 the switch decides the surface: off opens the older practice tool', /openMargTool\(BETA_INLINE_CARDS \? 'question' : 'practice'\)/.test(app));
 check('C11 the card has no way to start itself: it is built from a stored question, not from a model reply', !/buildGeminiRequest|fetchWithTimeout/.test(app.slice(app.indexOf('async function pickQuestionForCard'), app.indexOf('function buildQuestionCardExercise'))));
 
 process.stdout.write((failed ? 'FAIL ' : 'PASS ') + (checks - failed) + '/' + checks + ' inline card source checks passed\n');
