@@ -32716,7 +32716,7 @@ function finishLocalFactReply(reply) {
 }
 
 function maybeHandleDirectTask(message) {
-  var reply = directCatScoreReply(message) || directPercentOfReply(message) || directTrainPlatformReply(message) || directCutoffLimitReply(message);
+  var reply = directPercentOfReply(message) || directTrainPlatformReply(message);
   // A discouraged student is answered by the model, in their own words, not by
   // a fixed sentence. discouragementGuidance() keeps the evidence rules.
   if (!reply) return false;
@@ -33337,7 +33337,6 @@ async function sendMessage(fromQueue, submissionOptions) {
       if(typeof maybeRenameActiveTopicFromMessage==='function')maybeRenameActiveTopicFromMessage(typedText);
       capturePersonalGoalDetails(text);
       captureProgressiveProfileDetails(text);
-      detectAndSaveMockScores(text);
       if (!isGuestMode) saveChatMessage('user', storedUserText);
       if (hasImages && typeof linkQuestionImagesToMessage === 'function') {
         var savedUserEntry = conversationHistory[conversationHistory.length - 1];
@@ -33413,16 +33412,6 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
 
-  if (!effectiveHasImages && !studyOwned && gateFreshExternalQuestion(text)) {
-    if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
-    return;
-  }
-
-  if (!effectiveHasImages && !studyOwned && maybeHandleSectionChoicePrompt(text)) {
-    if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
-    return;
-  }
-
   if (!effectiveHasImages && !studyOwned && maybeReplayActiveExercise(text)) {
     if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
     return;
@@ -33446,7 +33435,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
 
-  if (!effectiveHasImages && !studyOwned && (maybeServeSelectedQuestionList(text) || await maybeServeOriginalQuestionsInChat(text) || await maybeGenerateConversationalRC(text) || maybeLaunchExplicitPracticeRequest(text) || maybeHandlePracticeProductQuestion(text) || await maybeStartHypothesisExperiment(text) || await maybeStartSavedDiagnosticCheck(text) || maybeHandleTimetableIntake(text) || maybeLeadWithProgression(text))) {
+  if (!effectiveHasImages && !studyOwned && (maybeServeSelectedQuestionList(text) || await maybeStartHypothesisExperiment(text) || await maybeStartSavedDiagnosticCheck(text) || maybeHandleTimetableIntake(text) || maybeLeadWithProgression(text))) {
     if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
     return;
   }
