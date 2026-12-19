@@ -103,37 +103,11 @@ check('B14 the manifest records every beta switch', ['daily_qa', 'daily_rc', 'ch
 // Graded-practice restrictions: shipped switches, Daily DILR, and the DILR packs.
 const appSource = read('marg-app.js');
 check('H1 both beta switches ship on', /var BETA_VERIFIED_GRADED_ONLY = true;/.test(appSource) && /var BETA_VERIFIED_RC_ONLY = true;/.test(appSource));
-['daily-dilr.html', 'daily-dilr/index.html'].forEach((file) => {
-  const html = read(file);
-  const start = html.indexOf('async function generateDILR()');
-  const body = html.slice(start, html.indexOf('function renderDILR', start));
-  const redirect = body.indexOf("window.location.replace('/?q='");
-  check('H2 ' + file + ' redirects to the main app before any request or stored read', redirect > 0 && redirect < body.indexOf('return;') && body.indexOf('return;') < body.indexOf('fetch(') && body.indexOf('return;') < body.indexOf('localStorage'));
-  const calls = html.split('\n').filter((line) => /renderDILR\(/.test(line) && !/function renderDILR/.test(line));
-  check('H3 ' + file + ' renders a set only from code that sits after the redirect', calls.length > 0 && calls.every((line) => html.indexOf(line) > html.indexOf("window.location.replace('/?q='")) && /^\s*generateDILR\(\);\s*$/m.test(html));
-});
 const dilrKeys = { 'pack:dilr-schedule': 'ADDC', 'pack:dilr-distribution': 'ABAA', 'pack:dilr-games': 'ABCB', 'pack:dilr-tables': 'BBCA' };
 check('H4 the manifest keys for every hand-checked DILR set match the re-derived keys', Object.keys(dilrKeys).every((prefix) => [1, 2, 3, 4].map((n) => byId.get(prefix + ':q' + n).current_key.letter).join('') === dilrKeys[prefix]));
 check('H5 the model-written graded paths are recorded as disabled', ['chat-questions', 'guided-verbal-check', 'study-material-questions', 'hypothesis-experiment', 'guided-qa-model-draft'].every((id) => byId.get('generated:' + id) && byId.get('generated:' + id).beta_exposure === 'disabled' && byId.get('generated:' + id).served_today === false));
 check('H6 the strategy lab is recorded as an unmarked judgement check, not a verified key', byId.get('strategy:decision-lab').status === 'Unverified' && /ungraded/.test(byId.get('strategy:decision-lab').recommended_exposure));
 check('H7 the harness runner turns the restriction off only for the older suites, and says so', /BETA_VERIFIED_GRADED_ONLY = false;/.test(read('scripts/run-marg-tests.cjs')) && /runBetaGradedRestrictionTests/.test(read('scripts/run-marg-tests.cjs')));
-
-// Daily QA draft validator (extracted from the page).
-const page = read('daily-qa.html');
-const context = {};
-vm.createContext(context);
-vm.runInContext(page.slice(page.indexOf('var VERIFIED_QA_FALLBACK'), page.indexOf('function showDailyPanel')), context);
-vm.runInContext('var __clean = hasCleanQASolutions;', context);
-const question = (solution, options, correct) => ({ q: 'What is the value of the expression that is described here?', topics: ['Arithmetic'], options: options || ['A. 24', 'B. 36', 'C. 42', 'D. 48'], correct: correct === undefined ? 0 : correct, solution });
-const draft = (first, second) => ({ questions: [first, second || question('We add the parts and then double the result to reach 24 in total.')] });
-const solutionOk = 'Add the two parts, then double the total of the parts to reach 24 in total.';
-check('D1 the hand-checked fallback pack passes its own validator', context.__clean(context.VERIFIED_QA_FALLBACK) === true);
-check('D2 a consistent draft is accepted', context.__clean(draft(question(solutionOk))) === true);
-check('D3 a solution containing a false sum is rejected', context.__clean(draft(question('First 12 + 15 = 28, then we double it and reach 24 as the answer in the end.'))) === false);
-check('D4 a false product with precedence is rejected', context.__clean(draft(question('First 2 + 3 × 4 = 20 so the value is 24 as the answer in the end of this.'))) === false);
-check('D5 a solution that ends on a different option than the key is rejected', context.__clean(draft(question('We compute carefully and the final value that results from this working is 36.'))) === false);
-check('D6 true arithmetic, units, algebra and rounding are not rejected', ['First 12 + 15 = 27 so we double it to reach 24 as the answer.', 'Then 8 × 9 = 72 km are covered so the answer reached is 24 here.', 'Solve 2x + 3 = 11 so x = 4 and then the value is 24 here.', 'About 7 / 3 = 2.33 so the answer we reach in the end is 24.'].every((text) => context.__clean(draft(question(text))) === true));
-check('D7 the validator rejects but never rewrites a draft', (() => { const before = JSON.stringify(draft(question(solutionOk))); const d = JSON.parse(before); context.__clean(d); return JSON.stringify(d) === before; })());
 
 process.stdout.write((failed ? 'FAIL ' : 'PASS ') + (checks - failed) + '/' + checks + ' CAT correctness checks passed\n');
 process.exit(failed ? 1 : 0);

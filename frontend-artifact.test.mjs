@@ -129,7 +129,7 @@ test('every guarded generated HTML page loads marg-env before scripts and produc
     assert.ok(firstOther < 0 || guardAt < firstOther, file + ' guard loads after an executable script');
     assert.ok(firstProduction < 0 || guardAt < firstProduction, file + ' guard loads after a production address');
   }
-  assert.ok(guarded >= 5, 'expected at least five guarded HTML files, got ' + guarded);
+  assert.ok(guarded >= 2, 'expected at least two guarded HTML files (the app and the community page; the daily pages were removed), got ' + guarded);
 });
 
 test('known server credential material is absent from the artifact', () => {

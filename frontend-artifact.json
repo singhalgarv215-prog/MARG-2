@@ -7,12 +7,7 @@
     "logo-text.png",
     "index.html",
     "privacy.html",
-    "cat-percentile-predictor.html",
     "marg-community-landing.html",
-    "mock-analysis.html",
-    "daily-rc.html",
-    "daily-dilr.html",
-    "daily-qa.html",
     "manifest.webmanifest",
     "pilot-ui.css",
     "cat-bank-verification.js",
@@ -64,22 +59,6 @@
     "data/cat-pyq/manifest.json"
   ],
   "trees": [
-    {
-      "source": "blog",
-      "extensions": [".html", ".css", ".xml", ".png", ".webp"]
-    },
-    {
-      "source": "daily-dilr",
-      "extensions": [".html"]
-    },
-    {
-      "source": "daily-qa",
-      "extensions": [".html"]
-    },
-    {
-      "source": "daily-rc",
-      "extensions": [".html"]
-    },
     {
       "source": "join",
       "extensions": [".html"]
