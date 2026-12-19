@@ -62,7 +62,7 @@ test('server, test, SQL, migration, audit and local files are absent', () => {
 
 test('all required frontend features and assets are present', () => {
   for (const required of manifest.requiredRuntimeAssets) assert.ok(files.includes(required), required);
-  for (const required of ['marg-intelligence.js', 'marg-follow-through.js', 'marg-memory.js', 'marg-memory-client.js', 'marg-memory-supabase.js', 'marg-knowledge.js', 'marg-knowledge-client.js', 'marg-response-verifier.js', 'marg-app.js', 'marg-vision.js']) {
+  for (const required of ['marg-intelligence.js', 'marg-follow-through.js', 'marg-memory.js', 'marg-memory-client.js', 'marg-memory-supabase.js', 'marg-knowledge.js', 'marg-knowledge-client.js', 'marg-response-verifier.js', 'marg-app.js']) {
     assert.ok(files.includes(required), required);
   }
 });
@@ -150,10 +150,10 @@ test('every local script that index.html loads is shipped by the build manifest'
 });
 test('the scripts changed in the Canvas, data, files and image work carry the new version tags', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  for (const [file, version] of [['marg-extract.js', '20261218-data2'], ['marg-data.js', '20261218-data2'], ['marg-files.js', '20261218-files2'], ['marg-canvas.js', '20261218-canvas5'], ['marg-image.js', '20261218-image3'], ['landing-bootstrap.js', '20261218-general2']]) {
+  for (const [file, version] of [['marg-extract.js', '20261218-data2'], ['marg-data.js', '20261218-data2'], ['marg-files.js', '20261218-files2'], ['marg-canvas.js', '20261218-canvas5'], ['marg-image.js', '20261218-image3'], ['landing-bootstrap.js', '20261218-general3']]) {
     assert.ok(html.includes('/' + file + '?v=' + version), file + ' must be loaded as v=' + version);
   }
-  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261218-images3'"), 'the app bundle must be loaded as v=20261218-images3');
+  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261218-neutral1'"), 'the app bundle must be loaded as v=20261218-neutral1');
 });
 test('the worker-only image route file is never shipped to the browser', () => {
   assert.ok(!manifest.files.includes('marg-image-worker.mjs') && !(manifest.requiredRuntimeAssets || []).includes('marg-image-worker.mjs'));

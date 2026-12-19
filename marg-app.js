@@ -7878,10 +7878,12 @@ function runMobileAuditFixTests() {
   check('M-1 a one-paragraph reply is unchanged apart from dropped questions', enforceTurnQuestionBudget('The setup is right. Does that help? Should I continue?', Object.assign({}, budgetFor('How do I improve my RC accuracy?'), { questionBudget:0 })) === 'The setup is right.');
   check('M-1 a line that is only a dropped question does not leave an empty bullet', enforceTurnQuestionBudget('Plan:\n- Do the first set.\n- Does that work?\n- Review it.', Object.assign({}, budgetFor('Make my study plan for next week'), { questionBudget:0 })) === 'Plan:\n- Do the first set.\n- Review it.');
   check('M-1 a question inside a code fence or table row is not treated as a sentence', enforceTurnQuestionBudget('```\nwhy? because?\n```\n| Q | A |\n|---|---|\n| who? | me |', Object.assign({}, budgetFor('Make my study plan for next week'), { questionBudget:0 })) === '```\nwhy? because?\n```\n| Q | A |\n|---|---|\n| who? | me |');
-  var visionLayout = typeof MargVision !== 'undefined' && MargVision.guardReply ? MargVision.guardReply('Intro line.\n\n1. First step.\n2. Second step.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nOutro line.', 'How am I doing?') : null;
-  check('M-1 the vision reply guard keeps blank lines, lists and table rows', visionLayout === 'Intro line.\n\n1. First step.\n2. Second step.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nOutro line.', JSON.stringify(visionLayout));
-  var visionDrop = typeof MargVision !== 'undefined' && MargVision.guardReply ? MargVision.guardReply('Good work.\n\nYour 99 is within reach. Keep going.', 'How am I doing?') : null;
-  check('M-1 the vision reply guard still removes only the unsupported sentence', visionDrop === 'Good work.\n\nKeep going.', JSON.stringify(visionDrop));
+  var promiseLayout = guardUnsupportedPromises('Intro line.\n\n1. First step.\n2. Second step.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nOutro line.');
+  check('M-1 the promise guard keeps blank lines, lists and table rows', promiseLayout === 'Intro line.\n\n1. First step.\n2. Second step.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\nOutro line.', JSON.stringify(promiseLayout));
+  var promiseDrop = guardUnsupportedPromises('Good work.\n\nYour 99 is within reach. Keep going.');
+  check('M-1 the promise guard still removes only the unsupported sentence', promiseDrop === 'Good work.\n\nKeep going.', JSON.stringify(promiseDrop));
+  check('M-1 the promise guard removes promises and mastery claims for any goal', guardUnsupportedPromises('You are on track. You will definitely pass. Keep revising.') === 'You are on track. Keep revising.' && guardUnsupportedPromises('Success is guaranteed. This is mastery.') === 'I removed a forecast that I cannot support from evidence.' && guardUnsupportedPromises('You will get 95 if you try. You have mastered this chapter. Next, practise two cases.') === 'Next, practise two cases.');
+  check('M-1 the promise guard leaves ordinary encouragement and plans alone', guardUnsupportedPromises('You will get better at this with practice. An achievable plan: two sessions a week.') === 'You will get better at this with practice. An achievable plan: two sessions a week.' && guardUnsupportedPromises('') === '');
   var tableReply = 'Here is the full comparison.\n\n| Section | Attempts | Accuracy |\n|---|---|---|\n| VARC | 22 | 55% |\n| DILR | 12 | 40% |\n\nThat is the read.';
   var guarded = applyMentorResponseGuard(tableReply, budgetFor('Give me the section comparison table'));
   check('M-1 the whole mentor guard keeps the blank line before a table and after it', /comparison\.\n\n\| Section \| Attempts \| Accuracy \|\n\|---\|---\|---\|\n\| VARC/.test(guarded) && /40% \|\n\nThat is the read\./.test(guarded), JSON.stringify(guarded));
@@ -7913,7 +7915,7 @@ function runMobileAuditFixTests() {
     var data = {};
     return { data:data, getItem:function(key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; }, setItem:function(key, value) { data[key] = String(value); }, removeItem:function(key) { delete data[key]; }, key:function(index) { return Object.keys(data)[index] || null; }, get length() { return Object.keys(data).length; } };
   })();
-  var seeded = ['marg_chat_topics_acct-a', 'marg_diagnostic_memory_acct-a', 'marg_vision_v1_acct-a', 'marg_study_context_acct-a_thread1', 'marg_seen_practice_acct-a', 'marg_onboarding_done_acct-a', 'marg_chat_outbox_v1_acct-a'];
+  var seeded = ['marg_chat_topics_acct-a', 'marg_diagnostic_memory_acct-a', 'marg_study_context_acct-a_thread1', 'marg_seen_practice_acct-a', 'marg_onboarding_done_acct-a', 'marg_chat_outbox_v1_acct-a'];
   var others = ['marg_chat_topics_acct-ab', 'marg_chat_topics_acct-b', 'marg_diagnostic_memory_acct-b', 'marg_study_context_acct-ab_thread1', 'marg_acquisition_visitor_v1', 'marg_token'];
   seeded.concat(others).forEach(function(key) { fake.setItem(key, key === 'marg_chat_outbox_v1_acct-a' ? '[]' : 'x'); });
   var matched = accountStorageKeys('acct-a', fake);
@@ -22231,46 +22233,6 @@ async function fetchOwnedChatRows(userId) {
   return rows;
 }
 
-function adoptGuestVisionOnce() {
-  if (!currentUser || !currentUser.id) return false;
-  var accountKey = 'marg_vision_v1_' + currentUser.id;
-  var guestKey = 'marg_vision_v1_guest';
-  var accountRaw = '';
-  var guestRaw = '';
-  try { accountRaw = localStorage.getItem(accountKey) || ''; } catch (error) { accountRaw = ''; }
-  try { guestRaw = localStorage.getItem(guestKey) || ''; } catch (error) { guestRaw = ''; }
-  if (accountRaw || !guestRaw) return false;
-  try {
-    localStorage.setItem(accountKey, guestRaw);
-    localStorage.removeItem(guestKey);
-  } catch (error) { return false; }
-  return true;
-}
-
-function restoreVisionFromOwnedChats(rows) {
-  if (typeof MargVision === 'undefined' || !MargVision.load || !MargVision.save) return false;
-  var newest = null;
-  var newestAt = '';
-  (rows || []).forEach(function(row) {
-    if (!row || row.role !== 'assistant') return;
-    var content = typeof row.content === 'string' ? row.content : '';
-    var prefix = '[MARG_INTERNAL:vision]\n';
-    if (content.indexOf(prefix) !== 0) return;
-    var parsed = null;
-    try { parsed = JSON.parse(content.substring(prefix.length)); } catch (error) { return; }
-    if (!parsed || parsed.version !== 1) return;
-    var at = String(parsed.updatedAt || (row && row.created_at) || '');
-    if (!newest || at >= newestAt) { newest = parsed; newestAt = at; }
-  });
-  if (!newest) return false;
-  var local = MargVision.load();
-  var localAt = local && local.updatedAt ? String(local.updatedAt) : '';
-  var localHasWork = !!(local && ((local.mocks && local.mocks.length) || (local.observations && local.observations.length) || (local.plan && local.plan.status === 'ready') || local.examDate || local.catYear));
-  if (localHasWork && localAt && localAt >= newestAt) return false;
-  MargVision.save(newest, { silent:true });
-  return true;
-}
-
 async function loadUserData() {
   if (!currentUser || !SUPABASE_TOKEN) return false;
   var loadingUserId = currentUser.id;
@@ -22325,9 +22287,7 @@ async function loadUserData() {
   }
 
   if (!currentUser || currentUser.id !== loadingUserId) return false;
-  adoptGuestVisionOnce();
   var chats = mergePendingChatWrites(remoteChats, loadingUserId);
-  restoreVisionFromOwnedChats(chats);
   if (typeof initialiseTopicChats === 'function') initialiseTopicChats(chats);
   else conversationHistory = chats.map(function(c) { return { id:c.id || null, role:c.role, content:c.content, createdAt:c.created_at || null }; });
   loadDiagnosticMemory();
@@ -27730,6 +27690,25 @@ function applyMentorResponseGuard(response, diagnosis) {
   return guardPercentileProvenance(applyMentorResponseGuardCore(response, diagnosis), percentileStudentText(diagnosis && diagnosis.submittedAnswerText), undefined, { documentTurn:!!(diagnosis && diagnosis.hasImage) });
 }
 
+// Goal-neutral guard for outcome promises. Marg cannot know that a student will pass, reach a score or have mastered
+// something, so a sentence that says so is removed, whatever the goal. Each sentence keeps the whitespace after it,
+// so blank lines, list items and table rows survive.
+function guardUnsupportedPromises(text) {
+  var value = String(text == null ? '' : text);
+  if (!value) return value;
+  var pieces = value.split(/((?<=[.!])\s+)/);
+  var sentences = [];
+  for (var pieceIndex = 0; pieceIndex < pieces.length; pieceIndex += 2) sentences.push(pieces[pieceIndex] + (pieces[pieceIndex + 1] || ''));
+  var kept = sentences.filter(function(sentence) {
+    if (/\b(?:within reach|guaranteed|assured|you will definitely|you(?:'|\u2019)ll definitely|you are certain to|you will (?:hit|reach|get|score) \d+)\b/i.test(sentence)) return false;
+    if (/\b(?:percentile|%ile|rank)\b[^.!?]{0,48}\brealistic\b|\brealistic\b[^.!?]{0,48}\b(?:percentile|%ile|rank)\b/i.test(sentence)) return false;
+    if (/\b(?:this is mastery|you have mastered|mastered this)\b/i.test(sentence)) return false;
+    return true;
+  });
+  var next = kept.join('').trim();
+  return next || 'I removed a forecast that I cannot support from evidence.';
+}
+
 function applyMentorResponseGuardCore(response, diagnosis) {
   if (diagnosis && diagnosis.responseShape === 'study' && ensureStudyConfigured()) return applyStudyResponseGuard(response, diagnosis);
   if (diagnosis && diagnosis.hintOnly) return guardHintOnlyResponse(response);
@@ -27805,14 +27784,7 @@ function applyMentorResponseGuardCore(response, diagnosis) {
   text = guardDuplicateMessageAwareness(text, diagnosis);
   text = cleanMentorOpeningPunctuation(text);
   text = guardInvalidNumericPractice(text);
-  if (typeof MargVision !== 'undefined' && MargVision.guardReply) {
-    var visionUser = '';
-    for (var visionIndex = (conversationHistory || []).length - 1; visionIndex >= 0; visionIndex--) {
-      var visionItem = conversationHistory[visionIndex];
-      if (visionItem && visionItem.role === 'user' && !isInternalMemoryMessage(visionItem)) { visionUser = visionItem.content; break; }
-    }
-    text = MargVision.guardReply(text, visionUser);
-  }
+  text = guardUnsupportedPromises(text);
   // Never discard an otherwise complete answer merely because natural prose
   // contains an unmatched quotation mark. The old quote-count heuristic
   // falsely removed valid RC exercises and appended an internal-sounding note.
@@ -29006,72 +28978,6 @@ async function runReliabilityRepairTests() {
 }
 window.runReliabilityRepairTests = runReliabilityRepairTests;
 
-async function runVisionWiringTests() {
-  var results = [];
-  function check(name, passed) { results.push({ name:name, passed:!!passed }); }
-  if (typeof MargVision === 'undefined') {
-    check('vision module is loaded with the app', false);
-    return results;
-  }
-  var previousHistory = conversationHistory.slice();
-  var previousGuest = isGuestMode;
-  var previousUser = currentUser;
-  var previousOptions = margPendingConversationOptions;
-  currentUser = null;
-  isGuestMode = true;
-  conversationHistory = [{ role:'user', content:'I missed a percentages question.' }];
-  MargVision.reset();
-  var handled = maybeHandleVisionTurn('Should I trust this YouTube channel called FastCAT Tricks?');
-  check('a resource question is answered before the model', handled === true && /not judged/i.test(conversationHistory[conversationHistory.length - 1].content));
-  var guarded = applyMentorResponseGuard('Your 99 is within reach. The real issue is a concept gap.', { intent:'general_mentor' });
-  check('the live guard strips a forecast and a cause after one miss', !/within reach/i.test(guarded) && !/real issue/i.test(guarded));
-  conversationHistory = [{ role:'user', content:'I got a percentages question wrong.' }];
-  var paraphrased = applyMentorResponseGuard('You clearly have a concept gap, your 99 is achievable, and you should follow this channel.', { intent:'general_mentor' });
-  check('the live guard replaces a paraphrased cause, forecast and source', /not a diagnosis/i.test(paraphrased) && !/concept gap/i.test(paraphrased) && !/achievable/i.test(paraphrased) && !/channel/i.test(paraphrased));
-  var labelled = applyMentorResponseGuard('My prediction: this is a concept gap.', { intent:'general_mentor' });
-  check('a prediction label is not rewritten into a settled cause', !/real issue/i.test(labelled) && /not a diagnosis/i.test(labelled));
-  var context = buildMentorTurnContext('I missed a percentages question.', { diagnosis:{ intent:'general_mentor' } });
-  check('the live turn carries the vision record', /VISION RECORD/.test(context) && /Do not predict a hidden cause/.test(context));
-  var clockSentence = splitCompleteMentorSentences('That bulletin closed registration at 5 p.m. on 15 September 2026. A later public notice extended registration to 5 p.m. on 22 September 2026.');
-  check('a clock abbreviation stays inside its sentence', clockSentence.sentences.length === 2 && /5 p\.m\. on 15 September 2026\./.test(clockSentence.sentences[0]) && /5 p\.m\. on 22 September 2026\./.test(clockSentence.sentences[1]));
-  margPendingConversationOptions = { options:['I could not explain it untimed', 'I was correct untimed and missed it timed', 'I stayed too long on an item I should have left'], context:'vision_check' };
-  conversationHistory.push({ role:'assistant', content:'That is one observation, not a diagnosis.' });
-  persistGuestBrowserSession();
-  var saved = JSON.parse(sessionStorage.getItem(guestSessionStorageKey()) || 'null');
-  check('guest reload keeps the vision record and the unanswered choices', !!(saved && saved.vision && saved.pendingOptions && saved.pendingOptions.options.length === 3 && saved.vision.observations));
-  var previousToken = typeof SUPABASE_TOKEN === 'undefined' ? null : SUPABASE_TOKEN;
-  SUPABASE_TOKEN = null;
-  currentUser = { id:'vision-account-a' };
-  MargVision.reset();
-  MargVision.directReply('CAT 2026. I want 90.');
-  var accountA = MargVision.load();
-  currentUser = { id:'vision-account-b' };
-  check('a second local account does not read the first account record', !MargVision.load().catYear && !MargVision.load().targetPercentile);
-  try { localStorage.setItem('marg_vision_v1_guest', JSON.stringify(accountA)); } catch (error) {}
-  check('a signed-in key does not inherit a guest record', !MargVision.load().catYear);
-  var ownedRow = { role:'assistant', content:'[MARG_INTERNAL:vision]\n' + JSON.stringify(Object.assign({}, accountA, { updatedAt:'2026-10-15T12:00:00.000Z' })) };
-  MargVision.reset();
-  var forgedVision = restoreVisionFromOwnedChats([{ role:'user', content:ownedRow.content }, { content:ownedRow.content }]);
-  check('a student-authored vision row is not restored', forgedVision === false && !MargVision.load().catYear && !MargVision.load().targetPercentile);
-  var restoredVision = restoreVisionFromOwnedChats([ownedRow]);
-  check('an owned vision row restores only into the account that loaded it', restoredVision === true && MargVision.load().catYear === 2026 && String(MargVision.load().targetPercentile) === '90');
-  currentUser = { id:'vision-account-a' };
-  check('the first account record stays on its own key', String(MargVision.load().targetPercentile) === '90');
-  currentUser = null;
-  MargVision.reset();
-  try {
-    localStorage.removeItem('marg_vision_v1_vision-account-a');
-    localStorage.removeItem('marg_vision_v1_vision-account-b');
-    localStorage.removeItem('marg_vision_v1_guest');
-  } catch (error) {}
-  SUPABASE_TOKEN = previousToken;
-  conversationHistory = previousHistory;
-  isGuestMode = previousGuest;
-  currentUser = previousUser;
-  margPendingConversationOptions = previousOptions;
-  return results;
-}
-window.runVisionWiringTests = runVisionWiringTests;
 
 var FAILURE_PATTERN_FALLBACK = "actually, let me not assume — what's the last question in this section that you got wrong and remember clearly? walk me through what happened";
 
@@ -30336,7 +30242,6 @@ function buildMentorTurnContext(message, mentorAnalysis, extras) {
   var studyTurnActive = diagnosis.responseShape === 'study';
   var exerciseContext = studyTurnActive || pendingExternalQuestionTurnMode || diagnosis.intent === 'dilr_validity_review' ? '' : getGeneratedExerciseMemoryContext(message, diagnosis);
   var planContext = studyTurnActive || diagnosis.intent === 'dilr_validity_review' ? '' : getRelevantActivePlanMemoryContext(message, diagnosis);
-  if (typeof MargVision !== 'undefined' && MargVision.note && message) MargVision.note(message);
   var body = getDateContext() +
     (turnScope && turnScope.kind === 'goal' ? window.MargGoals.quoteGoalForPrompt(margGoalCache[turnScope.goalId]) : '') +
     (turnScope && turnScope.kind === 'goal' && !profileAllowed && window.MargGoalsShare ? window.MargGoalsShare.promptBlock(turnScope.goalId, margSharedGrantsNow(), studentProfile) : '') +
@@ -30348,7 +30253,6 @@ function buildMentorTurnContext(message, mentorAnalysis, extras) {
     (studyTurnActive ? '' : buildQaDiagnosisHypothesisContext(message, diagnosis)) +
     (typeof getDilrCheckpointContext === 'function' ? getDilrCheckpointContext() : '') +
     getLearningRecordContext() +
-    (typeof MargVision !== 'undefined' && MargVision.turnContext ? MargVision.turnContext() : '') +
     getTopicProgressionMemoryContext(message, diagnosis) +
     planContext +
     (allowAccountProfile ? personalGoalFactsForTurn() : '') +
@@ -32811,30 +32715,7 @@ function finishLocalFactReply(reply) {
   return true;
 }
 
-if (typeof MargVision !== 'undefined' && MargVision.configure) {
-  MargVision.configure({
-    scope: function() {
-      return typeof getUserScopedKey === 'function' ? getUserScopedKey('marg_vision_v1') : 'marg_vision_v1_guest';
-    },
-    onSave: function(state) {
-      if (typeof saveInternalMemoryMessage === 'function') saveInternalMemoryMessage('vision', state);
-    }
-  });
-}
-
-function maybeHandleVisionTurn(message) {
-  if (typeof MargVision === 'undefined' || !MargVision.directReply) return false;
-  var result = MargVision.directReply(message);
-  if (!result || !result.reply) return false;
-  finishLocalFactReply(result.reply);
-  if (result.options && result.options.length && typeof showConversationalOptions === 'function') {
-    showConversationalOptions(result.options, result.context || 'vision');
-  }
-  return true;
-}
-
 function maybeHandleDirectTask(message) {
-  if (maybeHandleVisionTurn(message)) return true;
   var reply = directCatScoreReply(message) || directPercentOfReply(message) || directTrainPlatformReply(message) || directCutoffLimitReply(message);
   // A discouraged student is answered by the model, in their own words, not by
   // a fixed sentence. discouragementGuidance() keeps the evidence rules.
@@ -35830,7 +35711,6 @@ function persistGuestBrowserSession() {
       studentProfile:studentProfile || null,
       learningRecord:typeof loadLearningRecord === 'function' ? loadLearningRecord() : null,
       pendingOptions:typeof margPendingConversationOptions !== 'undefined' ? margPendingConversationOptions : null,
-      vision:typeof MargVision !== 'undefined' && MargVision.snapshot ? MargVision.snapshot() : null,
       bookMaterial:typeof bookMaterialMemory !== 'undefined' ? bookMaterialMemory.map(compactBookMaterialEntry) : [],
       threadContexts:{},
       savedAt:Date.now()
@@ -35864,7 +35744,6 @@ function restoreGuestTabSession() {
   if (saved.goal) personalGoalMemory = saved.goal;
   if (saved.studentProfile) studentProfile = saved.studentProfile;
   if (saved.learningRecord && typeof saveLearningRecord === 'function') saveLearningRecord(saved.learningRecord);
-  if (saved.vision && typeof MargVision !== 'undefined' && MargVision.save) MargVision.save(saved.vision);
   if (Array.isArray(saved.bookMaterial)) {
     bookMaterialMemory = saved.bookMaterial.map(function(entry) {
       return {
@@ -35908,8 +35787,7 @@ function clearPreviousGuestSession() {
   conversationHistory = [];
   if (typeof margAllChatMessages !== 'undefined') margAllChatMessages = [];
   if (typeof margThreadStates !== 'undefined') margThreadStates = {};
-  if (typeof MargVision !== 'undefined' && MargVision.reset) MargVision.reset();
-  ['marg_progressive_profile_guest', 'marg_personal_goal_guest', 'marg_chat_topics_guest', 'marg_learning_record_guest', 'marg_vision_v1_guest'].forEach(function(key) {
+  ['marg_progressive_profile_guest', 'marg_personal_goal_guest', 'marg_chat_topics_guest', 'marg_learning_record_guest'].forEach(function(key) {
     try { localStorage.removeItem(key); } catch (error) {}
   });
   try { sessionStorage.removeItem(guestSessionStorageKey()); } catch (error) {}

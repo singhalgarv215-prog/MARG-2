@@ -79,7 +79,7 @@ check('W2 landing-bootstrap.js takes URL and key from MARG_ENV only when staging
 check('W3 index.html loads marg-env.js synchronously before every deferred app script', idx.indexOf('/marg-env.js') > 0 && idx.indexOf('/marg-env.js') < idx.indexOf('/marg-goals.js') && idx.indexOf('/marg-env.js') < idx.indexOf('/landing-bootstrap.js') && !/defer[^>]*marg-env\.js/.test(idx));
 check('W4 index.html never references a staging config file (production pages cannot become staging)', !/staging-config/.test(idx));
 check('W5 the Google sign-in redirect is built from the configured URL', (app.match(/SUPABASE_URL \+ '\/auth\/v1\/authorize/g) || []).length + (boot.match(/SUPABASE_URL \+ '\/auth\/v1\/authorize/g) || []).length >= 2);
-check('W6 no other file hardcodes the production Supabase host', ['sw.js', 'study-context.js', 'question-library.js', 'slash-tools.js', 'marg-vision.js', 'chat-topics.js'].every((f) => !fs.readFileSync(f, 'utf8').includes(PROD_REF)));
+check('W6 no other file hardcodes the production Supabase host', ['sw.js', 'study-context.js', 'question-library.js', 'slash-tools.js', 'chat-topics.js'].every((f) => !fs.readFileSync(f, 'utf8').includes(PROD_REF)));
 
 const envSrc = fs.readFileSync('marg-env.js', 'utf8');
 check('W7 staging switches off production analytics (page views from test runs must not reach it)', /if \(env\.name === 'staging' \|\| env\.blocked\) \{ root\['ga-disable-G-VZ0N5RH912'\] = true;/.test(envSrc) && idx.includes('G-VZ0N5RH912'));

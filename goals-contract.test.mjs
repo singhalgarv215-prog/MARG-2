@@ -17,7 +17,6 @@ const ALLOWED = [
   [/^marg-app\.js$/, /var accountKey = 'marg_vision_v1_'|var guestKey = 'marg_vision_v1_guest'/, 'one-off guest to account vision hand-over (General)'],
   [/^marg-app\.js$/, /\['marg_progressive_profile_guest', 'marg_personal_goal_guest'/, 'guest-session cleanup (no account, no goal)'],
   [/^study-context\.js$/, /var (STORAGE_KEY|MEMORY_KEY) = /, 'names handed to the configured scope function (getUserScopedKey)'],
-  [/^marg-vision\.js$/, /var GUEST_KEY = /, 'guest key; the account key comes from the configured scope function'],
   [/^chat-topics\.js$/, /'marg_active_exercise_'\+userId|var archiveKey='marg_exercise_archive_'\+userId/, 'thread deletion cleanup (General keys); goal conversations: see P4.6'],
   // test fixtures and test assertions
   [/^marg-app\.js$/, /acct-|account-[ab]|_guest'|check\(|results\.push|put\(keyIn|var keys = \[|logoutKeys|seeded|others = \[|\bput\('marg_|\bhas\('marg_|var kA = \[|localStorage\.removeItem\('marg_learning_record_|margGoalScopes\[TG\] = A; put\(|\['marg_learning_record_goals-life-user'/, 'tests'],
@@ -42,7 +41,7 @@ export function scan(files, readSource) {
   return unexpected;
 }
 
-const files = ['marg-app.js', 'study-context.js', 'marg-vision.js', 'chat-topics.js', 'question-library.js', 'slash-tools.js', 'marg-training.js'];
+const files = ['marg-app.js', 'study-context.js', 'chat-topics.js', 'question-library.js', 'slash-tools.js', 'marg-training.js'];
 const unexpected = scan(files, (f) => fs.readFileSync(f, 'utf8'));
 check('I2 no memory key is read or written outside the scoped accessor (except the listed, reasoned cases)', unexpected.length === 0, '\n  ' + unexpected.join('\n  '));
 check('I2 the scanner catches a new direct read (self-check)', scan(['marg-app.js'], () => "x = localStorage.getItem('marg_learning_record_' + uid);").length === 1);
