@@ -108,4 +108,8 @@ const intelligenceSource = readFileSync(new URL('./marg-intelligence.js', import
 assert.doesNotMatch(intelligenceSource, /isCatRequest|domain:\s*'cat'|CAT DOMAIN INSTRUCTIONS/);
 assert.match(intelligence.GENERAL_CORE, /No subject, exam, profession or life area is the default/);
 
+assert.match(intelligence.GENERAL_CORE, /ASKING THE PERSON[\s\S]*do not guess and do not hand over a generic guide/);
+assert.match(intelligence.GENERAL_CORE, /MENTOR JUDGEMENT[\s\S]*Answer only the current message/);
+assert.match(readFileSync(new URL('./marg-app.js', import.meta.url), 'utf8'), /INTERACTIVE QUESTION FORMAT: To ask the person something[\s\S]*\[\[MARG_ASK\]\]/);
+
 console.log(`${results.length + 60}/${results.length + 60} general intelligence tests passed`);

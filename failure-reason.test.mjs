@@ -64,4 +64,31 @@ check('F6 both failure paths and Regenerate use the new helpers', () => {
   assert.ok(/'Could not regenerate: ' \+ regenerationReason/.test(regen));
 });
 
+check('F7 the working card keeps its text readable: the old dot rule only touches direct dot children', () => {
+  const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.ok(/\.typing-bubble>span\{width:5px/.test(html));
+  assert.ok(!/\.typing-bubble span\{/.test(html));
+});
+check('F8 starter chips name no exam, section or mock test', () => {
+  const chips = functionSource(app, 'addSuggestionChips');
+  const starters = (chips.match(/const suggestions = \[[^\]]*\]/) || [''])[0];
+  assert.ok(starters.length > 0);
+  assert.ok(!/VARC|DILR|\bQA\b|\bCAT\b|mock/i.test(starters));
+  assert.ok(/Make my study plan/.test(chips));
+});
+check('F9 asking for a file is a writing task, never a web lookup', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'isResearchWorthyQuestion'), box);
+  assert.equal(box.isResearchWorthyQuestion('Can you generate an pdf for me like how do i lose weight?', null), false);
+  assert.equal(box.isResearchWorthyQuestion('Please create a Word document with my weekly plan for next month', null), false);
+  assert.equal(box.isResearchWorthyQuestion('What is the latest price of petrol in Delhi and how does it compare to last year?', null), true);
+});
+
+check('F10 the question budget never deletes the model\'s interactive question', () => {
+  const body = functionSource(app, 'enforceTurnQuestionBudget');
+  assert.ok(/MARG_ASK[\s\S]*askBlocks\.push\(block\)/.test(body));
+  assert.ok(/enforceTurnQuestionBudget\(withoutAsk, diagnosis\) \+ '\\n' \+ askBlocks\[0\]/.test(body));
+});
+
 console.log('MARG_STANDALONE_RESULT ' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

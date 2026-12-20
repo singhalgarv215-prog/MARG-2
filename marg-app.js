@@ -5172,6 +5172,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
   if (plan && plan.ongoingObjective && plan.assistanceLevel !== 'Quick' && !plan.safety) body += buildMargFollowThroughPromptContract();
+  if (!plan || !plan.safety) body += '\n\nINTERACTIVE QUESTION FORMAT: To ask the person something, first write your short reply (what you understood and one honest observation), then end with exactly one tag: [[MARG_ASK]]{"field":"short_name","prompt":"the single question","why":"one short sentence on why you are asking","options":["specific option","specific option","specific option"]}[[/MARG_ASK]]. Give 2 to 5 concrete options built from what they told you, each under 8 words; never add an Other option, because they can always type their own answer. One question per reply. Do not repeat the question in plain text. Do not use this for greetings, quick facts, or when a direct answer is enough.';
   if (extras.useWebGrounding) body += '\n\nLIVE WEB VERIFICATION IS ENABLED FOR THIS TURN. Ground current claims in retrieved evidence, distinguish source statements from inference, and say when evidence is incomplete or conflicting.';
   body += '\n\nCONTEXT SCOPE: The request history contains the current conversation. Use only relevant context supplied for this conversation and active goal. Never import another goal, another conversation or another account. A topic change releases irrelevant earlier context.';
   return body;
@@ -7973,6 +7974,8 @@ function isResearchWorthyQuestion(message, diagnosis) {
   var value = String(message || '').trim();
   if (value.length < 35 || value.split(/\s+/).length < 7) return false;
   if (diagnosis && (diagnosis.deliverableType || diagnosis.hasImage || diagnosis.responseShape === 'study')) return false;
+  // Asking for a file (PDF, Word, sheet, slides) is a writing task, not a lookup.
+  if (/\b(?:generate|make|create|write|prepare|export|give me|build)\b[\s\S]{0,60}\b(?:an? )?(?:pdf|docx?|word|excel|xlsx|spreadsheet|csv|powerpoint|pptx|slides?|deck|document|file)\b/i.test(value)) return false;
   if (/^[\d\s+\-*/().,=x×÷%^]+$/i.test(value)) return false;
   var asks = /\?|^(?:what|why|how|which|who|when|where|is|are|does|do|did|can|could|should|would|compare|explain|tell me|find|list|give me|recommend|suggest|show me|describe|summari[sz]e)\b/i.test(value);
   if (!asks) return false;
@@ -24048,6 +24051,11 @@ function enforceMentorShapeLength(text, diagnosis) {
 }
 
 function enforceTurnQuestionBudget(text, diagnosis) {
+  // The model's own interactive question ([[MARG_ASK]]) is the one place a question is
+  // meant to live. Set it aside, apply the budget to the rest, then put it back.
+  var askBlocks = [];
+  var withoutAsk = String(text || '').replace(/\[\[MARG_ASK\]\][\s\S]*?\[\[\/MARG_ASK\]\]/gi, function(block) { askBlocks.push(block); return ''; });
+  if (askBlocks.length) return (enforceTurnQuestionBudget(withoutAsk, diagnosis) + '\n' + askBlocks[0]).trim();
   // Structured and result replies stay long enough to keep their sections.
   // The question limit still applies, including a result that should not ask again.
   if (diagnosis && diagnosis.preserveFullReply) return String(text || '');
@@ -25717,11 +25725,8 @@ function addSuggestionChips() {
   const container = document.getElementById('messages');
   const chipsDiv = document.createElement('div');
   chipsDiv.style.marginLeft = '38px'; chipsDiv.className = 'fade-in';
-  const weak = studentProfile.weakestSection;
-  let suggestions = ['Make my study plan', 'Which mock tests should I take?', 'How do I improve my accuracy?'];
-  if (weak && weak.includes('VARC')) suggestions = ['How to improve VARC fast', 'RC strategy for beginners', 'Which mock tests should I take?'];
-  if (weak && weak.includes('DILR')) suggestions = ['DILR sets practice strategy', 'How to attempt DILR in exam', 'Which mock tests should I take?'];
-  if (weak && weak.includes('QA')) suggestions = ['QA topics to prioritise', 'How to build QA basics fast', 'Which mock tests should I take?'];
+  // Goal-neutral starters: no exam, section or mock-test names in shared chat.
+  const suggestions = ['Make my study plan', 'What should I work on next?', 'Explain something I am stuck on'];
   chipsDiv.innerHTML = '<div class="chips">' + suggestions.map(function(s) { return '<button class="chip" onclick="sendQuick(\'' + s + '\')">' + s + '</button>'; }).join('') + '</div>';
   container.appendChild(chipsDiv);
   container.scrollTop = container.scrollHeight;
