@@ -463,7 +463,7 @@ async function getDailyArticleSource(topic, offset) {
   const selectedTopic = aeonTopic ? topic : (Object.hasOwn(DAILY_ARTICLE_FEEDS, topic) ? topic : 'economy');
   const feed = aeonTopic ? AEON_TOPIC_FEEDS[selectedTopic] : DAILY_ARTICLE_FEEDS[selectedTopic];
   const feedResponse = await fetchWithWorkerTimeout(feed.url, {
-    headers:{ 'Accept':'application/rss+xml, application/atom+xml, text/xml;q=0.9, */*;q=0.5', 'User-Agent':'Marg-CAT-Reading/1.0 (+https://trymarg.com)' }
+    headers:{ 'Accept':'application/rss+xml, application/atom+xml, text/xml;q=0.9, */*;q=0.5', 'User-Agent':'Marg-Reading/1.0 (+https://trymarg.com)' }
   }, 9000);
   if (!feedResponse.ok) throw new Error('Publisher feed returned ' + feedResponse.status);
   const items = parseArticleFeed(await feedResponse.text(), feed.source).sort((a, b) => {
@@ -487,7 +487,7 @@ async function getDailyArticleSource(topic, offset) {
     try {
       const pageResponse = await fetchWithWorkerTimeout(article.url, {
         redirect:'follow',
-        headers:{ 'Accept':'text/html,application/xhtml+xml', 'User-Agent':'Mozilla/5.0 (compatible; Marg-CAT-Reading/1.0; +https://trymarg.com)' }
+        headers:{ 'Accept':'text/html,application/xhtml+xml', 'User-Agent':'Mozilla/5.0 (compatible; Marg-Reading/1.0; +https://trymarg.com)' }
       }, 9000);
       if (pageResponse.ok) pageText = extractArticleBody(await pageResponse.text());
     } catch (_error) {}
