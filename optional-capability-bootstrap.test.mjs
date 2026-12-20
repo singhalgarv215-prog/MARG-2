@@ -40,7 +40,6 @@ function capabilityName(src) {
   if (src.includes('/marg-pilot.js')) return 'pilot';
   if (src.includes('/marg-thread-context.js')) return 'thread-context';
   if (src.includes('/marg-intelligence.js')) return 'intelligence';
-  if (src.includes('/marg-vision.js')) return 'vision';
   if (src.includes('/marg-app.js')) return 'app';
   return 'unknown';
 }
@@ -160,7 +159,7 @@ await test('optional scripts are independent async requests while core scripts r
   for (const name of ['model-router', 'tools', 'pilot']) {
     assert.ok(result.events.includes('requested:' + name + ':async'), name);
   }
-  for (const name of ['thread-context', 'intelligence', 'vision', 'app']) {
+  for (const name of ['thread-context', 'intelligence', 'app']) {
     assert.ok(result.events.includes('requested:' + name + ':ordered'), name);
   }
 });
@@ -195,8 +194,7 @@ await test('actual application harness starts with all three optional globals ab
     'marg-follow-through.js', 'marg-memory.js', 'marg-memory-client.js', 'marg-memory-supabase.js',
     'marg-knowledge.js', 'marg-knowledge-client.js', 'marg-response-verifier.js',
     'chat-topics.js', 'study-context.js', 'question-library.js', 'marg-training.js', 'slash-tools.js',
-    'time-mock-blueprints.js', 'cloudflare-worker.js', 'qa-engine.js', 'dilr-engine.js',
-    'cat-bank-verification.js', 'marg-vision.js', 'marg-app.js'
+    'cloudflare-worker.js', 'marg-app.js'
   ].join(',');
   const run = spawnSync(process.execPath, ['scripts/run-marg-tests.cjs', 'runConversationEndingTests'], {
     cwd:root,
@@ -204,7 +202,7 @@ await test('actual application harness starts with all three optional globals ab
     env:{ ...process.env, MARG_FILES:files }
   });
   assert.equal(run.status, 0, run.stderr || run.stdout);
-  assert.match(run.stdout, /27\/27 runConversationEndingTests/);
+  assert.match(run.stdout, /26\/26 runConversationEndingTests/);
 });
 
 await test('frontend artifact allowlist retains optional browser files and excludes internal execution assets', () => {

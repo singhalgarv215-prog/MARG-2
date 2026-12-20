@@ -5,10 +5,6 @@
   var visibleCommands = [];
   var commands = [
     { id:'diagnose', command:'/diagnose', title:'Find what is holding me back', description:'Investigate one real problem before deciding the fix.', icon:'⌖' },
-    { id:'question', command:'/question', title:'Give me a question', description:'One checked QA question as a card in this chat.', icon:'?' },
-    { id:'practice', command:'/practice', title:'Practice VARC, DILR or QA', description:'Start a checked practice session from this chat.', icon:'✍' },
-    { id:'mock-analysis', command:'/analyse-mock', title:'Analyse a mock I already took', description:'Enter existing scores or attach a scorecard. Marg does not provide a mock test.', icon:'▥' },
-    { id:'today-varc', command:'/today-varc', title:'Open Today’s VARC', description:'Turn the current Aeon article into an RC experience.', icon:'▤' },
     { id:'progress', command:'/progress', title:'Review my evidence trail', description:'See the working pattern, evidence, intervention, result and next decision.', icon:'↗' }
   ];
 
@@ -136,30 +132,6 @@
     return button;
   }
 
-  function selectField(labelText, options, selectedValue) {
-    var label = document.createElement('label'); label.className = 'slash-tool-field';
-    var span = document.createElement('span'); span.textContent = labelText;
-    var select = document.createElement('select');
-    (options || []).forEach(function (item) {
-      var option = document.createElement('option');
-      option.value = item.value;
-      option.textContent = item.label;
-      if (String(item.value) === String(selectedValue)) option.selected = true;
-      select.appendChild(option);
-    });
-    label.appendChild(span); label.appendChild(select);
-    return { label:label, select:select };
-  }
-
-  function appendPracticeBack(body) {
-    var back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'slash-tool-secondary slash-tool-back';
-    back.textContent = '← Change section';
-    back.addEventListener('click', showPracticeCard);
-    body.appendChild(back);
-  }
-
   function requireFunction(name) {
     return typeof window[name] === 'function';
   }
@@ -168,260 +140,30 @@
     if (requireFunction('showComposerStatus')) window.showComposerStatus('This tool is still loading. Try once more in a moment.', 'info', true);
   }
 
-  function openTodaysVarc() {
-    closeMargToolSurface();
-    if (requireFunction('closeAppMenu')) window.closeAppMenu();
-    if (requireFunction('switchTab')) window.switchTab('chat');
-    var card = document.getElementById('varc-card');
-    if (card && card.classList.contains('visible')) {
-      if (typeof card.scrollIntoView === 'function') card.scrollIntoView({ behavior:'smooth', block:'nearest' });
-      return;
-    }
-    if (requireFunction('openTodaysVarcExperience')) window.openTodaysVarcExperience();
-    else if (requireFunction('toggleVarcCard')) window.toggleVarcCard();
-    else showUnavailable();
-  }
-
   function showDiagnosisCard() {
-    var view = makeToolCard('diagnose', 'What should Marg investigate?', 'Choose the area. Marg will use one real behaviour before deciding what is actually holding you back.');
+    var view = makeToolCard('diagnose', 'What should Marg investigate?', 'Choose the area. Marg will use one real thing that happened before deciding what is actually holding you back.');
     if (!view) return;
+    var topics = [
+      ['Focus and habits', 'I keep losing focus or breaking my routine.'],
+      ['Confidence', 'My confidence drops when things get hard.'],
+      ['Planning and time', 'I never seem to have the right plan or enough time.'],
+      ['Decisions', 'I am stuck choosing between options.'],
+      ['Progress', 'I am working hard but not seeing progress.'],
+      ['Something else', '']
+    ];
     var grid = document.createElement('div'); grid.className = 'slash-tool-grid slash-tool-grid-three';
-    ['VARC','DILR','QA','Mock Analysis','Confidence','Strategy'].forEach(function (topic) {
-      grid.appendChild(toolButton(topic, topic === 'Mock Analysis' ? 'Investigate a decision from a mock you already took.' : 'Start with evidence from your real experience.', function () {
+    topics.forEach(function (topic) {
+      grid.appendChild(toolButton(topic[0], 'Start with evidence from your real experience.', function () {
         closeMargToolSurface();
-        if (requireFunction('dispatchConversationalQuickReply')) window.dispatchConversationalQuickReply(topic, 'home_diagnosis_topic', null);
-        else if (requireFunction('launchHomeDiagnosis')) window.launchHomeDiagnosis();
-        else showUnavailable();
+        var input = inputElement();
+        if (input) {
+          input.value = topic[1] ? 'Help me work out what is holding me back. ' + topic[1] : 'Help me work out what is holding me back. ';
+          input.dispatchEvent(new Event('input', { bubbles:true }));
+          input.focus();
+        } else showUnavailable();
       }));
     });
     view.body.appendChild(grid);
-  }
-
-  function showPracticeCard() {
-    var view = makeToolCard('practice', 'What do you want to practise?', 'Choose a section first. Marg will ask for the focus and level before starting anything.');
-    if (!view) return;
-    var grid = document.createElement('div'); grid.className = 'slash-tool-grid';
-    grid.appendChild(toolButton('VARC', 'Configure a targeted RC by weakness, question type, level and reading world.', function () { showPracticeConfigurator('varc'); }));
-    grid.appendChild(toolButton('DILR', 'Choose the set family and CAT difficulty before the timer begins.', function () { showPracticeConfigurator('dilr'); }));
-    grid.appendChild(toolButton('QA', 'Choose the exact topic, CAT difficulty and number of questions.', function () { showPracticeConfigurator('qa'); }));
-    view.body.appendChild(grid);
-    var note = document.createElement('div'); note.className = 'slash-tool-note';
-    note.textContent = 'Today’s Aeon-based RC remains separate under /today-varc.';
-    view.body.appendChild(note);
-  }
-
-  function showPracticeConfigurator(section) {
-    if (section === 'varc') { showVARCPracticeConfigurator(); return; }
-    if (section === 'dilr') { showDILRPracticeConfigurator(); return; }
-    showQAPracticeConfigurator();
-  }
-
-  function showVARCPracticeConfigurator() {
-    var view = makeToolCard('practice · varc', 'Build a targeted RC', 'This is original targeted practice. It does not silently open Today’s VARC.');
-    if (!view) return;
-    var focus = selectField('What should this RC train?', [
-      { value:'need:diagnose', label:'Not sure — diagnose me' },
-      { value:'need:passage', label:'Passage structure and central claim' },
-      { value:'need:two_options', label:'Two options look correct' },
-      { value:'need:claim', label:'Finding the exact supporting claim' },
-      { value:'need:tone', label:'Author tone and purpose' },
-      { value:'need:time', label:'Pacing under a mixed RC' },
-      { value:'skill:main_idea', label:'Question type — main idea' },
-      { value:'skill:inference', label:'Question type — inference' },
-      { value:'skill:paragraph_role', label:'Question type — paragraph role' },
-      { value:'skill:detail', label:'Question type — detail/reference' },
-      { value:'skill:tone', label:'Question type — tone/purpose' }
-    ], 'need:diagnose');
-    var difficulty = selectField('Difficulty', [
-      { value:'build_up', label:'Build-up' },
-      { value:'cat', label:'CAT-level' },
-      { value:'hard', label:'Hard CAT' }
-    ], 'cat');
-    var topic = selectField('Reading world', [
-      { value:'surprise', label:'Surprise me' },
-      { value:'ideas', label:'Ideas & Philosophy' },
-      { value:'science', label:'Science & Society' },
-      { value:'economics', label:'Economics & Policy' },
-      { value:'history', label:'History & Culture' }
-    ], 'surprise');
-    var fields = document.createElement('div'); fields.className = 'slash-tool-fields slash-practice-fields';
-    fields.appendChild(focus.label); fields.appendChild(difficulty.label); fields.appendChild(topic.label);
-    var summary = document.createElement('div'); summary.className = 'slash-tool-summary';
-    summary.textContent = '1 original passage · 4 checked questions · answers stay hidden until submission';
-    var start = document.createElement('button'); start.type = 'button'; start.className = 'slash-tool-primary'; start.textContent = 'Start targeted RC →';
-    start.addEventListener('click', function () {
-      var parts = focus.select.value.split(':');
-      closeMargToolSurface();
-      if (requireFunction('startConfiguredRCPractice')) {
-        window.startConfiguredRCPractice({
-          mode:parts[0] === 'skill' ? 'specific' : 'diagnose',
-          focus:parts[1], difficulty:difficulty.select.value, topic:topic.select.value
-        });
-      } else showUnavailable();
-    });
-    appendPracticeBack(view.body); view.body.appendChild(fields); view.body.appendChild(summary); view.body.appendChild(start);
-  }
-
-  function showDILRPracticeConfigurator() {
-    var view = makeToolCard('practice · dilr', 'Configure one complete DILR set', 'Choose the structure and level before Marg builds the set.');
-    if (!view) return;
-    var topic = selectField('Set family', [
-      { value:'Mixed Set Selection', label:'Mixed — surprise me' },
-      { value:'Arrangements & Rankings', label:'Arrangements & Rankings' },
-      { value:'Scheduling & Allocation', label:'Scheduling & Allocation' },
-      { value:'Distribution & Grouping', label:'Distribution & Grouping' },
-      { value:'Games & Tournaments', label:'Games & Tournaments' },
-      { value:'Routes & Networks', label:'Routes & Networks' },
-      { value:'Tables, Charts & DI Caselets', label:'Tables, Charts & DI Caselets' },
-      { value:'Venn Diagrams & Set Data', label:'Venn Diagrams & Set Data' }
-    ], 'Mixed Set Selection');
-    var difficulty = selectField('Difficulty', [
-      { value:'cat', label:'CAT-level — medium to medium-hard' },
-      { value:'hard', label:'Hard CAT — difficult but fair' }
-    ], 'cat');
-    var fields = document.createElement('div'); fields.className = 'slash-tool-fields slash-practice-fields';
-    fields.appendChild(topic.label); fields.appendChild(difficulty.label);
-    var summary = document.createElement('div'); summary.className = 'slash-tool-summary';
-    summary.textContent = '1 complete set · 4 linked questions · 16-minute timer · independently checked';
-    var start = document.createElement('button'); start.type = 'button'; start.className = 'slash-tool-primary'; start.textContent = 'Build my DILR set →';
-    start.addEventListener('click', function () {
-      closeMargToolSurface();
-      if (requireFunction('startTimedTest')) window.startTimedTest('dilr', topic.select.value, 4, null, 0, { difficulty:difficulty.select.value, source:'slash-practice' });
-      else showUnavailable();
-    });
-    appendPracticeBack(view.body); view.body.appendChild(fields); view.body.appendChild(summary); view.body.appendChild(start);
-  }
-
-  function showQAPracticeConfigurator() {
-    var view = makeToolCard('practice · qa', 'Configure targeted QA practice', 'Choose the topic and level; Marg will not send an unrelated mixed set.');
-    if (!view) return;
-    var topic = selectField('Topic', [
-      { value:'Mixed QA', label:'Mixed QA — no chapter label' },
-      { value:'Arithmetic', label:'Arithmetic — mixed' },
-      { value:'Percentages', label:'Percentages' },
-      { value:'Ratios & Proportions', label:'Ratios & Proportions' },
-      { value:'Time-Speed-Distance', label:'Time, Speed & Distance' },
-      { value:'Profit & Loss', label:'Profit & Loss' },
-      { value:'Algebra', label:'Algebra — mixed' },
-      { value:'Linear Equations', label:'Linear Equations' },
-      { value:'Quadratic Equations', label:'Quadratic Equations' },
-      { value:'Functions & Inequalities', label:'Functions & Inequalities' },
-      { value:'Logarithms & Exponents', label:'Logarithms & Exponents' },
-      { value:'Geometry & Mensuration', label:'Geometry & Mensuration — mixed' },
-      { value:'Geometry (Triangles, Circles)', label:'Triangles & Circles' },
-      { value:'Mensuration (2D & 3D)', label:'Mensuration' },
-      { value:'Coordinate Geometry', label:'Coordinate Geometry' },
-      { value:'Number Systems', label:'Number Systems' },
-      { value:'Modern Math', label:'Modern Math — mixed' },
-      { value:'Permutation & Combination', label:'Permutation & Combination' },
-      { value:'Probability', label:'Probability' },
-      { value:'Set Theory', label:'Set Theory' }
-    ], 'Mixed QA');
-    var difficulty = selectField('Difficulty', [
-      { value:'cat', label:'CAT-level — mixed difficulty' },
-      { value:'hard', label:'Hard CAT — difficult but fair' }
-    ], 'cat');
-    var count = selectField('Session size', [
-      { value:'3', label:'3 questions · about 6 minutes' },
-      { value:'5', label:'5 questions · about 10 minutes' }
-    ], '5');
-    var fields = document.createElement('div'); fields.className = 'slash-tool-fields slash-practice-fields';
-    fields.appendChild(topic.label); fields.appendChild(difficulty.label); fields.appendChild(count.label);
-    var summary = document.createElement('div'); summary.className = 'slash-tool-summary';
-    summary.textContent = 'Questions stay locked to your chosen topic and are checked before they appear.';
-    var start = document.createElement('button'); start.type = 'button'; start.className = 'slash-tool-primary'; start.textContent = 'Build my QA practice →';
-    start.addEventListener('click', function () {
-      closeMargToolSurface();
-      if (requireFunction('startTimedTest')) window.startTimedTest('qa', topic.select.value, Number(count.select.value), null, 0, { difficulty:difficulty.select.value, source:'slash-practice' });
-      else showUnavailable();
-    });
-    appendPracticeBack(view.body); view.body.appendChild(fields); view.body.appendChild(summary); view.body.appendChild(start);
-  }
-
-  function showQuestionCardConfigurator() {
-    var view = makeToolCard('question', 'Give me a question', 'One checked QA question appears in the chat. Pick a topic or leave it open.');
-    if (!view) return;
-    var topic = selectField('Topic', [
-      { value:'', label:'Any QA topic' },
-      { value:'Percentages', label:'Percentages' },
-      { value:'Ratios & Proportions', label:'Ratios & Proportions' },
-      { value:'Time-Speed-Distance', label:'Time, Speed & Distance' },
-      { value:'Profit & Loss', label:'Profit & Loss' },
-      { value:'Linear Equations', label:'Linear Equations' },
-      { value:'Quadratic Equations', label:'Quadratic Equations' },
-      { value:'Functions & Inequalities', label:'Functions & Inequalities' },
-      { value:'Logarithms & Exponents', label:'Logarithms & Exponents' },
-      { value:'Geometry (Triangles, Circles)', label:'Triangles & Circles' },
-      { value:'Mensuration (2D & 3D)', label:'Mensuration' },
-      { value:'Coordinate Geometry', label:'Coordinate Geometry' },
-      { value:'Number Systems', label:'Number Systems' },
-      { value:'Permutation & Combination', label:'Permutation & Combination' },
-      { value:'Probability', label:'Probability' },
-      { value:'Set Theory', label:'Set Theory' }
-    ], '');
-    var fields = document.createElement('div'); fields.className = 'slash-tool-fields slash-practice-fields';
-    fields.appendChild(topic.label);
-    var start = document.createElement('button'); start.type = 'button'; start.className = 'slash-tool-primary'; start.textContent = 'Show me a question \u2192';
-    start.addEventListener('click', function () {
-      closeMargToolSurface();
-      if (requireFunction('requestQuestionCard')) window.requestQuestionCard({ topic:topic.select.value });
-      else showUnavailable();
-    });
-    view.body.appendChild(fields); view.body.appendChild(start);
-  }
-
-  function scoreInput(labelText, max) {
-    var label = document.createElement('label'); label.className = 'slash-score-field';
-    var span = document.createElement('span'); span.textContent = labelText;
-    var input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = String(max); input.inputMode = 'numeric'; input.placeholder = '—';
-    label.appendChild(span); label.appendChild(input); return { label:label, input:input };
-  }
-
-  function showMockCard() {
-    var view = makeToolCard('mock-analysis', 'Analyse a mock you already took', 'Enter existing scores or attach the scorecard. This analyses your attempt; Marg does not provide a mock test.');
-    if (!view) return;
-    var scoreRow = document.createElement('div'); scoreRow.className = 'slash-score-row';
-    var varc = scoreInput('VARC', 72), dilr = scoreInput('DILR', 60), qa = scoreInput('QA', 60);
-    scoreRow.appendChild(varc.label); scoreRow.appendChild(dilr.label); scoreRow.appendChild(qa.label);
-    var actions = document.createElement('div'); actions.className = 'slash-tool-inline-actions';
-    var analyse = document.createElement('button'); analyse.type = 'button'; analyse.className = 'slash-tool-primary'; analyse.textContent = 'Analyse these scores →';
-    analyse.addEventListener('click', async function () {
-      var values = [varc.input.value, dilr.input.value, qa.input.value];
-      if (!values.some(function (value) { return String(value).trim() !== ''; })) {
-        var note = view.body.querySelector('.slash-tool-error');
-        if (!note) { note = document.createElement('div'); note.className = 'slash-tool-error'; view.body.appendChild(note); }
-        note.textContent = 'Enter at least one section score. Blank means unknown; 0 is a valid score.';
-        return;
-      }
-      var ids = ['mac-varc','mac-dilr','mac-qa'];
-      values.forEach(function (value, index) { var target = document.getElementById(ids[index]); if (target) target.value = value; });
-      closeMargToolSurface();
-      if (requireFunction('submitMockScores')) await window.submitMockScores(); else showUnavailable();
-    });
-    var upload = document.createElement('button'); upload.type = 'button'; upload.className = 'slash-tool-secondary'; upload.textContent = 'Attach scorecard';
-    upload.addEventListener('click', function () { closeMargToolSurface(); if (requireFunction('openMockScorecardUpload')) window.openMockScorecardUpload(); else showUnavailable(); });
-    actions.appendChild(analyse); actions.appendChild(upload);
-    view.body.appendChild(scoreRow); view.body.appendChild(actions);
-    appendPreviousMockAnalyses(view.body);
-  }
-
-  function appendPreviousMockAnalyses(body) {
-    if (!requireFunction('buildPreviousMockAnalyses')) return;
-    var analyses = window.buildPreviousMockAnalyses();
-    var section = document.createElement('div'); section.className = 'slash-tool-history';
-    var title = document.createElement('div'); title.className = 'slash-tool-history-title'; title.textContent = 'Previous analyses'; section.appendChild(title);
-    if (!analyses.length) {
-      var empty = document.createElement('p'); empty.textContent = 'No earlier mock analysis yet.'; section.appendChild(empty); body.appendChild(section); return;
-    }
-    window.previousMockAnalyses = analyses;
-    analyses.slice(0, 4).forEach(function (item, index) {
-      var button = document.createElement('button'); button.type = 'button'; button.className = 'slash-history-row';
-      var total = item.scores ? item.scores.total + ' total · VARC ' + item.scores.varc + ' · DILR ' + item.scores.dilr + ' · QA ' + item.scores.qa : 'Scorecard analysis';
-      button.textContent = (requireFunction('formatMockHistoryDate') ? window.formatMockHistoryDate(item.createdAt) : 'Earlier mock') + ' — ' + total;
-      button.addEventListener('click', function () { if (requireFunction('openPreviousMockAnalysis')) window.openPreviousMockAnalysis(index); });
-      section.appendChild(button);
-    });
-    body.appendChild(section);
   }
 
   function progressLine(label, value, state) {
@@ -491,10 +233,6 @@
     var input = inputElement(); if (input && /^\s*\//.test(input.value)) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles:true })); }
     if (requireFunction('switchTab')) window.switchTab('chat');
     if (id === 'diagnose') showDiagnosisCard();
-    else if (id === 'question') showQuestionCardConfigurator();
-    else if (id === 'practice') showPracticeCard();
-    else if (id === 'mock' || id === 'mock-analysis') showMockCard();
-    else if (id === 'today-varc' || id === 'varc') openTodaysVarc();
     else if (id === 'progress') showProgressCard();
   }
 

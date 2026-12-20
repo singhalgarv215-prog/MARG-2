@@ -835,27 +835,9 @@
   function loadLibrary(fetchJson) {
     if (library.loaded) return Promise.resolve(library);
     if (library.loading) return library.loading;
-    var fetcher = fetchJson || (typeof root.fetch === 'function' ? function (url) { return root.fetch(url).then(function (r) { if (!r.ok) throw new Error('status ' + r.status); return r.json(); }); } : null);
-    if (!fetcher) return Promise.resolve(library);
-    library.loading = fetcher('/data/cat-pyq/manifest.json').then(function (manifest) {
-      var papers = (manifest.papers || []).filter(function (paper) { return paper && paper.asset && (paper.answer_key_ready_counts && paper.answer_key_ready_counts.qa) > 0; });
-      papers = papers.slice(-6);
-      return Promise.all(papers.map(function (paper) {
-        return fetcher('/data/cat-pyq/' + paper.asset).then(function (payload) { return payload.questions || []; }).catch(function () { return []; });
-      }));
-    }).then(function (lists) {
-      var seen = {};
-      lists.forEach(function (list) {
-        list.forEach(function (record) {
-          rememberStyle(record);
-          var clean = cleanLibraryQuestion(record);
-          if (clean && !seen[clean.stem]) { seen[clean.stem] = true; library.qa.push(clean); }
-        });
-      });
-      library.loaded = true;
-      return library;
-    }).catch(function () { library.loaded = true; return library; });
-    return library.loading;
+    // No bundled question bank ships any more: the style library stays empty.
+    library.loaded = true;
+    return Promise.resolve(library);
   }
 
   function seededPick(list, count, seed) {

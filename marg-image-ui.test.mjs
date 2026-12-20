@@ -78,6 +78,22 @@ check(/data-marg-open-artifact/.test(html), 'the normal Open button is still the
   check(/Never say you made, drew or generated a picture yourself/.test(onAgain) && /AI pictures can contain wrong details/.test(onAgain), 'and not to claim it made the picture or that it is accurate');
 }
 
+// ---------- natural picture requests get the card while picture making is on ----------
+{
+  const yes = ['generate an image of a flower', 'make me a picture of a flower', 'create an illustration of a sunset', 'I want an AI picture of a desk', 'draw a picture of a cat', 'can you generate an image of a lever for my notes', 'give me a nice simple picture of a library', 'Make a realistic image about exam stress', 'show me an illustration of a plant cell', 'make a picture for my deck'];
+  const no = ['what is a picture of a flower', 'explain how to draw a picture of a cat', 'draw a conclusion from the picture of the graph', 'can you make images?', 'generate image', 'create a deck with an image of a flower on each slide', 'describe a picture of a beach', 'write an essay about an image of a flower', 'make the picture bigger', 'make notes on the picture of the cell', 'give me feedback on the picture of my desk setup', 'how do I make a picture of a flower in Photoshop'];
+  C.configure({ makePicture: undefined });
+  for (const m of yes) check(C.shouldOfferImageContract(m) === false, 'with picture making off, a plain request is left alone: ' + m);
+  C.configure({ makePicture: (a) => calls.push(a) });
+  yes.forEach((m, i) => { const p = C.promptContract(m, { conversationId: 'c-natural-' + i }); check(C.shouldOfferImageContract(m) === true && /"kind":"imagebrief"/.test(p), 'with picture making on, this gets the picture card: ' + m); });
+  no.forEach((m, i) => { check(C.shouldOfferImageContract(m) === false, 'with picture making on, this is not a picture request: ' + m); });
+  const p = C.promptContract('generate an image of a flower', { conversationId: 'c-natural-wording' });
+  check(/You cannot make a picture yourself/.test(p) && !/No picture is generated/.test(p) && /"Make picture" button appears/.test(p), 'the model is told it cannot draw but a button exists');
+  C.configure({ makePicture: undefined });
+  check(/No picture is generated/.test(C.promptContract('give me an image prompt for a flower', { conversationId: 'c-natural-off' })), 'with it off the original wording is unchanged');
+C.configure({ makePicture: (args) => { calls.push(args); } });
+}
+
 // ---------- the click ----------
 const idMatch = /data-marg-make-picture="([^"]+)" data-marg-picture-index="(\d+)"/.exec(html);
 const artifactId = idMatch[1];

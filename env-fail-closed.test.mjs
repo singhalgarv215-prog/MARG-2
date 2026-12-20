@@ -211,7 +211,7 @@ for (const f of htmlFiles) {
   check(`W1 ${f} loads marg-env.js`, guardAt >= 0);
   check(`W2 ${f} loads marg-env.js before any other script and before any production address`, guardAt >= 0 && (firstOther < 0 || guardAt < firstOther) && (firstProd < 0 || guardAt < firstProd), `guard@${guardAt} other@${firstOther} prod@${firstProd}`);
 }
-check('W3 at least the app, the community page and the three daily pages are covered', guarded >= 5, 'guarded ' + guarded);
+check('W3 at least the app and the community page are covered (the three daily pages were removed)', guarded >= 2, 'guarded ' + guarded);
 {
   const idx = fs.readFileSync('./index.html', 'utf8');
   const g = idx.indexOf('marg-env.js'), gtag = idx.indexOf('googletagmanager');

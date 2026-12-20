@@ -68,11 +68,16 @@ test('PDF WinAnsi mapping is exact and unsupported characters are named', () => 
   for (const byte of [0x91, 0x92, 0x93, 0x94, 0x84, 0x96, 0x97, 0x85, 0x95, 0x80, 0x99]) {
     check(bytes.includes(byte), `WinAnsi byte 0x${byte.toString(16)} must occur`);
   }
-  const refused = Canvas.generate({ format: 'pdf', title: 'Budget', content: doc([{ type: 'paragraph', text: '₹5,000 😀' }]) });
+  // Symbols with a plain-text equivalent (rupee sign, ticks, arrows, emoji) no longer make the PDF fail.
+  const swapped = Canvas.generate({ format: 'pdf', title: 'Budget ₹', content: doc([{ type: 'paragraph', text: '₹5,000 😀 ✓ → next' }]) });
+  assert.equal(swapped.ok, true); assertions += 1;
+  const swappedText = Buffer.from(swapped.bytes || swapped.content && swapped.content.bytes || []).toString('latin1');
+  if (swappedText) { assert.ok(!/₹|😀/.test(swappedText)); assertions += 1; }
+  // A whole script with no plain-text equivalent is still refused, with the DOCX hint.
+  const refused = Canvas.generate({ format: 'pdf', title: 'Budget', content: doc([{ type: 'paragraph', text: 'अध्ययन योजना' }]) });
   assert.equal(refused.ok, false); assertions += 1;
   assert.equal(refused.code, 'pdf_unicode_unsupported'); assertions += 1;
-  assert.match(refused.message, /₹ \(U\+20B9\)/); assertions += 1;
-  assert.match(refused.message, /😀 \(U\+1F600\)/); assertions += 1;
+  assert.match(refused.message, /अ \(U\+0905\)/); assertions += 1;
   assert.match(refused.message, /DOCX/); assertions += 1;
 });
 

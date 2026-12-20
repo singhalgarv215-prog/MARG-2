@@ -21,7 +21,6 @@ const Adult = load('marg-adult-gate.js', 'MargAdultGate');
 const Verifier = load('marg-response-verifier.js', 'MargResponseVerifier');
 const Knowledge = load('marg-knowledge.js', 'MargKnowledge');
 const Follow = load('marg-follow-through.js', 'MargFollowThrough');
-const CatLoader = load('marg-cat-loader.js', 'MargCatLoader', { document:{ createElement(){ return {}; }, head:{ appendChild(){} } } });
 
 check('WP2 memory rows expose provenance, scope, status and why', () => {
   const model = Controls.memoryModel({ current:[{ id:'m1', summary:'Prefers concise drafts', category:'preference', scope:{kind:'general'}, source:{kind:'user_message', observedAt:'2026-12-01T00:00:00Z'}, freshness:'fresh' }], stale:[], conflicted:[] });
@@ -104,19 +103,13 @@ check('WP7 every Worker model request has a central adult gate', () => {
   const app=read('marg-app.js');assert.match(app,/url === WORKER_URL && usesGeminiUpstream && window\.MargAdultGate && !margAdultAccessGranted/);assert.match(app,/ADULT_CONFIRMATION_REQUIRED/);assert.match(app,/refreshMargPersistentContextForTurn[\s\S]{0,350}margAdultAccessGranted/);
 });
 
-check('WP8 CAT loader is explicit and never loads on General', () => {
-  assert.equal(CatLoader.shouldLoad({kind:'general'}), false);
-  assert.equal(CatLoader.shouldLoad({kind:'general',domain:'cat',goalKind:'exam',goalTitle:'CAT'}), false);
-  assert.equal(CatLoader.shouldLoad({kind:'goal',domain:'cat'}), true);
-});
 check('WP8 index contains no eager CAT implementation scripts', () => {
   const html=read('index.html');
-  ['study-context.js','question-library.js','marg-training.js','slash-tools.js','time-mock-blueprints.js','cat-bank-verification.js'].forEach(name=>assert.doesNotMatch(html,new RegExp('<script[^>]+src="/'+name.replace('.','\\.'))));
+  ['study-context.js','question-library.js','marg-training.js','slash-tools.js'].forEach(name=>assert.doesNotMatch(html,new RegExp('<script[^>]+src="/'+name.replace('.','\\.'))));
 });
 check('WP8 chat-topics.js is the general thread manager: eager in index, never behind the CAT loader', () => {
   /* New chat and the chat list live in chat-topics.js. Lazy-loading it left New chat undefined and the chat list empty for General chat. */
   assert.match(read('index.html'),/<script[^>]+src="\/chat-topics\.js/);
-  assert.ok(!CatLoader.ASSETS.some(asset=>/chat-topics\.js/.test(asset)));
   assert.match(read('chat-topics.js'),/function createQuickTopicChat\s*\(/);
 });
 check('WP8 new universal modules contain no CAT-specific identifiers', () => {

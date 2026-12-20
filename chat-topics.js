@@ -12,7 +12,7 @@ function decodeTopicChatRow(row) {
 function encodeTopicChatContent(content,item) {
   var id=item&&item.threadId||margActiveThreadId,title=item&&item.threadTitle;
   var thread=margChatThreads.find(function(t){return t.id===id;});
-  title=title||thread&&thread.title||'CAT conversation';
+  title=title||thread&&thread.title||'Conversation';
   return String(content)+'\n[MARG_THREAD:'+encodeURIComponent(JSON.stringify({id:id,title:title.slice(0,80),purposeKey:thread&&thread.purposeKey||''}))+']';
 }
 
@@ -50,15 +50,40 @@ function captureActiveTopicChat() {
   persistTopicChatIndex();
 }
 
+/* Every chat has its own address: /chat/<id>. The id is the chat's random id, so a link opens that chat for the
+ * signed-in owner only; anyone else sees their own chats and falls back to the one they last had open. */
+var MARG_CHAT_PATH_RE=/^\/chat\/([a-f0-9-]{36})\/?$/i;
+function topicChatIdFromPath(pathname){var m=MARG_CHAT_PATH_RE.exec(String(pathname||''));return m?m[1].toLowerCase():'';}
+function topicChatPathFor(id){return id&&id!=='legacy'?'/chat/'+id:'/chat';}
+function syncTopicChatUrl(){
+  try{
+    if(typeof window==='undefined'||!window.history||!window.location||typeof currentTab==='undefined'||currentTab!=='chat')return false;
+    var desired=topicChatPathFor(margActiveThreadId);
+    if(window.location.pathname===desired)return false;
+    var inChatPath=window.location.pathname==='/chat'||MARG_CHAT_PATH_RE.test(window.location.pathname);
+    window.history[inChatPath?'pushState':'replaceState']({marg_chat:margActiveThreadId},'',desired+window.location.search+window.location.hash);
+    return true;
+  }catch(e){return false;}
+}
+function handleTopicChatPopState(){
+  try{
+    var id=topicChatIdFromPath(window.location.pathname);
+    if(id&&id!==margActiveThreadId&&margChatThreads.some(function(t){return t.id===id;}))switchTopicChat(id);
+    else if(!id&&window.location.pathname==='/chat'&&margActiveThreadId!=='legacy'&&margChatThreads.some(function(t){return t.id==='legacy';}))switchTopicChat('legacy');
+  }catch(e){}
+}
+if(typeof window!=='undefined'&&window.addEventListener&&!window.__margChatPopStateBound){window.__margChatPopStateBound=true;window.addEventListener('popstate',handleTopicChatPopState);}
+
 function initialiseTopicChats(rows) {
   margThreadOwner=currentUser&&currentUser.id||'guest';margThreadStates={};margAllChatMessages=(rows||[]).map(decodeTopicChatRow);
   var saved={};try{saved=JSON.parse(localStorage.getItem(topicChatStorageKey())||'{}')||{};}catch(e){}
   margThreadStates=saved.states&&typeof saved.states==='object'?saved.states:{};
   margChatThreads=Array.isArray(saved.threads)?saved.threads.filter(function(t){return t&&/^(?:legacy|[a-f0-9-]{36})$/.test(t.id)&&typeof t.title==='string';}):[];
   margAllChatMessages.forEach(function(item){if(!margChatThreads.some(function(t){return t.id===item.threadId;}))margChatThreads.push({id:item.threadId,title:item.threadTitle,purposeKey:item.threadPurpose||''});});
-  if(!margChatThreads.length)margChatThreads=[{id:'legacy',title:'CAT conversation'}];
+  if(!margChatThreads.length)margChatThreads=[{id:'legacy',title:'Conversation'}];
   var latest=margAllChatMessages[margAllChatMessages.length-1];
-  margActiveThreadId=margChatThreads.some(function(t){return t.id===saved.active;})?saved.active:latest?latest.threadId:margChatThreads[0].id;
+  var linkedThread=typeof window!=='undefined'&&window.location?topicChatIdFromPath(window.location.pathname):'';
+  margActiveThreadId=linkedThread&&margChatThreads.some(function(t){return t.id===linkedThread;})?linkedThread:margChatThreads.some(function(t){return t.id===saved.active;})?saved.active:latest?latest.threadId:margChatThreads[0].id;
   conversationHistory=margAllChatMessages.filter(function(item){return item.threadId===margActiveThreadId;});
   if(typeof margApplyThreadScope==='function')margApplyThreadScope(margActiveThreadId);
   renderTopicChatToolbar();
@@ -66,6 +91,7 @@ function initialiseTopicChats(rows) {
 }
 
 function renderTopicChatToolbar() {
+  syncTopicChatUrl();
   /* conversations of an archived goal are hidden (the open one stays so the list is never blank) */
   var shownThreads=margChatThreads.filter(function(t){return t.id===margActiveThreadId||!(typeof margThreadIsArchived==='function'&&margThreadIsArchived(t.id));});
   var select=document.getElementById('chat-topic-select');

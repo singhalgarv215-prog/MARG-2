@@ -190,24 +190,6 @@ await check('B2-2 the session helper stays read-only (it only reads storage)', a
   const source = read('marg-session.js');
   return !/setItem|removeItem|saveHandoff|fetch|XMLHttpRequest/.test(source);
 });
-await check('B2-2 a page writes the attempt stamped with owner and time, and an unreadable session is stamped ? so nobody receives it', async (note) => {
-  const pages = ['daily-qa.html', 'daily-rc.html', 'daily-dilr.html', 'daily-dilr/index.html'];
-  const problems = [];
-  for (const page of pages) {
-    const html = read(page);
-    const helper = html.indexOf('/marg-session.js');
-    if (helper < 0 || helper > html.indexOf('const WORKER_URL')) problems.push(page + ': session helper missing or late');
-    if (!/pendingAttempt\.owner = window\.MargSession && MargSession\.handoffOwner \? MargSession\.handoffOwner\(localStorage\) : \(localStorage\.getItem\('marg_token'\) \? '\?' : ''\);/.test(html)) problems.push(page + ': owner stamp missing');
-    if (!/pendingAttempt\.savedAt = Date\.now\(\);/.test(html)) problems.push(page + ': time stamp missing');
-    const setIndex = html.indexOf("localStorage.setItem('marg_pending_attempt', JSON.stringify(pendingAttempt))");
-    if (setIndex < html.indexOf('pendingAttempt.owner')) problems.push(page + ': written before it is stamped');
-    if (/localStorage\.setItem\('marg_pending_attempt', JSON\.stringify\(\{/.test(html)) problems.push(page + ': an unstamped write remains');
-  }
-  const ask = read('daily-dilr/index.html');
-  if (!/marg_ask_question_meta/.test(ask) || !/questionOwner/.test(ask)) problems.push('daily-dilr/index.html: question stamp missing');
-  note(problems.join('; '));
-  return problems.length === 0;
-});
 await check('B2-2 end to end: a stamped attempt written by a page is received by its owner only', async () => {
   const store = memoryStore({ marg_token: jwt({ sub: 'acct-a' }) });
   const attempt = { type: 'qa', correct: false };
@@ -236,7 +218,7 @@ await check('B2-2 the app consumes all three one-shot keys through the account c
   // (A bare match on the name would also be satisfied by the function's own definition line.)
   const logoutSource = app.slice(app.indexOf('async function logout('), app.indexOf('var chatOutboxFlushes'));
   const logoutDiscardsOwnHandoffs = /var accountId = currentUser && currentUser\.id \? currentUser\.id : '';/.test(logoutSource) && /discardOwnPendingHandoffs\(accountId\);\s*clearStoredSupabaseSession\(\)/.test(logoutSource);
-  return direct.length === 0 && /takePendingHandoff\('marg_pending_attempt'/.test(app) && /takePendingHandoff\('marg_ask_question'/.test(app) && /takePendingHandoff\('marg_first_message'/.test(app) && logoutDiscardsOwnHandoffs && !read('daily-qa.html').includes('marg-session.js?v=20261030-1');
+  return direct.length === 0 && /takePendingHandoff\('marg_pending_attempt'/.test(app) && /takePendingHandoff\('marg_ask_question'/.test(app) && /takePendingHandoff\('marg_first_message'/.test(app) && logoutDiscardsOwnHandoffs;
 });
 
 // B2-5: the privacy page only states what the code does.

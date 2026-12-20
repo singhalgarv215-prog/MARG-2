@@ -150,7 +150,7 @@ check(gen(null).ok === false && gen([]).ok === false, 'non-object content is ref
 const huge = pack({ posting_checklist: Array.from({ length: 10 }, () => 'p'.repeat(140)), captions: { short: 'y'.repeat(150), long: 'z'.repeat(1000) }, beats: Array.from({ length: 12 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, voiceover: 'v '.repeat(10).trim(), visual: 'q'.repeat(200), on_screen_text: 'o'.repeat(80) })), length_seconds: 60, hook: 'a b', assumptions: Array.from({ length: 8 }, () => 'a'.repeat(200)) });
 const hg = gen(huge, 'pdf'); check(hg.ok && hg.verification.every((v) => v.status !== 'fail'), 'a maximum-size pack fits in a PDF with no failed check: ' + (hg.message || JSON.stringify(hg.verification && hg.verification.filter((v) => v.status === 'fail'))));
 const wide = pack({ title: 'Étude “smart” – plan', hook: 'Quoi de neuf ?' }); check(gen(wide, 'pdf').ok, 'accented text writes to PDF');
-const emoji = pack({ hook: 'Study 🎬 now' }); const em = gen(emoji, 'pdf'); check(em.ok === false && em.code === 'pdf_unicode_unsupported', 'a PDF with unsupported characters is refused with the existing clear message');
+const emoji = pack({ hook: 'अध्ययन now' }); const em = gen(emoji, 'pdf'); check(em.ok === false && em.code === 'pdf_unicode_unsupported', 'a PDF with unsupported characters is refused with the existing clear message');
 check(gen(emoji, 'docx').ok, 'the same pack works as DOCX');
 
 // ---------- review round: promises, links, pace, coverage, CJK ----------

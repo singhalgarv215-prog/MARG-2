@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Marg">
 <title>Marg — Think clearer. Move better.</title>
-<meta name="description" content="Marg is a general-purpose AI mentor for learning, decisions, projects and personal progress, with dedicated CAT support when you need it.">
+<meta name="description" content="Marg is a general-purpose AI mentor for learning, decisions, projects and personal progress, that works with the goal you are working toward.">
 <meta name="google-site-verification" content="GGfQeNtbQtiZDjxQA4eVgwDwKmHIz_YlehOFCWYnkKU" />
 <link rel="icon" href="/logo-icon.png">
 <link rel="apple-touch-icon" href="/logo-icon.png">
@@ -36,19 +36,18 @@
 <script defer src="/marg-user-controls.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-observability.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-adult-gate.js?v=20261205-blueprint1"></script>
-<script defer src="/marg-cat-loader.js?v=20261205-blueprint1"></script>
 <script defer src="/marg-knowledge.js?v=20261130-knowledge1"></script>
 <script defer src="/marg-knowledge-client.js?v=20261130-knowledge1"></script>
 <script defer src="/marg-response-verifier.js?v=20261130-verify1"></script>
 <script defer src="/marg-library.js?v=20261209-library1"></script>
-<script defer src="/marg-canvas.js?v=20261218-canvas4"></script>
+<script defer src="/marg-canvas.js?v=20261218-canvas5"></script>
 <script defer src="/marg-image.js?v=20261218-image3"></script>
 <script defer src="/marg-work-progress.js?v=20261209-work1"></script>
 <script defer src="/marg-reply-format.js?v=20261209-format1"></script>
 <script defer src="/marg-sources.js?v=20261210-sources1"></script>
 <script defer src="/marg-live-feed.js?v=20261211-live1"></script>
 <script defer src="/chat-topics.js?v=20261209-threads-general1"></script>
-<script defer src="/landing-bootstrap.js?v=20261218-general2"></script>
+<script defer src="/landing-bootstrap.js?v=20261218-general3"></script>
 <style>
 .marg-file-card{margin-top:14px;padding:14px;border:1px solid var(--border2);border-left:3px solid var(--green);border-radius:var(--radius-sm);background:var(--surface);display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center}.marg-file-card-label{grid-column:1/-1;color:var(--green);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.marg-file-card strong{font-size:15px}.marg-file-card span{grid-column:1;color:var(--text-muted);font-size:12px}.marg-file-open,.marg-canvas-action,.marg-canvas-tab,.marg-canvas-close,.marg-canvas-back,.marg-canvas-version{min-height:44px;padding:9px 13px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2);color:var(--text);font:13px 'DM Sans',sans-serif;cursor:pointer}.marg-file-open{grid-column:2;grid-row:2/4}.marg-picture-tools{grid-column:1/-1;display:grid;gap:8px}.marg-make-picture,.marg-picture-action{min-height:44px;padding:9px 13px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2);color:var(--text);font:13px 'DM Sans',sans-serif;cursor:pointer;text-align:left;overflow-wrap:anywhere}.marg-make-picture:disabled{opacity:.6;cursor:progress}.marg-picture-slot:empty{display:none}.marg-picture{margin:0;display:grid;gap:8px;max-width:100%}.marg-picture-img{display:block;max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border2)}.marg-picture-caption,.marg-picture-status{color:var(--text-muted);font-size:12px;line-height:1.5;margin:0;overflow-wrap:anywhere}.marg-picture-caption strong{color:var(--text);font-size:12px}.marg-picture-actions{display:flex;flex-wrap:wrap;gap:8px}.marg-make-picture:focus-visible,.marg-picture-action:focus-visible{outline:2px solid var(--green);outline-offset:2px}.marg-file-open:focus-visible,.marg-canvas-action:focus-visible,.marg-canvas-tab:focus-visible,.marg-canvas-close:focus-visible,.marg-canvas-back:focus-visible,.marg-canvas-version:focus-visible{outline:2px solid var(--gold-light);outline-offset:2px}
 .marg-report{display:grid;gap:18px;max-width:100%;font:14px/1.6 'DM Sans',sans-serif;color:var(--text);overflow-wrap:anywhere}.marg-report header,.marg-report section,.marg-report footer{display:grid;gap:9px}.marg-report h3,.marg-report h4,.marg-report p{margin:0}.marg-report h3{font:500 22px/1.25 'Playfair Display',serif}.marg-report h4{font-size:14px}.marg-report-kicker{color:var(--text-muted);font-size:12px}.marg-report-claim{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;padding:10px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2)}.marg-report-claim p,.marg-report-claim small{grid-column:1/-1}.marg-report-claim small{color:var(--text-muted)}.marg-report-badge,.marg-report-source-nums{display:inline-flex;align-items:center;min-height:24px;width:max-content;padding:2px 7px;border:1px solid var(--border2);border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.04em}.marg-report-badge{color:var(--gold-light)}.marg-report-source-nums{color:var(--text-muted)}.marg-report-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border2);border-radius:9px}.marg-report table{width:max-content;min-width:100%;border-collapse:collapse}.marg-report th,.marg-report td{min-width:180px;max-width:300px;padding:9px;vertical-align:top;text-align:left;border-bottom:1px solid var(--border)}.marg-report td .marg-report-claim{border:0;padding:0;background:transparent}.marg-report footer{padding-top:12px;border-top:1px solid var(--border2);color:var(--text-muted);font-size:12px}.marg-report a{color:var(--green);overflow-wrap:anywhere}.marg-deck{display:grid;gap:14px;max-width:100%;font:14px/1.55 'DM Sans',sans-serif;color:var(--text);overflow-wrap:anywhere}.marg-deck-note{margin:0;color:var(--text-muted);font-size:12px}.marg-deck-slide{display:grid;gap:8px;min-width:0;padding:14px;border:1px solid var(--border2);border-radius:10px;background:var(--surface2)}.marg-deck-slide small{color:var(--text-muted);font-size:11px;letter-spacing:.04em;text-transform:uppercase}.marg-deck-slide h4{margin:0;font:500 18px/1.3 'Playfair Display',serif}.marg-deck-slide ul{margin:0;padding-left:20px;display:grid;gap:4px}.marg-deck-slide blockquote{margin:0;padding-left:12px;border-left:3px solid var(--border2);font-style:italic}.marg-deck-sub{margin:0;color:var(--text-muted)}.marg-deck-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.marg-deck-cols>div{min-width:0}.marg-deck-table{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.marg-deck-table table{border-collapse:collapse;min-width:100%;overflow-wrap:normal}.marg-deck-table th,.marg-deck-table td{min-width:84px;padding:6px 8px;text-align:left;border-bottom:1px solid var(--border)}.marg-deck-notes{margin:0;padding-top:8px;border-top:1px dashed var(--border2);color:var(--text-muted);font-size:12px}#marg-canvas-export-format{min-height:44px;padding:9px 30px 9px 10px;border:1px solid var(--border2);border-radius:9px;background:var(--surface2);color:var(--text)}
@@ -185,28 +184,6 @@ gtag('config', 'G-VZ0N5RH912');
 </style>
 </head>
 <body>
-<main id="challenge-page" aria-labelledby="challenge-heading">
-<div class="challenge-shell">
-<div class="challenge-brand"><img src="/Logo-full.png" alt="Marg"></div>
-<div class="challenge-kicker">One-question CAT challenge</div>
-<h1 class="challenge-heading" id="challenge-heading">Your friend thinks this might trap you.</h1>
-<p class="challenge-sub">No signup. Pick an answer and settle it.</p>
-<div id="challenge-loading" class="challenge-card"><div class="challenge-status">Opening the challenge…</div></div>
-<div id="challenge-error" class="challenge-error">This challenge is unavailable or has expired.</div>
-<section id="challenge-content" class="challenge-card" style="display:none;" aria-live="polite">
-<div id="challenge-section" class="challenge-section-pill">CAT</div>
-<div id="challenge-context" class="challenge-context" style="display:none;"></div>
-<div id="challenge-question" class="challenge-question"></div>
-<div id="challenge-options" class="challenge-options"></div>
-<div id="challenge-result" class="challenge-result"></div>
-<div class="challenge-actions">
-<button id="challenge-ask-marg" class="challenge-action primary" type="button">Stuck? Ask Marg</button>
-<button id="challenge-reshare" class="challenge-action secondary" type="button">Pass it on ↗</button>
-</div>
-</section>
-<div class="challenge-footer">Built for CAT aspirants · The question works without an account</div>
-</div>
-</main>
 <div id="tour-modal" style="position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.92);z-index:9998;align-items:center;justify-content:center;display:none;">
 <div style="background:#111;border:1px solid #222;border-radius:20px;padding:0;max-width:380px;width:92%;overflow:hidden;">
 <div id="tour-slides">
@@ -224,7 +201,7 @@ gtag('config', 'G-VZ0N5RH912');
 </div>
 <div style="display:flex;align-items:center;gap:12px;">
 <div style="width:36px;height:36px;background:rgba(76,175,77,0.1);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">📝</div>
-<div style="font-size:13px;color:#C8C4BC;">Daily RC, DILR and QA practice targeting your specific mistakes</div>
+<div style="font-size:13px;color:#C8C4BC;">Small checks that test what is really holding you back</div>
 </div>
 <div style="display:flex;align-items:center;gap:12px;">
 <div style="width:36px;height:36px;background:rgba(100,150,255,0.1);border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">📊</div>
@@ -236,8 +213,8 @@ gtag('config', 'G-VZ0N5RH912');
 <div class="tour-slide" id="tour-1" style="display:none;">
 <div style="background:linear-gradient(135deg,#0D0D0D,#1A1A1A);padding:32px 28px 24px;text-align:center;border-bottom:1px solid #1E1E1E;">
 <div style="font-size:40px;margin-bottom:12px;">📝</div>
-<div style="font-size:20px;font-weight:700;color:#F0EDE6;margin-bottom:8px;">Daily Practice Tab</div>
-<div style="font-size:14px;color:#888;line-height:1.6;">Choose RC, DILR or QA. Practise a topic, take a timed check, or work on a pattern you’re investigating.</div>
+<div style="font-size:20px;font-weight:700;color:#F0EDE6;margin-bottom:8px;">Small checks</div>
+<div style="font-size:14px;color:#888;line-height:1.6;">Marg can suggest a small check to test its read of what is holding you back.</div>
 </div>
 <div style="padding:20px 28px 24px;">
 <div style="background:#1A1A1A;border-radius:12px;padding:16px;border-left:3px solid #C9A84C;">
@@ -258,10 +235,10 @@ gtag('config', 'G-VZ0N5RH912');
 </div>
 <div style="padding:20px 28px 24px;">
 <div style="display:flex;flex-direction:column;gap:10px;">
-<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Explain why I keep getting RC inference questions wrong"</div>
-<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Analyse my mock — VARC 28, DILR 18, QA 34"</div>
+<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Explain why I keep putting off my weekly plan"</div>
+<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Help me decide between two job offers"</div>
 <div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"I have 2 hours today, what should I focus on?"</div>
-<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Walk me through this DILR set I got stuck on"</div>
+<div style="background:#1A1A1A;border-radius:10px;padding:12px 14px;font-size:13px;color:#C8C4BC;">"Walk me through this problem I got stuck on"</div>
 </div>
 </div>
 </div>
@@ -483,7 +460,7 @@ transition: all 0.15s;
 .marg-library-file>div:first-child{min-width:0;flex:1 1 200px}
 @media(max-width:600px){.marg-library-photos{grid-template-columns:repeat(2,minmax(0,1fr))}.marg-library-head h2{font-size:18px}}
 .app-menu-item.danger{margin-top:8px;color:#b98585;}
-.memory-control-backdrop,.adult-gate-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:1400;display:none;align-items:center;justify-content:center;padding:18px}.memory-control-backdrop.open,.adult-gate-backdrop.open{display:flex}.memory-control-panel,.adult-gate-panel{width:min(760px,100%);max-height:90vh;overflow:auto;background:#101010;border:1px solid var(--border2);border-radius:16px;padding:18px}.memory-control-title{font:22px 'Playfair Display',serif;margin-bottom:5px}.memory-control-sub{font-size:15px;line-height:1.5;color:var(--text-muted);margin-bottom:15px}.memory-control-toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.memory-control-toolbar label{font-size:15px;min-height:44px;display:flex;align-items:center;gap:8px}.memory-control-toolbar button,.memory-control-actions button,.adult-gate-panel button{min-height:44px;border:1px solid var(--border2);border-radius:9px;background:#1b1b1b;color:var(--text);padding:8px 12px;font:15px 'DM Sans',sans-serif;cursor:pointer}.memory-control-toolbar button.danger{color:#e7a0a0}.memory-control-row{border:1px solid var(--border);border-radius:12px;padding:13px;margin:10px 0}.memory-control-head{display:flex;gap:10px;justify-content:space-between;font-size:15px}.memory-control-head span{font-size:13px;color:var(--gold)}.memory-control-meta,.memory-control-row p{font-size:15px;color:var(--text-muted);line-height:1.5;margin-top:7px}.memory-control-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.memory-control-status{min-height:22px;color:var(--gold-light);font-size:14px;margin-top:8px}.adult-gate-panel{max-width:480px}.adult-gate-panel h2{font:24px 'Playfair Display',serif;margin-bottom:10px}.adult-gate-panel p{font-size:16px;line-height:1.6;color:var(--text-muted);margin-bottom:15px}.adult-gate-panel .primary{background:#4CAF7D;color:#07120c;border-color:#4CAF7D}@media(max-width:390px){.memory-control-backdrop,.adult-gate-backdrop{padding:0}.memory-control-panel,.adult-gate-panel{border-radius:0;width:100%;height:100%;max-height:none;padding:16px}.memory-control-toolbar,.memory-control-actions{display:grid;grid-template-columns:1fr}.memory-control-toolbar button,.memory-control-actions button{width:100%}.memory-control-head{flex-direction:column}}
+.memory-control-backdrop,.adult-gate-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:1400;display:none;align-items:center;justify-content:center;padding:18px}.memory-control-backdrop.open,.adult-gate-backdrop.open{display:flex}.memory-control-panel,.adult-gate-panel{width:min(760px,100%);max-height:90vh;overflow:auto;background:#101010;border:1px solid var(--border2);border-radius:16px;padding:18px}.memory-control-title{font:22px 'Playfair Display',serif;margin-bottom:5px}.settings-account{padding:10px 2px 14px;border-bottom:1px solid var(--border)}.settings-label{font-size:15px;color:var(--text-dim);margin-bottom:3px}.settings-value{font-size:16px;color:var(--text);overflow-wrap:anywhere}.settings-actions{padding-top:12px}.memory-control-sub{font-size:15px;line-height:1.5;color:var(--text-muted);margin-bottom:15px}.memory-control-toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}.memory-control-toolbar label{font-size:15px;min-height:44px;display:flex;align-items:center;gap:8px}.memory-control-toolbar button,.memory-control-actions button,.adult-gate-panel button{min-height:44px;border:1px solid var(--border2);border-radius:9px;background:#1b1b1b;color:var(--text);padding:8px 12px;font:15px 'DM Sans',sans-serif;cursor:pointer}.memory-control-toolbar button.danger{color:#e7a0a0}.memory-control-row{border:1px solid var(--border);border-radius:12px;padding:13px;margin:10px 0}.memory-control-head{display:flex;gap:10px;justify-content:space-between;font-size:15px}.memory-control-head span{font-size:13px;color:var(--gold)}.memory-control-meta,.memory-control-row p{font-size:15px;color:var(--text-muted);line-height:1.5;margin-top:7px}.memory-control-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.memory-control-status{min-height:22px;color:var(--gold-light);font-size:14px;margin-top:8px}.adult-gate-panel{max-width:480px}.adult-gate-panel h2{font:24px 'Playfair Display',serif;margin-bottom:10px}.adult-gate-panel p{font-size:16px;line-height:1.6;color:var(--text-muted);margin-bottom:15px}.adult-gate-panel .primary{background:#4CAF7D;color:#07120c;border-color:#4CAF7D}@media(max-width:390px){.memory-control-backdrop,.adult-gate-backdrop{padding:0}.memory-control-panel,.adult-gate-panel{border-radius:0;width:100%;height:100%;max-height:none;padding:16px}.memory-control-toolbar,.memory-control-actions{display:grid;grid-template-columns:1fr}.memory-control-toolbar button,.memory-control-actions button{width:100%}.memory-control-head{flex-direction:column}}
 .landing-product-strip{width:100%;max-width:680px;margin:2px auto 0;display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;}
 .landing-product-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--border2);border-radius:999px;background:rgba(255,255,255,.025);color:#969189;font-size:10.5px;white-space:nowrap;}
 .landing-product-pill span{color:var(--gold-light);font-size:11px;}
@@ -727,14 +704,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 <div id="landing-page">
 <nav class="nav">
 <div class="nav-logo"><img src="/Logo-full.png" alt="Marg" fetchpriority="high"></div>
-<div style="display:flex;align-items:center;gap:20px"><a href="/blog/" style="color:var(--text-muted);font-size:14px;text-decoration:none">Blog</a><a class="nav-cta" href="#homepage-chat-entry" onclick="return window.focusHomepageChat?!window.focusHomepageChat():true">Ask Marg →</a></div>
+<div style="display:flex;align-items:center;gap:20px"><a class="nav-cta" href="#homepage-chat-entry" onclick="return window.focusHomepageChat?!window.focusHomepageChat():true">Ask Marg →</a></div>
 </nav>
 <section class="hero">
 <div class="hero-badge"><span></span> General-purpose AI mentor · No card</div>
 <h1 class="hero-title">Bring a question.<br>Leave with a clear next move.</h1>
 <div class="hero-tagline"><strong>Quick when the task is simple. Deeper when it matters.</strong></div>
 <div class="hero-sub">Marg can answer directly, explain a difficult idea, create useful work, or help you reason through an ongoing objective without pretending to know what the evidence does not show.</div>
-<div class="hero-sub"><strong>One assistant, not a collection of personas.</strong> CAT preparation remains available as an optional objective and toolset.</div>
+<div class="hero-sub"><strong>One assistant, not a collection of personas.</strong> Bring any goal: study, work, a decision or a personal project.</div>
 <form class="landing-chat-shell" id="homepage-chat-entry" onsubmit="return submitHomepageChat(event)">
 <label class="landing-chat-label" for="homepage-chat-input">What would you like help with?</label>
 <div class="landing-chat-row">
@@ -765,12 +742,6 @@ Continue with Google
 <button type="button" class="landing-entry-card recommended" data-entry-key="diagnosis" aria-pressed="false" onclick="chooseHomepageEntry('diagnosis')">
 <span class="landing-entry-icon">🧠</span><span class="landing-entry-copy"><span class="landing-entry-badge">Recommended</span><span class="landing-entry-title">Work through a problem</span><span class="landing-entry-desc">Start with what is known, challenge assumptions, and choose a useful next action.</span></span><span class="landing-entry-arrow">›</span>
 </button>
-<button type="button" class="landing-entry-card" data-entry-key="practice" aria-pressed="false" onclick="chooseHomepageEntry('practice')">
-<span class="landing-entry-icon">✍️</span><span class="landing-entry-copy"><span class="landing-entry-title">Practise CAT questions</span><span class="landing-entry-desc">Open targeted RC, DILR or QA practice.</span></span><span class="landing-entry-arrow">›</span>
-</button>
-<button type="button" class="landing-entry-card" data-entry-key="mock" aria-pressed="false" onclick="chooseHomepageEntry('mock')">
-<span class="landing-entry-icon">📊</span><span class="landing-entry-copy"><span class="landing-entry-title">Analyse my mock</span><span class="landing-entry-desc">Scores show where the marks fell. They do not name the cause.</span></span><span class="landing-entry-arrow">›</span>
-</button>
 </div>
 <div class="landing-destination-preview" id="landing-destination-preview" aria-live="polite">
 <div class="landing-destination-kicker" id="landing-destination-kicker">Your destination</div>
@@ -789,11 +760,11 @@ Continue with Google
 <div class="homepage-diagnostic-entry" id="homepage-diagnostic-entry">
 <div class="homepage-diagnostic-question">Where does it happen?</div>
 <div class="homepage-campaign-note" id="homepage-campaign-note">The pattern from the ad is first</div>
-<div class="homepage-problem-options" role="group" aria-label="Choose the CAT problem that feels closest">
-<button type="button" class="homepage-problem-option" data-problem-key="rc_options" aria-pressed="false" onclick="selectHomepageProblem('rc_options')"><span class="homepage-problem-copy">RC</span><span class="homepage-problem-arrow">›</span></button>
-<button type="button" class="homepage-problem-option" data-problem-key="dilr_start" aria-pressed="false" onclick="selectHomepageProblem('dilr_start')"><span class="homepage-problem-copy">DILR</span><span class="homepage-problem-arrow">›</span></button>
-<button type="button" class="homepage-problem-option" data-problem-key="qa_freeze" aria-pressed="false" onclick="selectHomepageProblem('qa_freeze')"><span class="homepage-problem-copy">QA</span><span class="homepage-problem-arrow">›</span></button>
-<button type="button" class="homepage-problem-option" data-problem-key="mock_collapse" aria-pressed="false" onclick="selectHomepageProblem('mock_collapse')"><span class="homepage-problem-copy">Mocks</span><span class="homepage-problem-arrow">›</span></button>
+<div class="homepage-problem-options" role="group" aria-label="Choose the problem that feels closest">
+<button type="button" class="homepage-problem-option" data-problem-key="focus_habits" aria-pressed="false" onclick="selectHomepageProblem('focus_habits')"><span class="homepage-problem-copy">Focus and habits</span><span class="homepage-problem-arrow">›</span></button>
+<button type="button" class="homepage-problem-option" data-problem-key="decision_stuck" aria-pressed="false" onclick="selectHomepageProblem('decision_stuck')"><span class="homepage-problem-copy">A stuck decision</span><span class="homepage-problem-arrow">›</span></button>
+<button type="button" class="homepage-problem-option" data-problem-key="plan_time" aria-pressed="false" onclick="selectHomepageProblem('plan_time')"><span class="homepage-problem-copy">Planning and time</span><span class="homepage-problem-arrow">›</span></button>
+<button type="button" class="homepage-problem-option" data-problem-key="learning_stall" aria-pressed="false" onclick="selectHomepageProblem('learning_stall')"><span class="homepage-problem-copy">Learning something new</span><span class="homepage-problem-arrow">›</span></button>
 <button type="button" class="homepage-problem-option wide" data-problem-key="something_else" aria-pressed="false" onclick="selectHomepageProblem('something_else')"><span class="homepage-problem-copy">Something else</span><span class="homepage-problem-arrow">›</span></button>
 </div>
 <div class="homepage-diagnosis-preview" id="homepage-diagnosis-preview" aria-live="polite">
@@ -812,32 +783,12 @@ Continue with Google
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
 Continue with Google
 </button>
-<button class="homepage-change-problem" type="button" onclick="resetHomepageDiagnosis()">Choose a different section</button>
+<button class="homepage-change-problem" type="button" onclick="resetHomepageDiagnosis()">Choose a different problem</button>
 </div>
 <div class="homepage-preview-note" id="homepage-preview-note">Choose honestly.</div>
 </div>
 </div>
-<div class="homepage-trust-strip"><span class="homepage-trust-dot">●</span><span>General mentor with optional CAT resources</span><span>·</span><span>No payment details</span></div>
-</section>
-<section class="landing-proof-section" id="landing-proof">
-<div class="landing-proof-card">
-<div class="landing-proof-kicker">Try Marg before signing in</div>
-<h2 class="landing-proof-title">One real RC decision. No account needed.</h2>
-<div class="landing-proof-note">The answer matters less than the reason your option looked attractive.</div>
-<div class="landing-proof-passage">Policies are often defended because their outcomes are measurable. Yet measurability can create an illusion of objectivity: what is easy to count begins to stand in for what matters. This does not make measurement useless. It means a metric should be judged partly by the decisions it hides, not only by the comparisons it enables.</div>
-<div class="landing-proof-question">Which option best captures the author’s central claim?</div>
-<div class="landing-proof-options" role="group" aria-label="Answer the public RC question">
-<button class="landing-proof-option" type="button" data-proof-answer="A" onclick="answerLandingProof('A')">A. Quantitative measures should be abandoned when they conceal important decisions.</button>
-<button class="landing-proof-option" type="button" data-proof-answer="B" onclick="answerLandingProof('B')">B. Measurability guarantees comparability but not objectivity.</button>
-<button class="landing-proof-option" type="button" data-proof-answer="C" onclick="answerLandingProof('C')">C. Metrics are useful, but their apparent objectivity can obscure what their construction leaves out.</button>
-<button class="landing-proof-option" type="button" data-proof-answer="D" onclick="answerLandingProof('D')">D. Policies should be judged by outcomes that cannot be measured.</button>
-</div>
-<div class="landing-proof-result" id="landing-proof-result" aria-live="polite">
-<strong id="landing-proof-result-title"></strong>
-<span id="landing-proof-result-copy"></span>
-<button type="button" onclick="continueLandingProof()">Save this evidence and continue →</button>
-</div>
-</div>
+<div class="homepage-trust-strip"><span class="homepage-trust-dot">●</span><span>A mentor for any goal</span><span>·</span><span>No payment details</span></div>
 </section>
 <section style="padding:40px 24px 60px;max-width:740px;margin:0 auto;width:100%;">
 <p class="section-label" style="text-align:center;">What Marg does</p>
@@ -860,8 +811,8 @@ Continue with Google
 </div>
 <div style="background:#111;border:1px solid #1E1E1E;border-radius:16px;padding:24px;transition:border-color 0.2s;" onmouseover="this.style.borderColor='#C9A84C'" onmouseout="this.style.borderColor='#1E1E1E'">
 <div style="font-size:28px;margin-bottom:12px;">📊</div>
-<div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">Optional CAT resources</div>
-<div style="font-size:13px;color:var(--text-dim);line-height:1.6;">When CAT is your objective, open verified practice and mock-analysis resources without turning every conversation into exam coaching.</div>
+<div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:8px;">Goal workspaces</div>
+<div style="font-size:13px;color:var(--text-dim);line-height:1.6;">Keep each goal in its own place, so Marg can keep the evidence and next steps for each one separate.</div>
 </div>
 <div style="background:#111;border:1px solid #1E1E1E;border-radius:16px;padding:24px;transition:border-color 0.2s;" onmouseover="this.style.borderColor='#C9A84C'" onmouseout="this.style.borderColor='#1E1E1E'">
 <div style="font-size:28px;margin-bottom:12px;">📈</div>
@@ -923,7 +874,7 @@ Continue with Google
 </div>
 <div style="padding:24px;background:#111;border-radius:16px;border:1px solid #1E1E1E;">
 <div style="font-size:32px;font-weight:700;color:#C9A84C;font-family:'Playfair Display',serif;">Free</div>
-<div style="font-size:12px;color:#888;margin-top:6px;">general guidance, with optional CAT tools</div>
+<div style="font-size:12px;color:#888;margin-top:6px;">general guidance for any goal</div>
 </div>
 </div>
 </section>
@@ -976,7 +927,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <footer class="footer">
 <div class="footer-logo"><img src="/Logo-full.png" alt="Marg"></div>
 <div class="footer-links">
-<a href="/blog/" class="footer-link">Blog</a>
 <span class="footer-link" onclick="showLegalPage('about-section')">About</span>
 <a href="https://trymarg.com/privacy" class="footer-link" target="_blank">Privacy Policy</a>
 <span class="footer-link" onclick="showLegalPage('terms-section')">Terms of Service</span>
@@ -1022,134 +972,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 </div>
 </div>
 <button onclick="skipToOnboarding()" style="width:100%;background:linear-gradient(135deg,#4CAF7D,#2D7A55);color:#fff;border:none;border-radius:10px;padding:14px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:500;cursor:pointer;">Continue in chat →</button>
-</div>
-</div>
-<div id="profile-setup-overlay">
-<div id="profile-setup-box">
-<div class="ps-header">
-<div class="ps-title">Let's set up your profile 🎯</div>
-<div class="ps-sub">30 seconds. Marg uses this to personalise everything.</div>
-</div>
-<div class="ps-field">
-<div class="ps-label">Category</div>
-<select class="ps-select" id="ps-category">
-<option value="general">General</option>
-<option value="obc">OBC-NCL</option>
-<option value="sc">SC</option>
-<option value="st">ST</option>
-<option value="ews">EWS</option>
-</select>
-</div>
-<div class="ps-field">
-<div class="ps-label">Academic Profile (%)</div>
-<div class="ps-row">
-<input class="ps-input" id="ps-tenth" type="number" placeholder="10th" min="0" max="100">
-<input class="ps-input" id="ps-twelfth" type="number" placeholder="12th" min="0" max="100">
-<input class="ps-input" id="ps-grad" type="number" placeholder="Grad" min="0" max="100">
-</div>
-</div>
-<div class="ps-field">
-<div class="ps-label">Current Mock Percentile</div>
-<select class="ps-select" id="ps-mock">
-<option value="none">Haven't given one yet</option>
-<option value="below70">Below 70</option>
-<option value="70-80">70 - 80</option>
-<option value="80-90">80 - 90</option>
-<option value="90-95">90 - 95</option>
-<option value="95-99">95 - 99</option>
-<option value="99+">99+</option>
-</select>
-</div>
-<div class="ps-field">
-<div class="ps-label">Weakest Section</div>
-<select class="ps-select" id="ps-weak">
-<option value="VARC">VARC (Reading &amp; Verbal)</option>
-<option value="DILR">DILR (Data &amp; Logic)</option>
-<option value="QA">QA (Quant)</option>
-<option value="All">All equally weak</option>
-</select>
-</div>
-<div class="ps-field">
-<div class="ps-label">Email (for streak reminders)</div>
-<input class="ps-input" id="ps-email" type="email" placeholder="your@email.com">
-<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">We'll remind you if you miss a day. No spam ever.</div>
-</div>
-<button class="ps-submit" onclick="submitProfileSetup()">Next →</button>
-<button class="ps-skip" onclick="skipProfileSetup()">Skip for now</button>
-</div>
-</div>
-<div id="mock-onboarding-overlay" style="display:none;">
-<div id="mock-onboarding-box">
-<div class="mob-progress" style="margin-bottom:24px;">
-<div class="mob-dot active" id="mob-dot-1"></div>
-<div class="mob-dot" id="mob-dot-2"></div>
-<div class="mob-dot" id="mob-dot-3"></div>
-<div class="mob-dot" id="mob-dot-4"></div>
-</div>
-<div class="mob-step active" id="mob-step-1">
-<div class="mob-header">
-<div class="mob-step-tag">Step 1 of 4 — Your mock scores</div>
-<div class="mob-title">What did you score?</div>
-<div class="mob-sub">Enter your raw scores from today's mock. Leave blank if you didn't attempt a section.</div>
-</div>
-<div class="mob-scores">
-<div class="mob-score-group">
-<div class="mob-score-label">VARC</div>
-<input type="number" class="mob-score-input" id="mob-varc" placeholder="0" min="0" max="72"/>
-<div class="mob-score-max">Max 72</div>
-</div>
-<div class="mob-score-group">
-<div class="mob-score-label">DILR</div>
-<input type="number" class="mob-score-input" id="mob-dilr" placeholder="0" min="0" max="60"/>
-<div class="mob-score-max">Max 60</div>
-</div>
-<div class="mob-score-group">
-<div class="mob-score-label">QA</div>
-<input type="number" class="mob-score-input" id="mob-qa" placeholder="0" min="0" max="60"/>
-<div class="mob-score-max">Max 60</div>
-</div>
-</div>
-<button class="mob-btn-primary" onclick="submitMockOnboarding()">Diagnose my mock →</button>
-<button class="mob-btn-secondary" onclick="skipMockOnboarding()">Skip — I just want to chat with Marg</button>
-</div>
-<div class="mob-step" id="mob-step-2">
-<div class="mob-header">
-<div class="mob-step-tag">Step 2 of 4 — Your diagnosis</div>
-<div class="mob-title">Here's what I'm seeing.</div>
-<div class="mob-sub">Based on your scores — here's the pattern that's costing you marks.</div>
-</div>
-<div class="mob-diagnosis loading" id="mob-diagnosis-text">Analysing your mock scores...</div>
-<button class="mob-btn-primary" onclick="finishMockOnboarding()" id="mob-step2-next" style="display:none;">Continue with this diagnosis →</button>
-<button class="mob-btn-secondary" onclick="mobNextStep(3)" id="mob-step2-skip" style="display:none;">Not quite right — let me clarify</button>
-</div>
-<div class="mob-step" id="mob-step-3">
-<div class="mob-header">
-<div class="mob-step-tag">Step 3 of 4 — Quick context</div>
-<div class="mob-title">One quick question.</div>
-<div class="mob-sub">This helps Marg give you a more specific plan.</div>
-</div>
-<div class="mob-question">Is this your first CAT attempt?</div>
-<div class="mob-options">
-<button class="mob-option" onclick="selectMobOption(this, 'attempt', 'First attempt')">Yes — first attempt</button>
-<button class="mob-option" onclick="selectMobOption(this, 'attempt', 'Second attempt')">Second attempt</button>
-<button class="mob-option" onclick="selectMobOption(this, 'attempt', 'Third attempt or more')">Third attempt or more</button>
-</div>
-<button class="mob-btn-primary" onclick="mobNextStep(4)" id="mob-step3-next" disabled>Continue →</button>
-</div>
-<div class="mob-step" id="mob-step-4">
-<div class="mob-header">
-<div class="mob-step-tag">Step 4 of 4 — Last one</div>
-<div class="mob-title">Which section feels most broken?</div>
-<div class="mob-sub">Not just the lowest score — the one that frustrates you most.</div>
-</div>
-<div class="mob-options">
-<button class="mob-option" onclick="selectMobOption(this, 'weak', 'VARC')">VARC — Reading Comprehension</button>
-<button class="mob-option" onclick="selectMobOption(this, 'weak', 'DILR')">DILR — Data &amp; Reasoning</button>
-<button class="mob-option" onclick="selectMobOption(this, 'weak', 'QA')">QA — Quantitative Ability</button>
-<button class="mob-option" onclick="selectMobOption(this, 'weak', 'All sections')">All sections feel weak</button>
-</div>
-<button class="mob-btn-primary" onclick="finishMockOnboarding()" id="mob-step4-next" disabled>Start my personalised plan →</button>
-</div>
 </div>
 </div>
 <div id="diagnosis-overlay" style="display:none;">
@@ -1218,7 +1040,8 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div class="sidebar-chat-list" id="desktop-chat-list" aria-label="Previous chats"></div>
 </div>
 <div class="desktop-nav-secondary" id="desktop-nav-account">
-<button class="desktop-nav-btn" type="button" onclick="window.location.href='/privacy'"><span class="desktop-nav-icon">⚙</span>Account &amp; privacy</button>
+<button class="desktop-nav-btn" type="button" onclick="openMargSettings()"><span class="desktop-nav-icon">⚙</span>Settings</button>
+<button class="desktop-nav-btn" type="button" onclick="window.location.href='/privacy'"><span class="desktop-nav-icon">🔒</span>Account &amp; privacy</button>
 <button class="desktop-nav-btn" type="button" onclick="appMenuFeedback()"><span class="desktop-nav-icon">💬</span>Send feedback</button>
 <button class="desktop-nav-btn desktop-nav-danger" type="button" onclick="logout()"><span class="desktop-nav-icon">↪</span>Sign out</button>
 <button class="desktop-nav-btn" type="button" onclick="logoutAndClearDevice()"><span class="desktop-nav-icon">🧹</span>Sign out and clear this device</button>
@@ -1258,7 +1081,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <img id="header-logo" src="/Logo-full.png" alt="Marg">
 <div id="header-divider"></div>
 <div id="header-info"><p><span id="status-dot"></span>Your personal AI mentor</p></div>
-<button id="varc-toggle-btn" onclick="toggleVarcCard()" style="display:none;font-family:'DM Sans',sans-serif;font-size:11px;padding:5px 10px;border:1px solid rgba(76,175,125,0.3);border-radius:12px;background:rgba(76,175,125,0.08);color:#4CAF7D;cursor:pointer;margin-right:8px;">📖 Today's VARC</button>
 <div id="user-info">
 <div id="user-avatar">?</div>
 <span id="user-name"></span>
@@ -1274,71 +1096,9 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 </div>
 <div id="new-chat-panel" hidden>
 <label for="new-chat-title">What do you want to discuss?</label>
-<input id="new-chat-title" maxlength="80" placeholder="e.g. RC options or my latest mock" onkeydown="if(event.key==='Enter'){event.preventDefault();createTopicChat();}else if(event.key==='Escape'){closeTopicChatCreator();}">
+<input id="new-chat-title" maxlength="80" placeholder="e.g. My weekly plan or a decision I am weighing" onkeydown="if(event.key==='Enter'){event.preventDefault();createTopicChat();}else if(event.key==='Escape'){closeTopicChatCreator();}">
 <div><button type="button" onclick="createTopicChat()">Start chat</button><button type="button" onclick="closeTopicChatCreator()">Cancel</button></div>
 <p>Your profile and progress stay connected. This conversation starts fresh.</p>
-</div>
-<div id="varc-card">
-<div class="varc-header">
-<div class="varc-badge" id="rc-lab-source-badge">📖 Today’s VARC · based on Aeon</div>
-<button class="varc-close" onclick="closeVarcCard()">Close ×</button>
-</div>
-<div class="varc-article-title" id="varc-title">Train the part of RC that is costing you marks.</div>
-<div class="varc-article-meta" id="varc-meta">One original CAT passage · 4 questions · stored key, not an independent check</div>
-<div class="rc-lab-mode" role="tablist" aria-label="Choose how to configure your RC">
-<button class="rc-lab-mode-btn active" data-rc-mode="diagnose" onclick="selectRCLabMode('diagnose', this)">Fix what goes wrong</button>
-<button class="rc-lab-mode-btn" data-rc-mode="specific" onclick="selectRCLabMode('specific', this)">Choose question type</button>
-</div>
-<div id="rc-lab-diagnose-panel" class="rc-lab-panel">
-<div class="rc-lab-label">What usually goes wrong when you attempt an RC?</div>
-<div class="rc-lab-options rc-lab-options-wide">
-<button class="varc-topic" data-rc-need="passage" onclick="selectRCNeed('passage', this)">The passage becomes difficult to follow</button>
-<button class="varc-topic" data-rc-need="two_options" onclick="selectRCNeed('two_options', this)">I understand it, but two options look correct</button>
-<button class="varc-topic" data-rc-need="claim" onclick="selectRCNeed('claim', this)">I can’t locate the exact claim again</button>
-<button class="varc-topic" data-rc-need="tone" onclick="selectRCNeed('tone', this)">I misread the author’s tone or purpose</button>
-<button class="varc-topic" data-rc-need="time" onclick="selectRCNeed('time', this)">I run out of time</button>
-<button class="varc-topic active" data-rc-need="diagnose" onclick="selectRCNeed('diagnose', this)">I’m not sure—diagnose me</button>
-</div>
-</div>
-<div id="rc-lab-specific-panel" class="rc-lab-panel" hidden>
-<div class="rc-lab-label">What do you want to practise?</div>
-<div class="rc-lab-options">
-<button class="varc-topic active" data-rc-skill="mixed" onclick="selectRCSkill('mixed', this)">Mixed CAT RC</button>
-<button class="varc-topic" data-rc-skill="main_idea" onclick="selectRCSkill('main_idea', this)">Main idea</button>
-<button class="varc-topic" data-rc-skill="inference" onclick="selectRCSkill('inference', this)">Inference</button>
-<button class="varc-topic" data-rc-skill="paragraph_role" onclick="selectRCSkill('paragraph_role', this)">Paragraph role</button>
-<button class="varc-topic" data-rc-skill="detail" onclick="selectRCSkill('detail', this)">Detail & reference</button>
-<button class="varc-topic" data-rc-skill="tone" onclick="selectRCSkill('tone', this)">Tone & purpose</button>
-</div>
-</div>
-<div class="rc-lab-row">
-<div class="rc-lab-column">
-<div class="rc-lab-label">Difficulty</div>
-<div class="rc-lab-options">
-<button class="varc-topic" data-rc-difficulty="build_up" onclick="selectRCDifficulty('build_up', this)">Build-up</button>
-<button class="varc-topic active" data-rc-difficulty="cat" onclick="selectRCDifficulty('cat', this)">CAT-level</button>
-<button class="varc-topic" data-rc-difficulty="hard" onclick="selectRCDifficulty('hard', this)">Hard CAT</button>
-</div>
-</div>
-<div class="rc-lab-column">
-<div class="rc-lab-label">Reading world</div>
-<div class="rc-lab-options">
-<button class="varc-topic" data-rc-topic="ideas" onclick="selectVarcTopic('ideas', this)">Ideas & Philosophy</button>
-<button class="varc-topic" data-rc-topic="science" onclick="selectVarcTopic('science', this)">Science & Society</button>
-<button class="varc-topic" data-rc-topic="economics" onclick="selectVarcTopic('economics', this)">Economics & Policy</button>
-<button class="varc-topic" data-rc-topic="history" onclick="selectVarcTopic('history', this)">History & Culture</button>
-<button class="varc-topic active" data-rc-topic="surprise" onclick="selectVarcTopic('surprise', this)">Surprise me</button>
-</div>
-</div>
-</div>
-<div class="rc-lab-summary" id="varc-preview">Balanced diagnosis · CAT-level · surprise theme</div>
-<div class="rc-lab-theme" id="rc-lab-theme">Marg will choose a fresh original theme after you start.</div>
-<div class="varc-actions">
-<button class="varc-btn-primary" onclick="createRCPassage()">Start my RC →</button>
-</div>
-<div style="text-align:center;">
-<button onclick="refreshArticle()" style="font-family:'DM Sans',sans-serif;font-size:11px;color:var(--text-dim);background:none;border:none;cursor:pointer;padding:4px;">↻ Show another theme</button>
-</div>
 </div>
 <section id="slash-tool-surface" aria-live="polite" hidden></section>
 <div id="messages"></div>
@@ -1365,69 +1125,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div id="hint">Press Enter to send · Shift+Enter for new line</div>
 </div>
 </div>
-<section id="mock-tab" class="tab-section destination-shell" aria-label="Mock Analysis">
-<div class="destination-header">
-<div><div class="destination-title">Mock Analysis</div><div class="destination-sub">Scores are the starting evidence—not the diagnosis.</div></div>
-<button class="section-more-btn" type="button" onclick="openAppMenu()" aria-label="Open more options">•••</button>
-</div>
-<div class="destination-content">
-<div class="destination-intro"><strong>Understand what happened in your mock</strong><span>Enter your VARC, DILR and QA scores, or upload a scorecard screenshot. Then tell Marg about your attempts, time and difficult moments. Scores alone cannot tell us the cause.</span><span class="feature-example">For example: “I spent 22 minutes on my first DILR set and couldn’t finish another.” Marg helps separate a difficult set from a decision about when to leave it.</span></div>
-<div class="mock-score-panel" id="mock-analysis-panel">
-<div class="mac-label">Your latest mock scores</div>
-<div class="mac-inputs">
-<div class="mac-input-group"><label for="mac-varc">VARC</label><input type="number" id="mac-varc" placeholder="e.g. 28" min="0" max="72"></div>
-<div class="mac-input-group"><label for="mac-dilr">DILR</label><input type="number" id="mac-dilr" placeholder="e.g. 18" min="0" max="60"></div>
-<div class="mac-input-group"><label for="mac-qa">QA</label><input type="number" id="mac-qa" placeholder="e.g. 22" min="0" max="60"></div>
-</div>
-<button class="mac-btn" type="button" onclick="submitMockScores()">Analyse my mock →</button>
-<button class="mock-secondary-action" type="button" onclick="openMockScorecardUpload()">I have a scorecard screenshot</button>
-</div>
-<section class="workspace-section" aria-labelledby="previous-mock-analyses-title">
-<div class="workspace-section-head">
-<div class="workspace-section-title" id="previous-mock-analyses-title">Previous Analyses</div>
-<div class="workspace-section-note">Open original chat</div>
-</div>
-<div class="mock-history-list" id="previous-mock-analyses">
-<div class="workspace-empty">No mock analyses yet.</div>
-</div>
-</section>
-</div>
-</section>
-<section id="sectionals-tab" class="tab-section destination-shell" aria-label="Sectional Tests">
-<div class="destination-header">
-<div><div class="destination-title">Sectional Tests</div><div class="destination-sub">Timed interfaces with navigation, submission and analysis.</div></div>
-<button class="section-more-btn" type="button" onclick="openAppMenu()" aria-label="Open more options">•••</button>
-</div>
-<div class="destination-content">
-<div class="destination-intro"><strong>Pressure-test one decision at a time</strong><span>Choose a VARC reading world, focused QA topic, or DILR family. Each card states how its answer key was checked.</span></div>
-<div class="sectional-groups">
-<div class="sectional-card">
-<div class="sectional-card-label">VARC</div><div class="sectional-card-title">Timed RC sectional</div>
-<div class="sectional-card-copy">1 embedded passage · 4 questions · timer and review. The stored key has not been independently checked.</div>
-<select class="sectional-select" id="home-varc-sectional-topic" aria-label="Choose VARC reading world">
-<option value="surprise">Surprise theme</option><option value="ideas">Ideas &amp; Philosophy</option><option value="science">Science &amp; Society</option><option value="economics">Economics &amp; Policy</option><option value="history">History &amp; Culture</option>
-</select>
-<button class="sectional-start" type="button" onclick="startSectionalFromHub('varc')">Start VARC test →</button>
-</div>
-<div class="sectional-card">
-<div class="sectional-card-label">QA</div><div class="sectional-card-title">Focused QA sectional</div>
-<div class="sectional-card-copy">10 solver-checked QA questions · 20 minutes · one selected topic. Local numeric solver, not an independent review.</div>
-<select class="sectional-select" id="home-qa-sectional-topic" aria-label="Choose QA sectional topic">
-<option>Percentages</option><option>Ratios &amp; Proportions</option><option>Time-Speed-Distance</option><option>Profit &amp; Loss</option><option>Linear Equations</option><option>Quadratic Equations</option><option>Functions &amp; Inequalities</option><option>Geometry (Triangles, Circles)</option><option>Number Systems</option><option>Probability</option>
-</select>
-<button class="sectional-start" type="button" onclick="startSectionalFromHub('qa')">Start QA test →</button>
-</div>
-<div class="sectional-card">
-<div class="sectional-card-label">DILR</div><div class="sectional-card-title">DILR sectional</div>
-<div class="sectional-card-copy">12 solver-checked DILR questions · 40 minutes. Local solver only. No published DILR bank is in this pilot.</div>
-<select class="sectional-select" id="home-dilr-sectional-topic" aria-label="Choose DILR sectional topic">
-<option>Arrangements &amp; Rankings</option><option>Scheduling &amp; Allocation</option><option>Distribution &amp; Grouping</option><option>Games &amp; Tournaments</option><option>Routes &amp; Networks</option><option>Tables, Charts &amp; DI Caselets</option><option>Mixed Set Selection</option>
-</select>
-<button class="sectional-start" type="button" onclick="startSectionalFromHub('dilr')">Start DILR test →</button>
-</div>
-</div>
-</div>
-</section>
 <section id="goals-tab" class="tab-section destination-shell" aria-label="My Goals">
 <div class="destination-header">
 <div><div class="destination-title">My Goals</div><div class="destination-sub">Each goal has its own tools and its own journey.</div></div>
@@ -1436,29 +1133,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div class="destination-content" id="goals-content"></div>
 </section>
 
-<div id="practice-tab" class="tab-section">
-<div class="practice-header">
-<div class="practice-header-top">
-<div class="practice-title">Daily Practice</div>
-<div style="display:flex;align-items:center;gap:9px;"><div class="practice-date" id="practice-date"></div><button class="section-more-btn" type="button" onclick="openAppMenu()" aria-label="Open more options">•••</button></div>
-</div>
-<div class="practice-tabs">
-<button class="ptab-btn active" onclick="switchPracticeTab('rc')" id="ptab-rc">📖 RC</button>
-<button class="ptab-btn" onclick="switchPracticeTab('dilr')" id="ptab-dilr">🧩 DILR</button>
-<button class="ptab-btn" onclick="switchPracticeTab('qa')" id="ptab-qa">🔢 QA</button>
-</div>
-<div class="practice-hub-actions" aria-label="Other practice modes">
-<button class="practice-hub-action" type="button" onclick="appMenuOpenVarc()">Today’s VARC</button>
-</div>
-<div class="practice-submit-note">Tap an option to submit your answer. Chat messages do not select an option in Practice.</div>
-</div>
-<div class="practice-content" id="practice-content">
-<div class="practice-loading" id="practice-loading">
-<div class="practice-spinner"></div>
-<div class="practice-loading-text">Practice is still loading. Your choices are unchanged. Wait here for the checked questions.</div>
-</div>
-</div>
-</div>
 <div id="progress-tab" class="tab-section">
 <div class="progress-header">
 <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;"><div><div class="progress-header-title">Your Progress</div><div class="progress-header-sub" id="progress-header-sub">Updated after each session</div></div><button class="section-more-btn" type="button" onclick="openAppMenu()" aria-label="Open more options">•••</button></div>
@@ -1469,10 +1143,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div class="stat-card">
 <div class="stat-value" id="stat-sessions">-</div>
 <div class="stat-label">Sessions</div>
-</div>
-<div class="stat-card">
-<div class="stat-value" id="stat-mocks">-</div>
-<div class="stat-label">Mocks tracked</div>
 </div>
 <div class="stat-card">
 <div class="stat-value" id="stat-streak">-</div>
@@ -1489,48 +1159,6 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 </div>
 <button class="marg-journey-cta" id="marg-journey-cta" type="button" onclick="runProgressNextDecision()">Start with Marg →</button>
 </section>
-<div class="referral-progress-card" id="referral-progress-card">
-<div class="referral-progress-title">Your challenge trail</div>
-<div class="referral-progress-copy">Successful means a friend actually answered—not merely opened the link.</div>
-<div class="referral-progress-stats">
-<div class="referral-progress-stat"><div class="referral-progress-value" id="referral-stat-created">0</div><div class="referral-progress-label">Friends reached</div></div>
-<div class="referral-progress-stat"><div class="referral-progress-value" id="referral-stat-opened">0</div><div class="referral-progress-label">Friends opened</div></div>
-<div class="referral-progress-stat"><div class="referral-progress-value" id="referral-stat-success">0</div><div class="referral-progress-label">Friends answered</div></div>
-</div>
-</div>
-<div class="chart-card" id="mock-chart-card">
-<div class="chart-title">Mock Score History</div>
-<div class="chart-area">
-<div class="chart-bars" id="chart-bars"></div>
-<div class="chart-labels" id="chart-labels"></div>
-</div>
-<div class="chart-legend">
-<div class="legend-item"><div class="legend-dot" style="background:var(--gold)"></div>VARC</div>
-<div class="legend-item"><div class="legend-dot" style="background:#4CAF7D"></div>DILR</div>
-<div class="legend-item"><div class="legend-dot" style="background:#6B8EFF"></div>QA</div>
-</div>
-</div>
-<div class="cognitive-card" id="cognitive-card">
-<div class="cognitive-title">Your Cognitive Profile</div>
-<div class="cognitive-section">
-<div class="cognitive-section-label">VARC Pattern</div>
-<div class="cognitive-pattern" id="varc-pattern-display">
-<span class="cognitive-empty">Marg is learning your VARC patterns — keep practising</span>
-</div>
-</div>
-<div class="cognitive-section">
-<div class="cognitive-section-label">DILR Pattern</div>
-<div class="cognitive-pattern" id="dilr-pattern-display">
-<span class="cognitive-empty">Marg is learning your DILR patterns — keep practising</span>
-</div>
-</div>
-<div class="cognitive-section">
-<div class="cognitive-section-label">QA Pattern</div>
-<div class="cognitive-pattern" id="qa-pattern-display">
-<span class="cognitive-empty">Marg is learning your QA patterns — keep practising</span>
-</div>
-</div>
-</div>
 <div class="mentor-card" id="weekly-mentor-card" style="display:none;">
 <div class="mentor-card-title">🎯 Marg's Weekly Assessment</div>
 <div class="mentor-card-body" id="weekly-mentor-body"></div>
@@ -1539,7 +1167,7 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div class="empty-state" id="progress-empty" style="display:none;">
 <div class="empty-state-icon">📊</div>
 <div class="empty-state-title">Progress tracking starts here</div>
-<div class="empty-state-body">Give your first mock analysis and start daily practice. Marg will track your improvement every week.</div>
+<div class="empty-state-body">Talk to Marg about what you are working on. It will track what you try and what happens each week.</div>
 </div>
 </div>
 </div>
@@ -1573,7 +1201,8 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <div class="sidebar-chat-list mobile-chat-list" id="mobile-chat-list" aria-label="Previous chats"></div>
 </div>
 <div class="app-menu-account">
-<button class="app-menu-item" type="button" onclick="window.location.href='/privacy'"><span class="app-menu-item-icon">⚙</span>Account &amp; privacy</button>
+<button class="app-menu-item" type="button" onclick="openMargSettings()"><span class="app-menu-item-icon">⚙</span>Settings</button>
+<button class="app-menu-item" type="button" onclick="window.location.href='/privacy'"><span class="app-menu-item-icon">🔒</span>Account &amp; privacy</button>
 <button class="app-menu-item" type="button" onclick="appMenuFeedback()"><span class="app-menu-item-icon">💬</span>Send feedback</button>
 <button class="app-menu-item danger" type="button" onclick="closeAppMenu();logout()"><span class="app-menu-item-icon">↪</span>Sign out</button>
 <button class="app-menu-item" type="button" onclick="closeAppMenu();logoutAndClearDevice()"><span class="app-menu-item-icon">🧹</span>Sign out and clear this device</button>
@@ -1585,6 +1214,18 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#C9A84C;text-decorati
 <section class="memory-control-panel" role="dialog" aria-modal="true" aria-labelledby="memory-control-title">
 <div class="app-menu-head"><div><div id="memory-control-title" class="memory-control-title">What MARG understands about you</div><div class="memory-control-sub">Review the background, goals, preferences and constraints Marg may use. You can correct, scope, export or delete each item.</div></div><button class="app-menu-close" type="button" onclick="closeMargMemoryControls()" aria-label="Close memory controls">×</button></div>
 <div id="memory-control-content"></div><div id="memory-control-status" class="memory-control-status" role="status"></div>
+</section></div>
+<div id="settings-backdrop" class="memory-control-backdrop" aria-hidden="true" onclick="if(event.target===this)closeMargSettings()">
+<section class="memory-control-panel settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+<div class="app-menu-head"><div><div id="settings-title" class="memory-control-title">Settings</div><div class="memory-control-sub">Your account, what Marg remembers, and your data.</div></div><button id="settings-close" class="app-menu-close" type="button" onclick="closeMargSettings()" aria-label="Close settings">×</button></div>
+<div class="settings-account"><div class="settings-label">Signed in as</div><div id="settings-account" class="settings-value">Not signed in</div></div>
+<div class="app-menu-items settings-actions">
+<button id="settings-memory" class="app-menu-item" type="button" onclick="openMargMemoryFromSettings()"><span class="app-menu-item-icon">🧠</span>What Marg remembers about you</button>
+<button class="app-menu-item" type="button" onclick="window.location.href='/privacy'"><span class="app-menu-item-icon">🔒</span>Privacy policy and your data</button>
+<button class="app-menu-item" type="button" onclick="closeMargSettings();appMenuFeedback()"><span class="app-menu-item-icon">💬</span>Send feedback</button>
+<button class="app-menu-item danger" type="button" onclick="closeMargSettings();logout()"><span class="app-menu-item-icon">↪</span>Sign out</button>
+<button class="app-menu-item" type="button" onclick="closeMargSettings();logoutAndClearDevice()"><span class="app-menu-item-icon">🧹</span>Sign out and clear this device</button>
+</div>
 </section></div>
 
 <div id="adult-gate-backdrop" class="adult-gate-backdrop" aria-hidden="true">

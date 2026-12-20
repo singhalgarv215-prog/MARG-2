@@ -25,7 +25,7 @@ const progressTab = html.slice(html.indexOf('id="progress-tab"'), html.indexOf('
 
 check('N1 the journey view is switched on as shipped', /var BETA_JOURNEY_LOG = true;/.test(app));
 check('N2 the Progress screen has a journey host above the older cards', progressTab.indexOf('id="journey-log"') !== -1 && progressTab.indexOf('id="journey-log"') < progressTab.indexOf('id="progress-stats"'));
-check('N3 the older stat cards, mock chart and journey card are all still in the markup', ['id="progress-stats"', 'id="stat-sessions"', 'id="mock-chart-card"', 'id="chart-bars"', 'id="marg-journey-card"', 'id="marg-journey-steps"'].every((needle) => progressTab.includes(needle)));
+check('N3 the older stat cards and journey card are still in the markup (the mock chart was removed with the CAT features)', ['id="progress-stats"', 'id="stat-sessions"', 'id="marg-journey-card"', 'id="marg-journey-steps"'].every((needle) => progressTab.includes(needle)));
 check('N4 with the view on, the older stat cards, mock chart, journey card and its own empty message are hidden (the challenge trail and cognitive profile stay)', /journey-log-on \.progress-stats,#progress-tab\.journey-log-on #mock-chart-card,#progress-tab\.journey-log-on #marg-journey-card,#progress-tab\.journey-log-on #progress-empty\{display:none!important\}/.test(css) && !/journey-log-on[^{]*(?:referral-progress-card|cognitive-card)/.test(css));
 check('N5 every font size in the journey styles is 15px or larger', sizes.length >= 10 && sizes.every((size) => size >= 15), JSON.stringify(sizes));
 check('N6 nothing in the journey styles is a fixed width that could overflow a phone, and long words wrap', !/[^-]width:\d{3,}px/.test(css) && /overflow-wrap:anywhere/.test(css));
