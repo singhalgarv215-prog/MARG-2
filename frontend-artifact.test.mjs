@@ -82,10 +82,6 @@ test('every declarative browser asset reference resolves inside the artifact', (
   }
   for (const reference of references) assert.ok(files.includes(reference), 'missing ' + reference);
 
-  const bank = JSON.parse(fs.readFileSync(path.join(output, 'data/cat-pyq/manifest.json'), 'utf8'));
-  for (const paper of bank.papers || []) {
-    assert.ok(files.includes('data/cat-pyq/' + paper.asset), 'missing CAT bank asset ' + paper.asset);
-  }
 });
 
 test('production CSP applies to every path without a host exclusion', () => {
@@ -153,7 +149,7 @@ test('the scripts changed in the Canvas, data, files and image work carry the ne
   for (const [file, version] of [['marg-extract.js', '20261218-data2'], ['marg-data.js', '20261218-data2'], ['marg-files.js', '20261218-files2'], ['marg-canvas.js', '20261218-canvas5'], ['marg-image.js', '20261218-image3'], ['landing-bootstrap.js', '20261218-general3']]) {
     assert.ok(html.includes('/' + file + '?v=' + version), file + ' must be loaded as v=' + version);
   }
-  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261218-neutral1'"), 'the app bundle must be loaded as v=20261218-neutral1');
+  assert.ok(fs.readFileSync(path.join(root, 'landing-bootstrap.js'), 'utf8').includes("'/marg-app.js?v=20261220-nocat1'"), 'the app bundle must be loaded as v=20261220-nocat1');
 });
 test('the worker-only image route file is never shipped to the browser', () => {
   assert.ok(!manifest.files.includes('marg-image-worker.mjs') && !(manifest.requiredRuntimeAssets || []).includes('marg-image-worker.mjs'));

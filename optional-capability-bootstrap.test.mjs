@@ -194,8 +194,7 @@ await test('actual application harness starts with all three optional globals ab
     'marg-follow-through.js', 'marg-memory.js', 'marg-memory-client.js', 'marg-memory-supabase.js',
     'marg-knowledge.js', 'marg-knowledge-client.js', 'marg-response-verifier.js',
     'chat-topics.js', 'study-context.js', 'question-library.js', 'marg-training.js', 'slash-tools.js',
-    'time-mock-blueprints.js', 'cloudflare-worker.js', 'qa-engine.js', 'dilr-engine.js',
-    'cat-bank-verification.js', 'marg-app.js'
+    'cloudflare-worker.js', 'marg-app.js'
   ].join(',');
   const run = spawnSync(process.execPath, ['scripts/run-marg-tests.cjs', 'runConversationEndingTests'], {
     cwd:root,

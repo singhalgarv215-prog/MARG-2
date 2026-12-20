@@ -10,9 +10,7 @@
     "marg-community-landing.html",
     "manifest.webmanifest",
     "pilot-ui.css",
-    "cat-bank-verification.js",
     "chat-topics.js",
-    "dilr-engine.js",
     "landing-bootstrap.js",
     "marg-app.js",
     "marg-env.js",
@@ -27,7 +25,6 @@
     "marg-user-controls.js",
     "marg-observability.js",
     "marg-adult-gate.js",
-    "marg-cat-loader.js",
     "marg-knowledge.js",
     "marg-knowledge-client.js",
     "marg-library.js",
@@ -50,22 +47,15 @@
     "marg-thread-context.js",
     "marg-session.js",
     "marg-training.js",
-    "qa-engine.js",
     "question-library.js",
     "slash-tools.js",
     "study-context.js",
-    "sw.js",
-    "time-mock-blueprints.js",
-    "data/cat-pyq/manifest.json"
+    "sw.js"
   ],
   "trees": [
     {
       "source": "join",
       "extensions": [".html"]
-    },
-    {
-      "source": "data/cat-pyq/papers",
-      "extensions": [".json"]
     }
   ],
   "requiredRuntimeAssets": [
@@ -89,7 +79,6 @@
     "marg-user-controls.js",
     "marg-observability.js",
     "marg-adult-gate.js",
-    "marg-cat-loader.js",
     "marg-knowledge.js",
     "marg-knowledge-client.js",
     "marg-library.js",

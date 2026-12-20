@@ -68,7 +68,7 @@ function openTab(name) {
   sb.MARG_ENV = { name: 'staging', supabaseUrl: 'https://hmgdzkszzuaivyqeeitu.supabase.co', anonKey: 'anon-for-test', workerUrl: 'https://staging-model-stub.invalid/' };
   vm.createContext(sb);
   sb.window = sb; sb.self = sb; sb.globalThis = sb;
-  for (const f of ['marg-goals.js', 'marg-goals-write.js', 'chat-topics.js', 'study-context.js', 'question-library.js', 'marg-training.js', 'slash-tools.js', 'time-mock-blueprints.js', 'qa-engine.js', 'dilr-engine.js', 'cat-bank-verification.js', 'marg-app.js']) {
+  for (const f of ['marg-goals.js', 'marg-goals-write.js', 'chat-topics.js', 'study-context.js', 'question-library.js', 'marg-training.js', 'slash-tools.js', 'marg-app.js']) {
     const full = path.join(root, f);
     if (fs.existsSync(full)) vm.runInContext(fs.readFileSync(full, 'utf8'), sb, { filename: f });
   }

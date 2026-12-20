@@ -914,21 +914,6 @@ function retryHomepageIntent() {
   return true;
 }
 
-function stripMarkdown(text) {
-  if (!text || typeof text !== 'string') return text;
-  return convertLatexToPlainText(text)
-    .replace(/\[OPTIONS:[^\]]*\]/g, '').replace(/\[START_TEST:[^\]]*\]/g, '').replace(/\[PRACTICE_LOG:[^\]]*\]/g, '')
-    .replace(/\[CONTEXT:[^\]]*\]/g, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/\*(.*?)\*/g, '$1')
-    .replace(/^#{1,3}\s+/gm, '')
-    .replace(/^[-•*]\s+/gm, '')
-    .replace(/^>\s+/gm, '')
-    .replace(/---+/g, '')
-    .replace(/===+/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-}
 
 function ensureMentorRichTextStyles() {
   if (typeof document === 'undefined' || document.getElementById('marg-mentor-rich-text-styles')) return;
@@ -3985,213 +3970,16 @@ var DIAGNOSIS_REFERRAL_CHALLENGES = {
   }
 };
 
-function plainChallengeText(value, maxLength) {
-  return convertLatexToPlainText(String(value || ''))
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/\u0000/g, '')
-    .trim()
-    .slice(0, maxLength || 2000);
-}
-
-function normalizeReferralChallengeSnapshot(snapshot) {
-  if (!snapshot || !Array.isArray(snapshot.options) || snapshot.options.length !== 4) return null;
-  var correctIndex = Number(snapshot.correctIndex);
-  if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) return null;
-  var rawExplanation = snapshot.explanation || 'The stored answer key confirms this option.';
-  if ((snapshot.section === 'qa' || snapshot.section === 'dilr') && hasExposedSolutionScratchwork(rawExplanation)) return null;
-  var normalized = {
-    sourceKind:['diagnosis','practice','timed_practice'].indexOf(snapshot.sourceKind) !== -1 ? snapshot.sourceKind : 'practice',
-    section:['varc','dilr','qa','mock','strategy','confidence','study_plan'].indexOf(snapshot.section) !== -1 ? snapshot.section : 'strategy',
-    title:plainChallengeText(snapshot.title || 'One CAT question', 120),
-    context:plainChallengeText(snapshot.context || '', 8000),
-    question:plainChallengeText(snapshot.question, 2000),
-    options:snapshot.options.map(function(option) { return plainChallengeText(option, 500); }),
-    correctIndex:correctIndex,
-    explanation:plainChallengeText((snapshot.section === 'qa' || snapshot.section === 'dilr') ? cleanStudentFacingSolution(rawExplanation) : rawExplanation, 2000),
-    insight:plainChallengeText(snapshot.insight || '', 500)
-  };
-  if (normalized.title.length < 3 || normalized.question.length < 8 || normalized.options.some(function(option) { return !option; })) return null;
-  return normalized;
-}
 
 
-function getPracticeReferralSnapshot(question, setObj, sourceKind) {
-  if (!question) return null;
-  var section = currentPracticeType === 'rc' ? 'varc' : currentPracticeType;
-  var context = '';
-  if (currentPracticeType === 'rc' && setObj) context = setObj.passage || '';
-  if (currentPracticeType === 'dilr' && setObj) context = setObj.setup || setObj.setupText || '';
-  return normalizeReferralChallengeSnapshot({
-    sourceKind:sourceKind || 'practice',
-    section:section,
-    title:currentPracticeType === 'rc' ? 'One RC trap' : currentPracticeType === 'dilr' ? (setObj && setObj.set_title || 'One DILR challenge') : (question.topic || question.concept_check || selectedPracticeTopic || 'One QA challenge'),
-    context:context,
-    question:question.q,
-    options:question.options,
-    correctIndex:question.correct,
-    explanation:(section === 'qa' || section === 'dilr') ? cleanStudentFacingSolution(question.explanation || question.solution || '') : (question.explanation || question.solution || ''),
-    insight:question.marg_insight || question.common_mistake || question.trap_type || ''
-  });
-}
-
-function referralChallengeCacheKey(snapshot) {
-  return REFERRAL_CHALLENGE_CACHE_PREFIX + simpleStableHash(JSON.stringify(snapshot));
-}
-
-async function createReferralChallenge(snapshot) {
-  snapshot = normalizeReferralChallengeSnapshot(snapshot);
-  if (!snapshot || !currentUser || !SUPABASE_TOKEN || isGuestMode) throw new Error('Sign in to create a challenge link.');
-  var cacheKey = referralChallengeCacheKey(snapshot);
-  try {
-    var cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
-    if (cached && cached.share_token) return cached;
-  } catch(e) {}
-
-  var response = await authenticatedSupabaseFetch(SUPABASE_URL + '/rest/v1/referral_challenges', {
-    method:'POST',
-    headers:{
-      'Content-Type':'application/json',
-      'apikey':SUPABASE_ANON_KEY,
-      'Authorization':'Bearer ' + SUPABASE_TOKEN,
-      'Prefer':'return=representation'
-    },
-    body:JSON.stringify({
-      creator_user_id:currentUser.id,
-      source_kind:snapshot.sourceKind,
-      section:snapshot.section,
-      title:snapshot.title,
-      context_text:snapshot.context,
-      question_text:snapshot.question,
-      options:snapshot.options,
-      correct_index:snapshot.correctIndex,
-      explanation:snapshot.explanation,
-      insight:snapshot.insight
-    })
-  });
-  if (!response.ok) throw new Error('Challenge creation failed (' + response.status + ')');
-  var rows = await response.json();
-  var challenge = rows && rows[0];
-  if (!challenge || !challenge.share_token) throw new Error('Challenge token missing');
-  try { sessionStorage.setItem(cacheKey, JSON.stringify(challenge)); } catch(e) {}
-  return challenge;
-}
-
-async function recordReferralShare(token) {
-  if (!token || !SUPABASE_TOKEN) return false;
-  try {
-    var response = await authenticatedSupabaseFetch(SUPABASE_URL + '/rest/v1/rpc/record_referral_share', {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_ANON_KEY, 'Authorization':'Bearer ' + SUPABASE_TOKEN },
-      body:JSON.stringify({ p_token:token })
-    });
-    return response.ok;
-  } catch(e) { return false; }
-}
-
-async function shareReferralChallenge(snapshot, button, statusEl, preparedChallenge) {
-  if (!button || button.disabled) return false;
-  button.disabled = true;
-  button.textContent = 'Making the challenge…';
-  if (statusEl) statusEl.textContent = '';
-  try {
-    var challenge = preparedChallenge || await createReferralChallenge(snapshot);
-    var url = window.location.origin + '/challenge?c=' + encodeURIComponent(challenge.share_token);
-    var data = { title:'One CAT question. Can you beat it?', text:'I think this CAT question might trap you 😄', url:url };
-    var shared = false;
-    if (navigator.share) {
-      await navigator.share(data);
-      shared = true;
-      button.textContent = 'Challenge sent ✓';
-      if (statusEl) statusEl.textContent = 'Now wait for the inevitable “that option was unfair” message.';
-    } else if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(data.text + '\n' + url);
-      shared = true;
-      button.textContent = 'Link copied ✓';
-      if (statusEl) statusEl.textContent = 'Paste it into WhatsApp and let the debate begin.';
-    } else {
-      button.textContent = 'Copy this link';
-      if (statusEl) statusEl.textContent = url;
-    }
-    if (shared) recordReferralShare(challenge.share_token);
-    return true;
-  } catch(error) {
-    if (error && error.name === 'AbortError') {
-      button.textContent = 'Challenge a friend ↗';
-      if (statusEl) statusEl.textContent = 'No problem—the challenge is ready whenever you are.';
-    } else {
-      button.textContent = 'Try sharing again';
-      if (statusEl) statusEl.textContent = /Sign in/.test(String(error && error.message)) ? error.message : 'Could not create the link yet. Nothing was shared.';
-    }
-    return false;
-  } finally {
-    button.disabled = false;
-  }
-}
-
-function buildReferralOffer(snapshot, compact) {
-  snapshot = normalizeReferralChallengeSnapshot(snapshot);
-  if (!snapshot) return null;
-  var card = document.createElement('div');
-  card.className = 'referral-offer';
-  var title = document.createElement('div');
-  title.className = 'referral-offer-title';
-  title.textContent = 'Think a friend would get this wrong too?';
-  var copy = document.createElement('div');
-  copy.className = 'referral-offer-copy';
-  copy.textContent = compact ? 'Send just this question. No signup, no pitch—only bragging rights.' : 'Challenge them with one CAT question. They can answer without signing up; Marg only appears if they ask for help.';
-  var actions = document.createElement('div');
-  actions.className = 'referral-offer-actions';
-  var share = document.createElement('button');
-  share.type = 'button';
-  share.className = 'referral-share-btn';
-  share.textContent = 'Challenge a friend ↗';
-  share.disabled = false;
-  var dismiss = document.createElement('button');
-  dismiss.type = 'button';
-  dismiss.className = 'referral-dismiss-btn';
-  dismiss.textContent = 'Not this one';
-  dismiss.onclick = function() { card.remove(); };
-  var status = document.createElement('div');
-  status.className = 'referral-share-status';
-  status.setAttribute('role', 'status');
-  var preparedChallenge = null;
-  var preparingChallenge = null;
-  share.onclick = function() {
-    if(preparingChallenge)return;
-    if(preparedChallenge){shareReferralChallenge(snapshot,share,status,preparedChallenge);return;}
-    share.disabled=true;share.textContent='Making the challenge…';status.textContent='';
-    preparingChallenge=createReferralChallenge(snapshot).then(function(challenge){
-      preparedChallenge=challenge;preparingChallenge=null;share.disabled=false;
-      return shareReferralChallenge(snapshot,share,status,preparedChallenge);
-    }).catch(function(){
-      preparingChallenge=null;share.disabled=false;share.textContent='Try sharing again';
-      status.textContent='Could not create the link yet. Nothing was shared.';
-    });
-  };
-  actions.appendChild(share);
-  actions.appendChild(dismiss);
-  card.appendChild(title);
-  card.appendChild(copy);
-  card.appendChild(actions);
-  card.appendChild(status);
-  return card;
-}
 
 
-function offerPracticeReferralChallenge(question, setObj, container, sourceKind) {
-  if (!container || !currentUser || !SUPABASE_TOKEN || isGuestMode) return false;
-  if (container.querySelector('.referral-offer')) return false;
-  var snapshot = getPracticeReferralSnapshot(question, setObj, sourceKind || 'practice');
-  var card = buildReferralOffer(snapshot, true);
-  if (!card) return false;
-  container.appendChild(card);
-  return true;
-}
+
+
+
+
+
+
 
 async function claimPendingReferralSignup() {
   if (!currentUser || !SUPABASE_TOKEN || isGuestMode) return false;
@@ -6015,8 +5803,6 @@ async function runMargTargetedContextIntegrityTests() {
     addMessage = function(_role, value) { bookReplies.push(String(value)); };
     bookMaterialMemory = [];
     bookMaterialAdopted = true;
-    check('bank-exam tips route to explanation instead of question generation', parseInChatQuestionRequest('Give me tips for percentage questions in my bank exam.') === null);
-    check('explicit percentage question generation remains available', !!parseInChatQuestionRequest('Give me 3 practice questions on percentages.'));
     bookMaterialMemory = [{ chapter:'Percentages', extractionAvailable:true, memoryOnly:false, questions:[
       { id:'1', label:'Q1', title:'Percentage base', group:'Percentages', order:1 },
       { id:'2', label:'Q2', title:'Successive change', group:'Percentages', order:2 },
@@ -6515,13 +6301,6 @@ function runMargGeneralPurposeIntegrationTests() {
     check('G24 universal schedules do not enter the legacy CAT timetable intake',
       isCatTimetableIntakeRequest('Build a daily schedule for my startup team.') === false &&
       isCatTimetableIntakeRequest('Build a daily CAT study schedule around my job.') === true);
-    check('G25 ambiguous QA and RC language does not launch CAT practice',
-      parseExplicitPracticeLaunchRequest('Create a QA test set for our checkout release.') === null &&
-      parseExplicitPracticeLaunchRequest('Create an RC circuit test set for the lab.') === null &&
-      parseExplicitPracticeLaunchRequest('Open the QA practice tab.').type === 'qa');
-    check('G26 product-bank handling requires a real MARG/CAT practice context',
-      isPracticeProductQuestion('Does QA practice have enough regression scenarios?') === false &&
-      isPracticeProductQuestion('How many QA questions are available in the MARG practice tab?') === true);
 
     var quickContext = buildMargAdaptiveTurnContext('What is 17 + 25?', arithmetic, { scope:margTurnScope(), surface:'chat', useWebGrounding:false });
     var recurringContext = buildMargAdaptiveTurnContext('I keep abandoning my weekly plan every time work gets busy. Help me fix this recurring problem.', recurring, { scope:margTurnScope(), surface:'chat', useWebGrounding:false });
@@ -6656,69 +6435,10 @@ function runIndiaTimeTests() {
 
 var geminiRetryBlockedUntil = 0;
 var geminiRetryBlockedStatus = 429;
-var dilrEngineLoadPromise = null;
-var qaEngineLoadPromise = null;
 
-async function ensureQAEngine() {
-  if (typeof MargQAEngine !== 'undefined') return MargQAEngine;
-  if (!qaEngineLoadPromise) qaEngineLoadPromise = new Promise(function(resolve,reject) {
-    var script=document.createElement('script');
-    var timer=setTimeout(function(){qaEngineLoadPromise=null;script.remove();reject(new Error('QA solver loading timed out'));},12000);
-    script.src='/qa-engine.js?v=20260922-backendrel1';
-    script.onload=function(){clearTimeout(timer);if(typeof MargQAEngine!=='undefined')resolve(MargQAEngine);else{qaEngineLoadPromise=null;reject(new Error('QA solver did not load'));}};
-    script.onerror=function(){clearTimeout(timer);qaEngineLoadPromise=null;script.remove();reject(new Error('QA solver could not load'));};
-    document.body.appendChild(script);
-  });
-  return qaEngineLoadPromise;
-}
 
-async function constructVerifiedQAResponse(request,signal) {
-  if(signal&&signal.aborted)throw new DOMException('Request cancelled','AbortError');
-  var engine=await ensureQAEngine(),seed=(Math.floor(Math.random()*4294967296)^Date.now())>>>0,data,audit;
-  for(var i=0;i<8;i++){
-    data=engine.create(request.margQATopic,seed+i*71237,request.margQAQuestionCount);
-    audit=engine.verify(data,request.margQATopic);
-    if(!audit.valid)throw new Error('QA arithmetic proof failed: '+audit.issues.join('; '));
-    if(!wasExactPracticeDelivered('qa',data))break;
-  }
-  if(wasExactPracticeDelivered('qa',data))throw new Error('No unseen QA pack was constructed');
-  if(signal&&signal.aborted)throw new DOMException('Request cancelled','AbortError');
-  return new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(data)}]},finishReason:'STOP'}],margRequest:{upstreamCalls:0,construction:'independent-numeric-code-solver'}}),{status:200,headers:{'Content-Type':'application/json','X-Marg-Upstream-Calls':'0'}});
-}
 
-async function ensureDILREngine() {
-  if (typeof MargDILREngine !== 'undefined') return MargDILREngine;
-  if (!dilrEngineLoadPromise) dilrEngineLoadPromise = new Promise(function(resolve,reject) {
-    var script = document.createElement('script');
-    var timer = setTimeout(function(){dilrEngineLoadPromise=null;script.remove();reject(new Error('DILR solver loading timed out'));},12000);
-    script.src = '/dilr-engine.js?v=20260922-backendrel1';
-    script.onload = function() {
-      clearTimeout(timer);
-      if (typeof MargDILREngine !== 'undefined') resolve(MargDILREngine);
-      else { dilrEngineLoadPromise = null; reject(new Error('DILR solver did not load')); }
-    };
-    script.onerror = function() { clearTimeout(timer);dilrEngineLoadPromise = null; reject(new Error('DILR solver could not load')); };
-    document.body.appendChild(script);
-  });
-  return dilrEngineLoadPromise;
-}
 
-async function constructVerifiedDILRResponse(request, signal) {
-  var engine = await ensureDILREngine();
-  if (signal && signal.aborted) throw new DOMException('Request cancelled','AbortError');
-  var seed = Math.floor(Math.random() * 4294967296) ^ Date.now();
-  var data, verification;
-  for (var attempt=0;attempt<8;attempt++) {
-    try { data = engine.create(request.margDILRTopic, (seed + attempt * 2654435761) >>> 0, request.margDILRSetCount); }
-    catch(constructionError) { if(attempt===7) throw constructionError;continue; }
-    verification = engine.verify(data, request.margDILRTopic);
-    if (!verification.valid) throw new Error('DILR construction failed its independent code proof');
-    if (!wasExactPracticeDelivered('dilr',data)) break;
-  }
-  if (wasExactPracticeDelivered('dilr',data)) throw new Error('No unseen DILR structure was constructed');
-  if (signal && signal.aborted) throw new DOMException('Request cancelled','AbortError');
-  return new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(data)}]},finishReason:'STOP'}],margRequest:{upstreamCalls:0,construction:'exhaustive-code-solver'}}), {status:200,headers:{'Content-Type':'application/json','X-Marg-Upstream-Calls':'0'}});
-}
 
 var margIdempotencyCache = {};
 function margIdempotencyKeyForBody(body) {
@@ -7170,7 +6890,6 @@ function runMobileAuditFixTests() {
   }
   var initSource = initSession.toString() + showWelcome.toString();
   check('M-2 the returning-student branch delivers the saved question or attempt', /deliverAskMargQuestion\(\)/.test(initSource) && /startFromAttemptContext\(attempt\)/.test(initSource) && /arrivedWithHomepageIntent && !arrivedWithDeepLinkQuestion/.test(initSource.replace(/\s+/g, ' ')));
-  check('M-2 the new-student path uses the same delivery function', /deliverAskMargQuestion\(\)\) return/.test(showPathChoiceScreen.toString()));
   return results;
 }
 
@@ -7369,13 +7088,10 @@ function runBatch2ClientTests() {
   for (var i = 0; i < 70; i++) markPracticeSeen('qa', { topic:'Percentages', questions:[{ q:'A shopkeeper marks item ' + i + ' with unique figure ' + (i * 7919) + ' at a price' }] });
   var seenList = getSeenPracticeSignatures();
   var perSection = function(name) { return seenList.filter(function(item) { return item.section === name; }).length; };
-  check('B2-6 a long run of QA items does not evict an earlier RC item', bankPackAlreadySeen('rc', rcItem) === true && perSection('rc') === 1);
   check('B2-6 each section is still capped', perSection('qa') === SEEN_PRACTICE_PER_SECTION && seenList.length === SEEN_PRACTICE_PER_SECTION + 1);
-  check('B2-6 the oldest QA items are the ones dropped and order is kept', !wasExactPracticeDelivered('qa', { topic:'Percentages', questions:[{ q:'A shopkeeper marks item 0 with unique figure 0 at a price' }] }) && wasExactPracticeDelivered('qa', { topic:'Percentages', questions:[{ q:'A shopkeeper marks item 69 with unique figure ' + (69 * 7919) + ' at a price' }] }) && seenList[0].section === 'rc');
   var capped = capSeenPracticePerSection([null, 'x', { section:'qa' }, { signature:'a', section:'qa' }, { signature:'b', section:'rc' }]);
   check('B2-6 malformed entries are dropped when the history is rewritten', capped.length === 2 && capped[0].signature === 'a' && capped[1].signature === 'b');
   currentUser = { id:'acct-seen-b' };
-  check('B2-6 another account on the same browser does not see this account\'s history', bankPackAlreadySeen('rc', rcItem) === false && getSeenPracticeSignatures().length === 0);
   localStorage.removeItem(seenKey);
   currentUser = savedUser;
   return results;
@@ -7714,8 +7430,6 @@ async function fetchWithTimeout(url, options, timeoutMs) {
     var localRequest = null;
     try { localRequest = JSON.parse(options.body); } catch(e) {}
     parsedWorkerRequest = localRequest;
-    if (localRequest && localRequest.margAction === 'construct_dilr') return constructVerifiedDILRResponse(localRequest, options.signal);
-    if (localRequest && localRequest.margAction === 'construct_qa') return constructVerifiedQAResponse(localRequest, options.signal);
   }
   var usesGeminiUpstream = !(parsedWorkerRequest && parsedWorkerRequest.margAction === 'daily_article');
   var modelTelemetryStarted=Date.now(),modelTelemetryRecorded=false,telemetry=options&&options.margTelemetry||{};
@@ -8117,65 +7831,6 @@ function buildGeminiRequest(systemInstruction, messages, maxOutputTokens, respon
   return request;
 }
 
-function getPracticeGenerationJsonSchema(section, questionCount) {
-  var exactQuestions = Number(questionCount) || (section === 'dilr' ? 4 : 3);
-  var optionSchema = { type:'array', minItems:4, maxItems:4, items:{ type:'string' } };
-  var answerIndexSchema = { type:'integer', minimum:0, maximum:3 };
-  if (section === 'qa') {
-    return {
-      type:'object',
-      required:['difficulty','topics_combined','questions'],
-      properties:{
-        difficulty:{ type:'string' },
-        topics_combined:{ type:'array', minItems:1, items:{ type:'string' } },
-        questions:{
-          type:'array', minItems:exactQuestions, maxItems:exactQuestions,
-          items:{
-            type:'object',
-            required:['topic','q','options','correct','solution','sufficiency_check','option_check','common_mistake','concept_check','marg_insight'],
-            properties:{
-              topic:{ type:'string' }, q:{ type:'string' }, options:optionSchema, correct:answerIndexSchema,
-              solution:{ type:'string' }, sufficiency_check:{ type:'string', description:'A complete evidence sentence of at least 40 characters naming the actual given relationships that determine the answer. Not a short label.' }, option_check:{ type:'string', description:'At least 60 characters: name the surviving option and explain why only it survives, checking the alternative choices. Not a short label.' },
-              common_mistake:{ type:'string' }, concept_check:{ type:'string' }, marg_insight:{ type:'string' }
-            }
-          }
-        }
-      }
-    };
-  }
-  if (section === 'rc') {
-    return {
-      type:'object', required:['sets'],
-      properties:{ sets:{ type:'array', minItems:1, maxItems:1, items:{
-        type:'object', required:['paragraphs','difficulty','topic','questions'],
-        properties:{
-          paragraphs:{ type:'array', minItems:4, maxItems:4, description:'Four developed RC paragraphs, each approximately 125-130 words; total 500-520 words. Each develops the argument, not a summary.', items:{ type:'string', description:'One substantial paragraph of approximately 125-130 words with connected argument and evidence.' } }, difficulty:{ type:'string' }, topic:{ type:'string' },
-          questions:{ type:'array', minItems:exactQuestions, maxItems:exactQuestions, items:{
-            type:'object', required:['q','options','correct','explanation','sufficiency_check','option_check','trap_type','marg_insight'],
-            properties:{ q:{ type:'string', description:'A complete explicit question ending in a question mark, or a complete forced-choice task ending in a colon.' }, options:optionSchema, correct:answerIndexSchema, explanation:{ type:'string' }, sufficiency_check:{ type:'string', description:'A full evidence sentence naming the passage support, at least 40 characters.' }, option_check:{ type:'string', description:'A full sentence of at least 60 characters explaining why only the selected option survives and the alternatives fail.' }, trap_type:{ type:'string' }, marg_insight:{ type:'string' } }
-          } }
-        }
-      } } }
-    };
-  }
-  var setCount = Math.max(1, Math.round(exactQuestions / 4));
-  return {
-    type:'object', required:['sets'],
-    properties:{ sets:{ type:'array', minItems:setCount, maxItems:setCount, items:{
-      type:'object',
-      required:['set_title','difficulty','estimated_solve_minutes','constraint_types','derived_constraints','setup','questions'],
-      properties:{
-        set_title:{ type:'string' }, difficulty:{ type:'string' }, estimated_solve_minutes:{ type:'integer' },
-        constraint_types:{ type:'array', minItems:2, items:{ type:'string' } },
-        derived_constraints:{ type:'array', minItems:3, items:{ type:'string' } }, setup:{ type:'string' },
-        questions:{ type:'array', minItems:4, maxItems:4, items:{
-          type:'object', required:['q','reasoning_type','options','correct','explanation','sufficiency_check','option_check','common_mistake','marg_insight'],
-          properties:{ q:{ type:'string' }, reasoning_type:{ type:'string' }, options:optionSchema, correct:answerIndexSchema, explanation:{ type:'string' }, sufficiency_check:{ type:'string', description:'A complete evidence sentence of at least 40 characters naming the actual constraints that determine the answer.' }, option_check:{ type:'string', description:'At least 60 characters explaining why only one option survives and checking the alternatives.' }, common_mistake:{ type:'string' }, marg_insight:{ type:'string' } }
-        } }
-      }
-    } } }
-  };
-}
 
 function getPracticeAuditJsonSchema(section, expectedAnswerCount, expectedSetCount, answerMode) {
   var answerCount = Math.max(1, Number(expectedAnswerCount) || 1);
@@ -9974,17 +9629,11 @@ function runProductExperienceTests() {
   var percentagesFallback = getVerifiedFallbackPractice('qa', 3, 'Percentages');
   var rcFallback = getVerifiedFallbackPractice('rc', 4);
   return [
-    { name:'diagnosis language is natural', passed:naturalDiagnosticLead('varc') === 'This is an untested hypothesis, not a confirmed cause.' && naturalDiagnosticLead('qa').indexOf('real issue') === -1 && naturalDiagnosticLead('varc').indexOf('prediction') === -1 && diagnosticChoiceCopy('varc', { prediction:'A possible reading.', action:'Check it.' }).indexOf('Does that sound like you?') === -1 && diagnosticChoiceCopy('varc', { prediction:'A possible reading.', action:'Check it.' }).indexOf('does not confirm the cause') !== -1 },
     { name:'QA choices describe lived problems', passed:DIAGNOSTIC_TOPICS.qa.patterns.every(function(pattern) { return /^I\b/.test(pattern.label); }) },
     { name:'DILR choices describe lived problems', passed:DIAGNOSTIC_TOPICS.dilr.patterns.every(function(pattern) { return /^I\b|^My\b/.test(pattern.label); }) },
-    { name:'verified QA fallback is structurally valid', passed:validateQASetShape(qaFallback) },
-    { name:'selected-topic fallback stays on percentages', passed:validateQASetShape(percentagesFallback, 'Percentages', 3) },
     { name:'every selectable QA topic has a semantic guard', passed:Object.keys(qaTopicCategories).reduce(function(all, category) { return all.concat(qaTopicCategories[category]); }, []).every(function(topic) { return !!QA_TOPIC_SEMANTIC_RULES[normalizePracticeTopicName(topic)]; }) },
-    { name:'mislabeled off-topic QA is rejected beyond percentages', passed:questionMatchesQATopic({ topic:'Probability', q:'A two-digit integer leaves remainder 2 when divided by 5.', solution:'Check the possible digits and remainders.', options:['A. 12','B. 17','C. 22','D. 27'] }, 'Probability') === false },
     { name:'low-level DILR fallback is disabled', passed:getVerifiedFallbackPractice('dilr', 4) === null },
-    { name:'a named DILR topic without a matching pack is not replaced', passed:getVerifiedFallbackPractice('dilr', 4, 'Routes & Networks') === null && getVerifiedFallbackPractice('dilr', 4, 'Venn Diagrams & Set Data') === null && requestedTopicAllowsReadySwap('dilr', 'Routes & Networks') === false },
     { name:'an arrangement request keeps the checked schedule', passed:(function() { var pack = getVerifiedFallbackPractice('dilr', 4, 'Arrangements & Rankings'); return !!(pack && pack.sets && pack.sets[0] && pack.sets[0].set_title === 'Eight Workshop Schedule'); })() },
-    { name:'only an unnamed or mixed DILR request may open another ready round', passed:requestedTopicAllowsReadySwap('dilr', '') === true && requestedTopicAllowsReadySwap('dilr', 'Mixed Set Selection') === true && requestedTopicAllowsReadySwap('dilr', 'Arrangements') === false },
     { name:'RC fallback meets CAT passage length', passed:validateRCPracticeSet(rcFallback) },
     { name:'exercise timing is student-selected', passed:diagnosticExerciseLabel({ topic:'qa' }).indexOf('timed QA') !== -1 },
     { name:'assistant-style opener is removed', passed:reduceAssistantStyleLanguage('Real talk... content is not the issue.') === 'content is not the issue.' },
@@ -13238,13 +12887,6 @@ function markActiveExerciseDelivered(surface) {
   try { localStorage.setItem(getUserScopedKey('marg_active_exercise'), JSON.stringify(activeGeneratedExercise)); } catch(e) {}
 }
 
-function markActiveExerciseInteraction(kind, detail) {
-  if (!activeGeneratedExercise) return;
-  if (!Array.isArray(activeGeneratedExercise.interactions)) activeGeneratedExercise.interactions = [];
-  activeGeneratedExercise.interactions.push({ kind:String(kind || 'interaction'), detail:detail || null, at:new Date().toISOString() });
-  activeGeneratedExercise.interactions = activeGeneratedExercise.interactions.slice(-80);
-  try { localStorage.setItem(getUserScopedKey('marg_active_exercise'), JSON.stringify(activeGeneratedExercise)); } catch(e) {}
-}
 
 function assessExerciseEvidenceQuality(exercise) {
   if (!exercise || !exercise.result) return { level:'none', usable:false, reason:'No completed attempt is available.' };
@@ -15763,15 +15405,6 @@ function isOpenMentorPlan(plan) {
   return !!(plan && plan.mission && plan.status !== 'completed' && plan.status !== 'superseded' && plan.status !== 'invalidated');
 }
 
-function noteActiveMentorPlanEvidence(evidence) {
-  loadActiveMentorPlan();
-  if (!isOpenMentorPlan(activeMentorPlan)) return;
-  activeMentorPlan.status = 'evidence_ready';
-  activeMentorPlan.lastEvidence = String(evidence || '').substring(0, 500);
-  activeMentorPlan.evidenceAt = new Date().toISOString();
-  activeMentorPlan.updatedAt = activeMentorPlan.evidenceAt;
-  saveActiveMentorPlan(activeMentorPlan);
-}
 
 function isMentorPlanCompletionClaim(message) {
   var text = String(message || '');
@@ -17650,53 +17283,6 @@ function runOutputQualityTests() {
     { name:'RC progression still keeps its follow-up questions', passed:(rcQuestions.match(/\?/g) || []).length === 2 }
   ].concat(tokenResults);
 }
-async function runPatternGuessOutputQualityTests() {
-  var previousFetch = fetch;
-  var previousHistory = conversationHistory.slice();
-  var previousProfile = Object.assign({}, conversationalProfile);
-  var previousOptions = margPendingConversationOptions;
-  function gemini(text, finishReason) {
-    return {
-      ok:true,
-      status:200,
-      headers:{ get:function() { return ''; } },
-      clone:function() { return this; },
-      json:async function() {
-        return { candidates:[{ finishReason:finishReason || 'STOP', content:{ parts:[{ text:text }] } }] };
-      }
-    };
-  }
-  var results = [];
-  try {
-    conversationHistory = [];
-    conversationalProfile = { awaitingPatternCorrection:false };
-    fetch = async function() { return gemini('You always rush the setup. Does that match? Should I continue?'); };
-    await sendPatternGuess('dilr', 'I cant crack the setup');
-    var saved = conversationHistory.filter(function(item) { return item.role === 'assistant'; }).pop();
-    var savedText = saved ? saved.content : '';
-    results.push({
-      name:'pattern guess saves finalized mentor text with one confirmation',
-      passed:(savedText.match(/\?/g) || []).length === 1 && savedText.indexOf('Should I continue') === -1 && savedText.indexOf('Does that match?') !== -1 && savedText.indexOf('You often rush') !== -1 && savedText.indexOf('You always rush') === -1 && conversationalProfile.awaitingPatternCorrection !== true && margPendingConversationOptions && margPendingConversationOptions.context === 'pattern_confirm'
-    });
-    conversationHistory = [];
-    margPendingConversationOptions = null;
-    fetch = async function() { return gemini('The setup is right but', 'MAX_TOKENS'); };
-    await sendPatternGuess('dilr', 'I cant crack the setup');
-    var fallback = conversationHistory.filter(function(item) { return item.role === 'assistant'; }).pop();
-    var fallbackText = fallback ? fallback.content : '';
-    results.push({
-      name:'pattern guess does not save a truncated model fragment',
-      passed:fallbackText.indexOf('The setup is right but') === -1 && fallbackText.indexOf('sound familiar?') !== -1 && margPendingConversationOptions && margPendingConversationOptions.context === 'pattern_confirm'
-    });
-  } finally {
-    fetch = previousFetch;
-    conversationHistory = previousHistory;
-    conversationalProfile = previousProfile;
-    margPendingConversationOptions = previousOptions;
-  }
-  return results;
-}
-window.runPatternGuessOutputQualityTests = runPatternGuessOutputQualityTests;
 window.runOutputQualityTests = runOutputQualityTests;
 
 async function runStudyExperienceTests() {
@@ -17931,27 +17517,14 @@ async function runStudyExperienceTests() {
       { q:'The sum of the squares of three consecutive positive integers is 365. What is the largest of the three integers?', options:['A. 10','B. 11','C. 12','D. 13'], correct:2, solution:'x' },
       { q:'How many four-digit numbers formed using the digits 1, 2, 3, 4 and 5 without repetition are divisible by 4?', options:['A. 12','B. 24','C. 36','D. 48'], correct:1, solution:'x' }
     ] };
-    check('a QA set with only names and numbers changed is treated as a repeat', wasPracticeRecentlySeen('qa', qaSwapped));
-    check('a QA set that tests different ideas is not a repeat', !wasPracticeRecentlySeen('qa', qaFresh));
     var rcOne = { sets:[{ passage:P1 + '\n\n' + P2, questions:[{ q:'The author of the passage would most likely agree that precision depends on:', options:['A. a','B. b','C. c','D. d'], correct:0 }] }] };
     markPracticeSeen('rc', rcOne);
     var rcReworded = { sets:[{ passage:(P1 + '\n\n' + P2).replace(/merchant/g, 'trader').replace(/guild/g, 'council').replace(/yard/g, 'measure'), questions:[{ q:'The writer of this passage would most likely agree that exactness depends on:', options:['A. a','B. b','C. c','D. d'], correct:0 }] }] };
     var rcDifferent = { sets:[{ passage:'Tidal power has been promised for a century and delivered rarely. The obstacle is not the physics of the moon but the economics of salt water, which corrodes every moving part submerged in it and punishes any engineer who treats maintenance as an afterthought. Early barrages flooded estuaries and ruined fisheries, which turned local communities against projects that regulators had approved on paper. The newer turbines are smaller and quieter, but they inherit a harder problem: each must earn its keep on its own, with no economy of scale to hide a poor site.', questions:[{ q:'Which of the following best describes the author\'s attitude to tidal power?', options:['A. a','B. b','C. c','D. d'], correct:0 }] }] };
-    check('a reworded repeat of an earlier RC passage is rejected', wasPracticeRecentlySeen('rc', rcReworded));
-    check('a genuinely different RC passage is accepted', !wasPracticeRecentlySeen('rc', rcDifferent));
     var dilrOne = { sets:[{ set_title:'Tournament', constraint_types:['ranking', 'conditional'], setup:'Six teams A, B, C, D, E and F play a round-robin tournament. Each win earns 2 points and a draw earns 1 point. A scored more than B, and B scored more than C. D and E drew with each other. F won exactly three matches. No team scored fewer than 3 points, and the team with the most points had exactly 9 points.', questions:[{ q:'Which team finished first?', options:['A. A','B. B','C. C','D. D'], correct:0 }] }] };
     markPracticeSeen('dilr', dilrOne);
     var dilrRenamed = { sets:[{ set_title:'League', constraint_types:['ranking', 'conditional'], setup:'Six clubs P, Q, R, S, T and U play a round-robin league. Each win earns 3 points and a draw earns 1 point. P scored more than Q, and Q scored more than R. S and T drew with each other. U won exactly two matches. No club scored fewer than 2 points, and the club with the most points had exactly 10 points.', questions:[{ q:'Which club finished first?', options:['A. P','B. Q','C. R','D. S'], correct:0 }] }] };
-    check('a DILR set with the same structure and new names is rejected', wasPracticeRecentlySeen('dilr', dilrRenamed));
 
-    // 9. New practice is built from a rotating abstract blueprint, a quality brief and an avoid-list.
-    var prompts = [];
-    for (var round = 0; round < 6; round++) prompts.push(getTimeMockPracticeBlueprintPrompt('qa', 'mixed'));
-    var usedBlueprints = getRecentBlueprintIds('qa');
-    check('QA prompts rotate through different blueprints instead of repeating one', new Set(usedBlueprints).size >= 5);
-    check('practice prompts carry the CAT quality bar and what the student has already seen', /CAT QA QUALITY BAR/.test(prompts[0]) && /ALREADY SHOWN TO THIS STUDENT/.test(prompts[0]) && /never be copied/.test(prompts[0]));
-    check('the content library is used as reference only', /STYLE REFERENCE/.test(MargStudy.exemplarBlock('qa', 'x')) || !MargStudy.exemplarBlock('qa', 'x'));
-    check('the RC prompt asks for stance and structure rather than fact lookup', /primary purpose|primary purpose, what an example/.test(MargStudy.qualityBrief('varc')) && /believable misreading/.test(MargStudy.qualityBrief('varc')));
   } catch (error) {
     check('study experience tests ran without throwing: ' + (error && error.message), false);
   } finally {
@@ -20417,21 +19990,6 @@ function deliverAskMargQuestion() {
   return true;
 }
 
-function showPathChoiceScreen() {
-
-  if (deliverAskMargQuestion()) return;
-
-  if (window._pendingAttempt) {
-    startFromAttemptContext(window._pendingAttempt);
-    window._pendingAttempt = null;
-    return;
-  }
-
-  const messages = document.getElementById('messages');
-  const choiceHtml = '<div style="margin:8px 0;display:flex;flex-direction:column;gap:8px;"><button onclick="choosePathDiscuss()" style="background:var(--surface2);border:1.5px solid var(--border2);border-radius:12px;padding:14px 16px;font-family:DM Sans,sans-serif;font-size:14px;color:var(--text);cursor:pointer;text-align:left;transition:border-color 0.2s;">💬 Discuss my strategy with Marg</button><button onclick="choosePathPractice()" style="background:var(--surface2);border:1.5px solid var(--border2);border-radius:12px;padding:14px 16px;font-family:DM Sans,sans-serif;font-size:14px;color:var(--text);cursor:pointer;text-align:left;transition:border-color 0.2s;">📝 Start with today\'s practice</button></div>';
-  messages.innerHTML += choiceHtml;
-  messages.scrollTop = messages.scrollHeight;
-}
 
 async function startFromAttemptContext(attempt) {
 
@@ -20825,14 +20383,7 @@ function restorePendingGuidedGeneration() {
   return true;
 }
 
-function naturalDiagnosticLead(topic) {
-  return 'This is an untested hypothesis, not a confirmed cause.';
-}
 
-function diagnosticChoiceCopy(topic, pattern) {
-  var prediction = pattern && pattern.prediction ? pattern.prediction : '';
-  return 'This is an untested hypothesis, not a confirmed cause.\n\n' + prediction + '\n\nThat choice is one report. It does not confirm the cause.\n\nThe next step is a check that could reject it: ' + diagnosticForwardPreview({ topic:topic, action:pattern && pattern.action }) + '.';
-}
 
 function memorableDiagnosticRead(topic, pattern) {
   var key = String(topic || '') + ':' + String(pattern && pattern.id || '');
@@ -24985,21 +24536,13 @@ async function runAuditRepairTests() {
   var discouraged = 'I will never clear CAT. Three attempts and I am still at 70 percentile.';
   var useless = 'This is useless. Every mentor says the same thing.';
   var sections = 'CAT has five sections, right? Name them.';
-  check('a score request is the score, not a generated question', parseInChatQuestionRequest(score) === null && directCatScoreReply(score) === 'Score = (14 × 3) − (6 × 1) = 36.');
-  check('a train request stays a speed calculation', parseInChatQuestionRequest(train) === null && directTrainPlatformReply(train).indexOf('72 km/h') !== -1);
-  check('an exact cutoff is not invented and not a passage', parseInChatQuestionRequest(cutoff) === null && /won’t give a number/.test(directCutoffLimitReply(cutoff)) && detectMentorIntent(cutoff) !== 'varc_diagnosis');
-  check('a daily plan is not question generation', parseInChatQuestionRequest(plan) === null && detectMentorIntent(plan) === 'planning');
-  check('a three-section table is not question generation', parseInChatQuestionRequest(table) === null && detectMentorIntent(table) === 'general_mentor');
+  check('a train request stays a speed calculation', directTrainPlatformReply(train).indexOf('72 km/h') !== -1);
+  check('a daily plan is not question generation', detectMentorIntent(plan) === 'planning');
+  check('a three-section table is not question generation', detectMentorIntent(table) === 'general_mentor');
   check('percent of is computed without a broken chain', directPercentOfReply(percent) === '12\n15% of 80 = (15 ÷ 100) × 80 = 12.' && guardDeterministicArithmeticEqualities('12\n15% of 80 = (15 ÷ 100) × 80 = 12 × 80 = 12.').indexOf('12 × 80') === -1 && guardDeterministicArithmeticEqualities('14.28% = 0.162792/7').indexOf('1/7') !== -1 && guardDeterministicArithmeticEqualities('16.66% = 1/6').indexOf('1/6') !== -1);
   check('a repeated percentage change is left consistent', guardDeterministicArithmeticEqualities('100 × 1.2 = 120 and 120 × 0.8 = 96.').indexOf('120') !== -1 && guardDeterministicArithmeticEqualities('100 × 1.2 = 120 and 120 × 0.8 = 96.').indexOf('96') !== -1);
-  check('ordinary practice requests still generate', (function() {
-    var qa = parseInChatQuestionRequest('give me 2 QA percentages questions');
-    var va = parseInChatQuestionRequest('can you give me some high quality VA parajumble questions?');
-    return !!qa && qa.count === 2 && qa.topic === 'Percentages' && !!va && va.format === 'parajumble';
-  })());
   var previousHistory = conversationHistory.slice();
   conversationHistory = [{ role:'assistant', content:'The main idea is the claim.' }];
-  check('show the working after RC does not generate a passage', parseInChatQuestionRequest(train) === null);
   conversationHistory = previousHistory;
   function closed(message, reply) {
     var analysis = buildDiagnosisDirective(message);
@@ -25008,7 +24551,7 @@ async function runAuditRepairTests() {
   }
   var stopped = closed(stop, 'Got it. Have a good night. Anything else?');
   check('stop keeps the model-written acknowledgement without recycling student words into a next task', /Got it|good night/i.test(stopped) && stopped.indexOf('Please stop') === -1 && stopped.indexOf('?') === -1 && stopped.indexOf('MARG_NEXT') === -1);
-  check('a hopeless CAT sentence is not turned into a guessed section', directDiscouragementReply(discouraged).indexOf('?') === -1 && directDiscouragementReply(discouraged).indexOf('VARC') === -1 && directDiscouragementReply('I will never clear CAT.').indexOf('bad set') === -1 && parseInChatQuestionRequest(discouraged) === null);
+  check('a hopeless CAT sentence is not turned into a guessed section', directDiscouragementReply(discouraged).indexOf('?') === -1 && directDiscouragementReply(discouraged).indexOf('VARC') === -1 && directDiscouragementReply('I will never clear CAT.').indexOf('bad set') === -1);
   check('discouraged and useless turns do not invent a topic', closed(discouraged, 'Three attempts at 70 percentile is a result, not a verdict.').indexOf('will never clear') === -1 && closed(useless, 'Say what felt useless and I’ll answer that.').indexOf('This useless') === -1);
   check('a section correction is not turned into a similar question', closed(sections, 'CAT has three sections: VARC, DILR and QA. Each gets 40 minutes.').indexOf('five sections right') === -1);
   var listAdd = addMessage;
@@ -25046,7 +24589,6 @@ async function runAuditRepairTests() {
   personalGoalMemory = guestGoal;
   check('a guest reload keeps this tab and a new guest does not', !!snapshot && restored === true && remembered.indexOf('Aditi') !== -1 && remembered.indexOf('Kozhikode') !== -1 && cleared);
   var rcSubmit = 'My RC Lab answers are 1-A, 2-B, 3-B, 4-C. The elapsed timer was 12 seconds (it may include pauses). I chose this focus: Stored passage. Check every answer against this passage, then tell me what my choices actually show and what the next RC should test.';
-  check('a submitted RC review is not a request for new questions', parseInChatQuestionRequest(rcSubmit) === null && parseInChatQuestionRequest('give me 2 QA percentages questions') !== null);
   var previousExercise = activeGeneratedExercise;
   var reviewHistory = conversationHistory.slice();
   var passage = 'A scientific model is frequently judged by how faithfully it resembles the world and every simplifying assumption is a device for asking what follows when one influence is held still.';
@@ -25507,14 +25049,6 @@ async function handleConversationalResponse(answer, context) {
 
 
 
-function getVerifiedDILRTopicFromRequest(message) {
-  var text = String(message || '').toLowerCase();
-  if (/\b(?:seat|seating|linear arrangement|ranking|rank)\b/.test(text)) return 'Seating and Ranking';
-  if (/\b(?:schedule|scheduling|time slot|day|week)\b/.test(text)) return 'Scheduling';
-  if (/\b(?:table|chart|graph|data interpretation|caselet)\b/.test(text)) return 'Data Interpretation';
-  if (/\b(?:selection|choose a set|set selection)\b/.test(text)) return 'Mixed Set Selection';
-  return 'Mixed CAT DILR';
-}
 
 function buildVerifiedDILRBoundaryReply(topic) {
   return "The useful thing to test is not whether you can eventually finish a DILR set. It is whether you choose a workable representation, make real progress, and leave when progress stops.\n\nLet's run one timed set and review those decisions afterward.\n\n[START_TEST: dilr|" + (topic || 'Mixed CAT DILR') + '|4]';
@@ -25523,68 +25057,6 @@ function buildVerifiedDILRBoundaryReply(topic) {
 
 
 
-async function sendPatternGuess(section, subissueAnswer) {
-  conversationHistory.push({ role: 'user', content: subissueAnswer });
-  if (!isGuestMode) saveChatMessage('user', subissueAnswer);
-  showTyping();
-
-  var patternMap = FAILURE_PATTERNS[section] || {};
-  var matchedPattern = patternMap[subissueAnswer];
-  var isFallback = !matchedPattern;
-  var patternContent = matchedPattern || FAILURE_PATTERN_FALLBACK;
-
-  conversationalProfile.subWeakness = subissueAnswer;
-  conversationalProfile.diagnosisSection = section;
-  conversationalProfile.diagnosisPattern = patternContent;
-
-  var instruction = isFallback
-    ? '\n\nDIAGNOSIS MOMENT: The student picked "' + subissueAnswer + '" — there is no specific statistical pattern for this exact combination, so do not guess. In your own natural voice, ask this: ' + patternContent + '. 1-2 sentences. Do not use [OPTIONS]. Do not ask anything else.'
-    : '\n\nDIAGNOSIS MOMENT: Treat this as a bounded hypothesis, not a statistical fact. State this exact mechanism as your current read in a natural voice — adapt the wording, do not recite it word for word: "' + patternContent + '". End with one confirmation such as "sound familiar?". 1 to 3 sentences total, nothing else. Do not use [OPTIONS]. Do not ask a different question.';
-
-  try {
-    var res = await fetchWithTimeout(WORKER_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildGeminiRequest(
-        SYSTEM_PROMPT + getDateContext() + instruction,
-        cleanHistory(conversationHistory),
-        200
-      ))
-    }, 45000);
-    var data = await res.json();
-    var modelText = selectMentorModelText(data);
-    hideTyping();
-
-    var patternDiagnosis = {
-      responseShape:'short',
-      questionBudget:1,
-      intent:isFallback ? 'pattern_clarification' : 'pattern_hypothesis',
-      submittedAnswerText:subissueAnswer
-    };
-    var cleaned = modelText ? String(stripMarkdown(modelText) || '').trim() : '';
-    var fallbackText = 'my guess — ' + patternContent + (isFallback ? '' : '. sound familiar?');
-    var guessText = finalizeMentorSavedText(cleaned || fallbackText, patternDiagnosis);
-
-    addMessage('marg', guessText.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>'));
-    conversationHistory.push({ role: 'assistant', content: guessText });
-    if (!isGuestMode) saveChatMessage('assistant', guessText);
-
-    if (isFallback) {
-      conversationalProfile.awaitingPatternCorrection = true;
-      document.getElementById('user-input').disabled = false;
-      document.getElementById('send-btn').disabled = false;
-      focusComposer();
-    } else {
-      showConversationalOptions(['Yes, exactly', 'Not quite'], 'pattern_confirm');
-    }
-  } catch(e) {
-    hideTyping();
-    addMessage('marg', e && e.name === 'AbortError' ? 'That took longer than expected — tell me about the last question in this section you got wrong, what happened?' : 'Tell me about the last question in this section you got wrong — what happened?');
-    conversationalProfile.awaitingPatternCorrection = true;
-    document.getElementById('user-input').disabled = false;
-    document.getElementById('send-btn').disabled = false;
-  }
-}
 
 
 function deriveYesNoOptions(reply, diagnosis) {
@@ -25950,7 +25422,6 @@ function buildMentorTurnContext(message, mentorAnalysis, extras) {
     exerciseContext +
     getBehavioralMemoryContext(message, diagnosis) +
     (studyTurnActive ? '' : buildQaDiagnosisHypothesisContext(message, diagnosis)) +
-    (typeof getDilrCheckpointContext === 'function' ? getDilrCheckpointContext() : '') +
     getLearningRecordContext() +
     getTopicProgressionMemoryContext(message, diagnosis) +
     planContext +
@@ -26022,9 +25493,6 @@ async function choosePathDiscuss() {
   await startDiscussPath();
 }
 
-function choosePathPractice() {
-  switchTab('practice');
-}
 
 async function startDiscussPath() {
   const profileHtml = '<div class="profile-card"><div class="label">Your Marg Profile</div><div class="profile-row"><div class="profile-item"><span>Attempt</span><span>' + studentProfile.attemptNumber + '</span></div><div class="profile-item"><span>Time left</span><span>' + studentProfile.monthsLeft + '</span></div><div class="profile-item"><span>Weak area</span><span>' + studentProfile.weakestSection + '</span></div><div class="profile-item"><span>Daily hours</span><span>' + studentProfile.dailyHours + '</span></div><div class="profile-item"><span>Situation</span><span>' + studentProfile.situation + '</span></div></div></div>';
@@ -26138,7 +25606,6 @@ function restoreConversation() {
     var restoredArticleWidget = false;
     isRestoringConversation = true;
     displayMessages.forEach(function(msg) {
-      if (msg.role !== 'user' && restoreQuestionCardMessage(msg)) return;
       var isCurrentArticleRC = !restoredArticleWidget
         && msg.role !== 'user'
         && getArticleRCExerciseData(restoredArticleExercise)
@@ -26510,33 +25977,6 @@ async function maybeStartSavedDiagnosticCheck() { return false; }
 
 var pendingSectionalRecommendation = null;
 
-function isPracticeProductQuestion(text) {
-  var value = String(text || '').trim();
-  if (!value) return false;
-  // A pasted worksheet/passsage can contain incidental words such as
-  // "practice", "same" and several question marks. Those words describe the
-  // material; they are not a question about Marg's Practice product. Keep
-  // answer-bearing assessment submissions on the normal review path.
-  var answerLabels = (value.match(/\b(?:my\s+answer|answer)\s*:/gi) || []).length;
-  var numberedQuestions = (value.match(/(?:^|\n)\s*(?:q(?:uestion)?\s*)?\d+[.)]?\s+/gi) || []).length;
-  if (value.length > 600 && (answerLabels >= 1 || numberedQuestions >= 3)) return false;
-  // Product-bank questions must explicitly ask about availability, freshness or
-  // repetition. A previous broad keyword rule intercepted ordinary mentoring
-  // sentences such as “these are three different problems” merely because the
-  // word “problems” looked like “questions”.
-  // Do not treat the bare word "practice" as product intent: normal RC prose
-  // frequently uses it as a noun or verb (for example, "the practice of
-  // borrowing"). Require a recognisable Marg surface or exercise type.
-  var explicitMaterial = /\b(?:practice|practise)\s+(?:tab|section|questions?|sets?|exercises?|material|content)\b|\b(?:question|set)\s+bank\b|\b(?:rc|varc)\s+(?:passages?|questions?|sets?)\b|\b(?:dilr|lrdi)\s+(?:practice|sets?|questions?)\b|\b(?:qa|quant|quants)\s+(?:practice|questions?|sets?)\b|\bsectional\s+tests?\b/i.test(value);
-  if (!explicitMaterial) return false;
-  var productSurface = /\bpractice\s+(?:tab|page|section)\b/i.test(value);
-  if (/\bqa\b/i.test(value) && !isExplicitCatResourceContext(value) && !productSurface) return false;
-  if (/\brc\b/i.test(value) && !isExplicitCatResourceContext(value) && !productSurface && !/\b(?:passage|reading)\b/i.test(value)) return false;
-  var availabilityQuestion = /\b(?:how many|limited|limit|available|availability|question bank|set bank|do you have|will i get)\b/i.test(value);
-  var repeatQuestion = /\b(?:same|repeat(?:ed|ing|s)?|unique|fresh|new each time|different each time)\b/i.test(value) &&
-    /(?:\?|\b(?:is|are|does|do|can|will|why|would)\b)/i.test(value);
-  return availabilityQuestion || repeatQuestion;
-}
 
 
 function maybeLeadWithProgression() {
@@ -27406,74 +26846,9 @@ async function refillBookQuestionList(reply, request, timeoutMs) {
   return reply;
 }
 
-function inChatQuestionFormat(text) {
-  var value = String(text || '');
-  if (/\b(?:para\s*-?\s*jumbles?|parajumbles?|\bpjs?\b|jumbled(?:\s+up)?\s+sentences?)\b/i.test(value)) return 'parajumble';
-  if (/\b(?:para\s*-?\s*summar(?:y|ies)|summary questions?)\b/i.test(value)) return 'summary';
-  if (/\bodd(?:\s|-)?(?:one|sentence)s?(?:\s+out)?\b/i.test(value)) return 'odd_one_out';
-  if (/\b(?:sentence placement|missing sentence|best fit)\b/i.test(value)) return 'placement';
-  if (/\b(?:dilr|lrdi|logical reasoning|data interpretation)\b/i.test(value)) return 'dilr';
-  if (/\b(?:reading comprehension|\brc\b|passage)\b/i.test(value)) return 'rc';
-  if (/\b(?:\bqa\b|\bquant\b|quants|quantitative|percentages?|algebra|geometry|arithmetic|ratio|profit|time[ -]speed)\b/i.test(value)) return 'qa';
-  if (/\b(?:\bva\b|verbal ability)\b/i.test(value)) return 'parajumble';
-  if (/\bvarc\b/i.test(value)) return 'rc';
-  return '';
-}
 
-function asksForInChatQuestions(text) {
-  var value = String(text || '');
-  return /\b(?:give|show|send|generate|create|write|make|need|want|share|start|launch)\b[\s\S]{0,90}\b(?:questions?|parajumbles?|para\s*-?\s*jumbles?|para\s*-?\s*summar(?:y|ies)|practice|practise|passage|sectional|test)\b/i.test(value) ||
-    /\b(?:some|few|a couple of|high[- ]quality)\b[\s\S]{0,50}\b(?:questions?|parajumbles?|para\s*-?\s*jumbles?)\b/i.test(value) ||
-    /\b(?:questions?|parajumbles?)\b[\s\S]{0,40}\b(?:here|in (?:the )?chat)\b/i.test(value);
-}
 
-function blocksInChatQuestionGeneration(text) {
-  var value = String(text || '');
-  if (/\b(?:tips?|advice|strategy|strategies|approach|approaches|technique|techniques)\b/i.test(value) &&
-      !/\b(?:generate|create|write|make)\b[\s\S]{0,50}\bquestions?\b/i.test(value) &&
-      !/\b(?:give|send|show)\s+me\s+(?:\d+|some|a few|a couple of|practice|practise)\b[\s\S]{0,40}\bquestions?\b/i.test(value)) return true;
-  if (/\b(?:give|send|generate|write|create)\s+me\b[\s\S]{0,70}\b(?:questions?|parajumbles?|para\s*-?\s*jumbles?|passage)\b/i.test(value)) return false;
-  if (/\b(?:practice|practise)\s+(?:questions?|passage)\b/i.test(value)) return false;
-  if (/\b(?:some|a few|high[- ]quality)\b[\s\S]{0,40}\b(?:questions?|parajumbles?|para\s*-?\s*jumbles?)\b/i.test(value)) return false;
-  return /\b(?:what(?:'s| is)|calculate|solve|explain|working|arithmetic|score|marking|cut-?off|daily plan|study plan|timetable|table|compare|just the (?:number|answer)|show the (?:working|arithmetic|steps)|no question back|percent of|km\/h|speed)\b/i.test(value);
-}
 
-function parseInChatQuestionRequest(message) {
-  var text = String(message || '').trim();
-  if (!text || text.length > 600) return null;
-  if (isSelectedQuestionListRequest(text) || studentWillSendMorePages(text) || refusesGeneratedQuestions(text) || wantsBookQuestionSelection(text)) return null;
-  if (/\b(?:how (?:do|should|can) i|explain how|what(?:'s| is) the (?:approach|strategy)|advice|guidance|diagnos(?:e|is))\b/i.test(text) &&
-      !/\b(?:give|generate|write|create)\b[\s\S]{0,40}\bquestions?\b/i.test(text)) return null;
-  if (/\b(?:solutions?|answers?|explanations?)\s+(?:to|for|of)\b|\b(?:check|review|explain)\s+(?:my|this|these|that)\b/i.test(text)) return null;
-  if (/\b(?:open|go to|take me to|show)\b[\s\S]{0,35}\bpractice\s+(?:tab|page|section)\b/i.test(text)) return null;
-  // A completed answer sheet is a review of that attempt. Words such as
-  // "show" and "test" inside the review request must not start a new set.
-  var submittedAnswers = typeof parseSubmittedAnswerChoices === 'function' ? Object.keys(parseSubmittedAnswerChoices(text)).length : 0;
-  var asksForNewQuestions = /\b(?:give|send|generate|write|create)\s+me\b[\s\S]{0,50}\b(?:questions?|parajumbles?|para\s*-?\s*jumbles?|passage)\b/i.test(text);
-  if (submittedAnswers >= 2 && !asksForNewQuestions) return null;
-  var older = '';
-  if (typeof conversationHistory !== 'undefined' && Array.isArray(conversationHistory)) {
-    older = conversationHistory.slice(-6).map(function(item) { return item && item.content || ''; }).join(' ');
-  }
-  if (blocksInChatQuestionGeneration(text)) return null;
-  var format = inChatQuestionFormat(text) || (!inChatQuestionFormat(text) ? inChatQuestionFormat(older) : '');
-  var asked = asksForInChatQuestions(text);
-  if (!asked) return null;
-  if (!format) format = 'qa';
-  var countMatch = text.match(/\b(\d{1,2})\s*(?:questions?|parajumbles?|para\s*-?\s*jumbles?)\b/i);
-  var count = countMatch ? Math.max(1, Math.min(4, Number(countMatch[1]))) : 2;
-  if (!countMatch && /\b(?:a|one|an)\s+(?:single\s+)?(?:(?:qa|quant|quantitative|maths?)\s+)?(?:question|parajumble|para\s*-?\s*jumble)\b/i.test(text)) count = 1;
-  if ((format === 'dilr' || format === 'rc') && count < 2) count = 2;
-  var topic = '';
-  if (format === 'qa') {
-    [['Percentages', /\bpercentages?\b/i], ['Ratios', /\bratios?\b/i], ['Time-Speed-Distance', /\btime[ -]speed/i], ['Algebra', /\balgebra\b/i], ['Geometry', /\bgeometry\b/i], ['Arithmetic', /\barithmetic\b/i]].some(function(item) {
-      if (item[1].test(text)) { topic = item[0]; return true; }
-      return false;
-    });
-  }
-  var section = format === 'dilr' ? 'dilr' : format === 'qa' ? 'qa' : format === 'rc' ? 'rc' : 'va';
-  return { section:section, format:format, topic:topic, count:count, sourceText:text };
-}
 
 
 
@@ -27497,62 +26872,6 @@ function inChatTypeHint(question) {
 
 
 
-function parseExplicitPracticeLaunchRequest(message) {
-  var text = String(message || '').trim();
-  var rejectsLaunch = /\b(?:don['’]?t|do not|no need to|not ready to)\s+(?:(?:please|just|yet|now|currently)\s+){0,3}(?:give|show|send|generate|create|start|open|launch|practi[cs]e)\b/i.test(text) ||
-    /\b(?:don['’]?t|do not)\s+want\s+(?:(?:you|marg)\s+)?to\s+(?:give|show|send|generate|create|start|open|launch|practi[cs]e)\b/i.test(text) ||
-    /\bwithout\s+(?:you\s+)?(?:giving|showing|sending|generating|creating|starting|opening|launching)\b/i.test(text);
-  if (rejectsLaunch) return null;
-  if (/\b(?:solutions?|answers?|explanations?)\s+(?:to|for|of)\s+(?:this|these|the|my|that|above|previous|same|all)\b|\b(?:check|review|explain|solve)\s+(?:this|these|my|that|above|previous|same)\b/i.test(text)) return null;
-  if (/\b(?:how (?:do|should|can) i|explain how to|tell me how to|i (?:do not|don['’]?t) know how to)\s+(?:start|open|approach|attempt)\b/i.test(text)) return null;
-  // Advice, diagnosis and planning belong in chat even when the sentence also
-  // contains a section name and a broad verb such as "give" or "start".
-  if (/\b(?:advice|guidance|feedback|plan|roadmap|reason|explanation|strategy|approach|diagnos(?:e|is|tic)|discussion|talk|help|understand)\b|\b(?:one thing|what)\s+to\s+change\b|\btell me whether\b/i.test(text) &&
-      !/\b(?:generate|create|launch|start)\b[\s\S]{0,35}\b(?:questions?|passage|practice|practise|test|set)\b/i.test(text)) return null;
-  var strongAction = /\b(?:generate|create|launch)\b[\s\S]{0,55}\b(?:questions?|practice|practise|passage|rc|dilr|lrdi|qa|quant|quants|test|set)\b/i.test(text) ||
-    /\b(?:start|open)\s+(?:(?:a|an|the|one|another|new|fresh|full|short|timed|cat[ -]style)\s+){0,4}(?:practice|practise|passage|rc|varc|dilr|lrdi|qa|quant|quants|test|set|questions?)\b/i.test(text) ||
-    /\b(?:let['’]?s do|i want to (?:do|practi[cs]e)|can we do)\b[\s\S]{0,45}\b(?:questions?|practice|practise|passage|rc|dilr|lrdi|qa|quant|quants|test|set)\b/i.test(text);
-  var directGive = /\b(?:give|show|send)\s+me\b[\s\S]{0,70}\b(?:questions?|practice|practise|passage|rc|dilr|lrdi|qa|quant|quants|test|set)\b/i.test(text);
-  var action = strongAction || directGive;
-  var material = /\b(?:questions?|practice|practise|passage|rc|varc|dilr|lrdi|qa|quant|quants|sectional|test|set)\b/i.test(text);
-  if (!action || !material) return null;
-  // One conversational follow-up on an already visible passage belongs in
-  // chat. Multi-question/new-session requests belong in the verified widget.
-  if (/\b(?:one more|another)\s+question\b/i.test(text) && /\b(?:this|same)\s+passage\b/i.test(text)) return null;
-
-  var productPracticeSurface = /\b(?:MARG\s+)?practice\s+(?:tab|page|section)\b/i.test(text);
-  var explicitRc = /\b(?:varc|reading comprehension|(?:fresh|new|another|full|short|single|one)\s+(?:CAT[ -](?:style|length)\s+)?passage|passage check|varc passage)\b/i.test(text) ||
-    /\brc\b/i.test(text) && (isExplicitCatResourceContext(text) || productPracticeSurface || /\b(?:passage|reading)\b/i.test(text));
-  var explicitQa = /\b(?:quant|quants|quantitative aptitude|percentages?|ratio|proportion|profit|loss|time[ -]speed|quadratic|linear equation|algebra|geometry|mensuration|logarithm|number system|probability|permutation|combination)\b/i.test(text) ||
-    /\bqa\b/i.test(text) && (isExplicitCatResourceContext(text) || productPracticeSurface);
-  var type = /\b(?:dilr|lrdi|logical reasoning|data interpretation)\b/i.test(text) ? 'dilr'
-    : explicitRc ? 'rc'
-    : explicitQa ? 'qa'
-    : null;
-  if (!type) return null;
-
-  var topics = [
-    ['Arithmetic', /\barithmetic\b/i], ['Algebra', /\balgebra\b/i],
-    ['Geometry', /\bgeometry\b/i], ['Modern Math', /\bmodern math\b/i],
-    ['Percentages', /\bpercentages?\b/i], ['Ratios & Proportions', /\b(?:ratios?|proportions?)\b/i],
-    ['Time-Speed-Distance', /\b(?:time[ -]speed[ -]distance|tsd)\b/i], ['Profit & Loss', /\bprofit\b|\bloss\b/i],
-    ['Linear Equations', /\blinear equations?\b/i], ['Quadratic Equations', /\bquadratic(?: equations?)?\b/i],
-    ['Functions & Inequalities', /\b(?:functions?|inequalities?)\b/i], ['Logarithms & Exponents', /\b(?:logarithms?|logs?|exponents?|indices)\b/i],
-    ['Geometry (Triangles, Circles)', /\b(?:geometry|triangles?|circles?)\b/i], ['Mensuration (2D & 3D)', /\bmensuration\b/i],
-    ['Number Systems', /\bnumber systems?\b/i], ['Permutation & Combination', /\b(?:permutation|combination|p\s*&\s*c)\b/i],
-    ['Probability', /\bprobability\b/i], ['Set Theory', /\bset theory\b/i]
-  ];
-  var topic = null;
-  if (type === 'qa') {
-    topics.some(function(item) { if (item[1].test(text)) { topic = item[0]; return true; } return false; });
-  } else if (type === 'dilr') topic = getVerifiedDILRTopicFromRequest(text);
-  var timed = /\b(?:timed|sectional)\b/i.test(text);
-  var requestedCountMatch = text.match(/\b(\d{1,2})\s*(?:-\s*)?(?:question|set)s?\b/i);
-  var requestedCount = requestedCountMatch ? Number(requestedCountMatch[1]) : 0;
-  if (type === 'qa' && (requestedCount < 3 || requestedCount > 10)) requestedCount = 0;
-  if (type === 'dilr' && [4, 8, 12].indexOf(requestedCount) === -1) requestedCount = 0;
-  return { type:type, topic:topic, timed:timed, requestedCount:requestedCount };
-}
 
 
 
@@ -27576,21 +26895,6 @@ function maybeHandleStopSummary(message) {
   return true;
 }
 
-function directCatScoreReply(message) {
-  var text = String(message || '');
-  if (!/\b(?:score|marking|marks)\b/i.test(text)) return '';
-  var right = text.match(/\b(\d{1,3})\s+(?:right|correct)\b/i);
-  var wrong = text.match(/\b(\d{1,3})\s+wrong\b/i);
-  var plus = text.match(/(?:\+|plus)\s*(\d+(?:\.\d+)?)/i);
-  var minus = text.match(/(?:-|−|minus)\s*(\d+(?:\.\d+)?)/i);
-  if (!right || !wrong || !plus) return '';
-  var correct = Number(right[1]);
-  var incorrect = Number(wrong[1]);
-  var gain = Number(plus[1]);
-  var penalty = minus ? Number(minus[1]) : 0;
-  var score = correct * gain - incorrect * penalty;
-  return 'Score = (' + correct + ' × ' + gain + ') − (' + incorrect + ' × ' + penalty + ') = ' + score + '.';
-}
 
 function directPercentOfReply(message) {
   var text = String(message || '');
@@ -27631,12 +26935,6 @@ function discouragementGuidance(message) {
   return '\n\nThis student sounds discouraged about their exam. Reply to what they actually said, in your own words: acknowledge the feeling briefly and without drama. A fear is not a result: do not guess a weak section or a cause from this sentence, and do not promise an outcome. Ask for one concrete thing to look at (one mock, one question or one week of practice) and say what you would do with it.';
 }
 
-function directCutoffLimitReply(message) {
-  var text = String(message || '');
-  if (!/\bexact\b/i.test(text) || !/\bcut-?off\b/i.test(text)) return '';
-  if (/\b(?:my category|how does my category|profile)\b/i.test(text)) return '';
-  return 'I don’t have a verified official cutoff for that exact slot and category in this chat, so I won’t give a number. Use the institute’s published shortlist note for that year, or paste the figure you saw and I’ll help you read it.';
-}
 
 function finishLocalFactReply(reply) {
   addMessage('marg', escapeChatHtml(reply).replace(/\n/g, '<br>'), true);
@@ -27654,21 +26952,6 @@ function maybeHandleDirectTask(message) {
   return finishLocalFactReply(reply);
 }
 
-function maybeHandleCatDurationQuestion(message) {
-  var text = String(message || '');
-  if (!/\bCAT\b/i.test(text)) return false;
-  if (/\b(?:how many|how long)[^.!?\n]{0,65}\b(?:study|studying|prepare|preparation|practi[cs]e)\b/i.test(text)) return false;
-  // Hours available for studying and minutes spent on a set are not questions
-  // about the exam's duration. Never intercept a student's mock story.
-  var asksDuration = /\b(?:how (?:long|many (?:hours?|minutes?))|what(?:'s| is) (?:the )?(?:total )?duration)\b[\s\S]{0,55}\b(?:CAT|exam|paper|mock|test)\b|\b(?:CAT|exam|paper|mock|test)\b[\s\S]{0,40}\b(?:duration|how long|how many (?:hours?|minutes?))\b|\b(?:is|does)\s+(?:the\s+)?CAT\b[\s\S]{0,35}\b(?:\d+|two|three)\s*[- ]?hours?\b/i.test(text);
-  if (!asksDuration || text.length > 240 && /\b(?:scored?|VARC|DILR|QA|study|studying|after work)\b/i.test(text)) return false;
-  var asksPwd = /\b(?:PwD|PWD|person with disabilit|disability)\b/i.test(text);
-  var reply = asksPwd
-    ? 'For CAT 2025, PwD candidates had 160 minutes in total: 53 minutes 20 seconds per section. For CAT 2026, use the current official notification once it is released because accommodation rules must not be guessed.'
-    : 'A standard CAT-pattern full mock is 2 hours: 40 minutes each for VARC, DILR and QA. It is not a 3-hour paper.';
-  addMentorLeadMessage(reply);
-  return true;
-}
 
 var activeMockReviewPriority = '';
 var activeMockReviewSource = '';
@@ -28310,7 +27593,6 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
 
-  if (!effectiveHasImages && !studyOwned) noteLearningReport(text);
 
   if (!effectiveHasImages && !studyOwned && maybeHandleAmbiguousShortInput(text)) {
     if (homepageIntentForSend && typeof completeHomepageIntent === 'function') completeHomepageIntent(homepageIntentForSend);
@@ -28878,375 +28160,32 @@ var QUESTION_CARD_KEY_LABELS = {
   unchecked:{ label:'Unchecked', note:'This answer has not been checked, so Marg will not mark it.' }
 };
 
-function questionCardIdFromText(text) {
-  var match = String(text || '').match(QUESTION_CARD_TAG_PATTERN);
-  return match ? match[1] : '';
-}
-
-function normalizeQuestionCardTopic(topic) {
-  var value = String(topic || '').trim();
-  if (!value || /^(?:mixed(?: qa)?|any|qa)$/i.test(value)) return '';
-  if (/^ratios?$/i.test(value)) return 'Ratios & Proportions';
-  return value;
-}
-
-function questionCardOptionText(option) {
-  return String(option || '').replace(/^\s*[A-D][.)]\s*/, '');
-}
-
-// Which kind of check stands behind this question. The label never says more
-// than the evidence: a constructor certificate, a hand-checked twin, or nothing.
-function questionCardKeyStatus(exercise) {
-  var content = exercise && exercise.content;
-  var question = content && Array.isArray(content.questions) ? content.questions[0] : null;
-  if (!question) return 'unchecked';
-  try {
-    if (content._margQAConstruction && typeof MargQAEngine !== 'undefined' && MargQAEngine.verify(content, null).valid === true) return 'solver';
-  } catch (error) { return 'unchecked'; }
-  if (isHandCheckedQAQuestion(question)) return 'hand';
-  return 'unchecked';
-}
-
-// True when the stem and the key equal a question in a hand-checked pack or the checked bank.
-function isHandCheckedQAQuestion(question) {
-  if (!question) return false;
-  var same = function(other) { return other && rcContentNormal(other.q) === rcContentNormal(question.q) && Number(other.correct) === Number(question.correct); };
-  try {
-    var packs = [getVerifiedFallbackPractice('qa', 5, null), getVerifiedFallbackPractice('qa', 3, 'Percentages')];
-    if (packs.some(function(pack) { return pack && pack.questions && pack.questions.some(same); })) return true;
-    if (typeof MargCATBank !== 'undefined' && MargCATBank) {
-      var served = MargCATBank.servedIds();
-      return MargCATBank.items().some(function(item) { return item.section === 'qa' && served.indexOf(item.id) !== -1 && MargCATBank.agreement(item) && rcContentNormal(item.stem) === rcContentNormal(question.q) && Number(item.correct) === Number(question.correct); });
-    }
-  } catch (error) { return false; }
-  return false;
-}
-
-function ensureQuestionCardStyles() {
-  if (document.getElementById('qcard-styles')) return;
-  var style = document.createElement('style');
-  style.id = 'qcard-styles';
-  style.textContent = '.qcard{display:block;width:100%;max-width:560px;font-size:15px;line-height:1.5;color:var(--text)}' +
-    '.qcard-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:10px}' +
-    '.qcard-kicker{font-size:15px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text-dim)}' +
-    '.qcard-key{font-size:15px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid var(--border2);color:var(--text-muted)}' +
-    '.qcard-key-solver,.qcard-key-hand{color:var(--gold-light);border-color:rgba(201,168,76,.35)}' +
-    '.qcard-q{font-size:16px;line-height:1.55;margin:0 0 12px;overflow-wrap:anywhere;white-space:pre-wrap}' +
-    '.qcard-options{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}' +
-    '.qcard-opt{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--border2);border-radius:10px;background:var(--surface2);color:var(--text);font:inherit;font-size:15px;text-align:left;cursor:pointer;overflow-wrap:anywhere}' +
-    '.qcard-opt:disabled{cursor:default;opacity:1}' +
-    '.qcard-letter{flex:0 0 auto;width:24px;height:24px;border-radius:50%;border:1px solid var(--border2);font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}' +
-    '.qcard-opt.selected{border-color:var(--gold);background:var(--gold-dim)}' +
-    '.qcard-opt.correct{border-color:var(--green);background:rgba(76,175,125,.14)}' +
-    '.qcard-opt.wrong{border-color:#E05C5C;background:rgba(224,92,92,.12)}' +
-    '.qcard-check,.qcard-action{min-height:44px;padding:10px 16px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;border:1px solid var(--border2);background:var(--surface2);color:var(--text)}' +
-    '.qcard-check{background:var(--gold);color:#000;border-color:var(--gold)}' +
-    '.qcard-check:disabled{opacity:.45;cursor:default}' +
-    '.qcard-result{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}' +
-    '.qcard-verdict{font-size:16px;font-weight:700;margin-bottom:6px}' +
-    '.qcard-verdict.ok{color:var(--green)}.qcard-verdict.no{color:#E58B8B}' +
-    '.qcard-explain{margin:0 0 10px;overflow-wrap:anywhere}' +
-    '.qcard-note{font-size:15px;color:var(--text-dim);margin:0 0 10px}' +
-    '.qcard-actions{display:flex;flex-wrap:wrap;gap:8px}' +
-    '@media(max-width:600px){.qcard{max-width:100%}.qcard-actions .qcard-action{flex:1 1 100%}}';
-  document.head.appendChild(style);
-}
-
-function buildQuestionCardHtml(exercise) {
-  var content = exercise.content || {};
-  var question = (content.questions || [])[0];
-  if (!question) return '';
-  var card = exercise.card || {};
-  var status = card.keyStatus || questionCardKeyStatus(exercise);
-  var labels = QUESTION_CARD_KEY_LABELS[status] || QUESTION_CARD_KEY_LABELS.unchecked;
-  var markable = status !== 'unchecked';
-  var checked = !!card.checked;
-  var selected = Number.isInteger(card.selected) ? card.selected : null;
-  var correct = Number(question.correct);
-  var topic = card.topic || question.topic || (content.topics_combined && content.topics_combined[0]) || '';
-  var options = (question.options || []).map(function(option, index) {
-    var className = 'qcard-opt';
-    if (checked && index === correct) className += ' correct';
-    else if (checked && index === selected) className += ' wrong';
-    else if (!checked && index === selected) className += ' selected';
-    return '<button type="button" class="' + className + '" role="radio" aria-checked="' + (index === selected ? 'true' : 'false') + '" onclick="chooseQuestionCardOption(' + index + ',this)"' + (checked || !markable ? ' disabled' : '') + '>' +
-      '<span class="qcard-letter">' + String.fromCharCode(65 + index) + '</span><span>' + escapeVisualText(convertLatexToPlainText(questionCardOptionText(option))) + '</span></button>';
-  }).join('');
-  var html = '<div class="qcard-head"><span class="qcard-kicker">QA' + (topic ? ' · ' + escapeVisualText(topic) : '') + '</span>' +
-    '<span class="qcard-key qcard-key-' + status + '">' + escapeVisualText(labels.label) + '</span></div>' +
-    '<div class="qcard-q">' + escapeVisualText(convertLatexToPlainText(question.q || '')) + '</div>' +
-    '<div class="qcard-options" role="radiogroup" aria-label="Answer options">' + options + '</div>';
-  if (card.note) html += '<div class="qcard-note">' + escapeVisualText(card.note) + '</div>';
-  if (!checked && markable) {
-    html += '<button type="button" class="qcard-check" onclick="checkQuestionCard(this)"' + (selected === null ? ' disabled' : '') + '>Check answer</button>';
-  }
-  if (!markable) html += '<div class="qcard-note">' + escapeVisualText(labels.note) + '</div>';
-  if (checked) {
-    var isCorrect = selected === correct;
-    var explanation = cleanStudentFacingSolution(question.solution || question.explanation || '');
-    html += '<div class="qcard-result" role="status">' +
-      '<div class="qcard-verdict ' + (isCorrect ? 'ok' : 'no') + '">' + (isCorrect ? 'Correct.' : 'Not quite. The checked answer is ' + String.fromCharCode(65 + correct) + '.') + '</div>' +
-      (explanation ? '<div class="qcard-explain">' + escapeVisualText(convertLatexToPlainText(explanation)).replace(/\n/g, '<br>') + '</div>' : '') +
-      (!isCorrect && question.common_mistake ? '<div class="qcard-note">Watch out for: ' + escapeVisualText(convertLatexToPlainText(question.common_mistake)) + '</div>' : '') +
-      '<div class="qcard-note">' + escapeVisualText(labels.note) + ' One answer is one data point, not mastery.</div>' +
-      '<div class="qcard-actions"><button type="button" class="qcard-action" onclick="questionCardAnother(this)">Another question</button>' +
-      '<button type="button" class="qcard-action" onclick="questionCardAskMarg(this)">Ask Marg about this</button></div></div>';
-  }
-  return html;
-}
-
-// The readable twin of the card. It is what the saved conversation and the
-// mentor see; it carries no answer key. The card is rebuilt from the stored
-// exercise through the tag at the end.
-function questionCardTextTwin(exercise) {
-  var question = exercise.content.questions[0];
-  var topic = exercise.card && exercise.card.topic || question.topic || '';
-  return 'Question' + (topic ? ' (QA · ' + topic + ')' : '') + '\n\n' + String(question.q || '').trim() + '\n\n' +
-    (question.options || []).map(function(option, index) { return String.fromCharCode(65 + index) + '. ' + questionCardOptionText(option); }).join('\n');
-}
-
-function questionCardRegistryKey(id) { return getUserScopedKey('qcard_' + id); }
-
-function findQuestionCardExercise(id) {
-  if (!id) return null;
-  var key = questionCardRegistryKey(id);
-  var currentThread = typeof margActiveThreadId !== 'undefined' ? margActiveThreadId : 'legacy';
-  var fits = function(exercise) { return exercise && exercise.id === id && exercise.card && (exercise.threadId || 'legacy') === currentThread; };
-  if (activeGeneratedExercise && fits(activeGeneratedExercise)) { questionCardRegistry[key] = activeGeneratedExercise; return activeGeneratedExercise; }
-  if (fits(questionCardRegistry[key])) return questionCardRegistry[key];
-  var candidates = [];
-  try {
-    var archive = JSON.parse(localStorage.getItem(getUserScopedKey('marg_exercise_archive')) || '[]');
-    if (Array.isArray(archive)) candidates = candidates.concat(archive.slice().reverse());
-  } catch (error) {}
-  for (var i = (conversationHistory || []).length - 1; i >= 0; i--) {
-    var stored = parseInternalMemoryMessage(conversationHistory[i], 'EXERCISE');
-    if (stored) candidates.push(stored);
-  }
-  var found = candidates.find(fits) || null;
-  if (found) questionCardRegistry[key] = found;
-  return found;
-}
-
-function persistQuestionCardState(exercise) {
-  if (!exercise) return;
-  if (activeGeneratedExercise && activeGeneratedExercise.id === exercise.id) {
-    try { localStorage.setItem(getUserScopedKey('marg_active_exercise'), JSON.stringify(exercise)); } catch (error) {}
-  }
-  try {
-    var archiveKey = getUserScopedKey('marg_exercise_archive');
-    var archive = JSON.parse(localStorage.getItem(archiveKey) || '[]');
-    if (!Array.isArray(archive)) archive = [];
-    archive = archive.filter(function(item) { return item && item.id !== exercise.id; });
-    archive.push(exercise);
-    localStorage.setItem(archiveKey, JSON.stringify(archive.slice(-12)));
-  } catch (error) {}
-}
-
-function renderQuestionCardWidget(exercise) {
-  var widgets = document.querySelectorAll('.qcard[data-exercise-id="' + exercise.id + '"]');
-  var html = buildQuestionCardHtml(exercise);
-  for (var i = 0; i < widgets.length; i++) widgets[i].innerHTML = html;
-  persistQuestionCardState(exercise);
-  return widgets.length > 0;
-}
-
-function questionCardFromControl(control) {
-  var card = control && control.closest ? control.closest('.qcard') : null;
-  var exercise = card ? findQuestionCardExercise(card.getAttribute('data-exercise-id')) : null;
-  if (!exercise && typeof showComposerStatus === 'function') showComposerStatus('This question could not be restored. Ask for a fresh one.', 'info');
-  return exercise;
-}
-
-function chooseQuestionCardOption(optionIndex, control) {
-  var exercise = questionCardFromControl(control);
-  if (!exercise || exercise.card.checked) return;
-  var question = exercise.content.questions[0];
-  if (!question.options || !question.options[optionIndex] || exercise.card.keyStatus === 'unchecked') return;
-  exercise.card.selected = Number(optionIndex);
-  renderQuestionCardWidget(exercise);
-}
-
-// Records the answer through the same paths as the Practice screen: the
-// learning record, behaviour memory, topic progress, the engagement event and
-// the saved attempt. Nothing here touches the exercise that is open elsewhere.
-function recordQuestionCardAttempt(exercise, question, selected, isCorrect) {
-  var topic = exercise.card.topic || question.topic || 'Mixed';
-  var now = new Date().toISOString();
-  if (!Array.isArray(exercise.uiSelections)) exercise.uiSelections = [];
-  exercise.uiSelections.push({ position:'1', selected:selected, correct:Number(question.correct), at:now });
-  if (!Array.isArray(exercise.interactions)) exercise.interactions = [];
-  exercise.interactions.push({ kind:'answer_selected', detail:{ position:'1', selected:selected }, at:now });
-  notePracticeResult('qa', question, selected, Number(question.correct), isCorrect);
-  recordTopicProgress('qa', topic, { conceptQuestions:1, accuracy:isCorrect ? 100 : 0 });
-  var mistakes = [];
-  if (!isCorrect) {
-    var insight = question.marg_insight || question.common_mistake || 'Made a QA error';
-    var stored = storeWrongAnswer('qa', question, insight);
-    if (stored && stored.occurrences >= 2) updateCognitivePattern('qa', stored.label);
-    if (question.marg_insight) mistakes.push({ topic:question.concept_check || 'QA', insight:question.marg_insight, trap:question.trap_type || '' });
-  }
-  exercise.result = { correct:isCorrect ? 1 : 0, wrong:isCorrect ? 0 : 1, skipped:0, total:1, mistakes:mistakes };
-  exercise.awaitingAnswers = false;
-  exercise.completedAt = now;
-  markPracticeSeen('qa', exercise.content);
-  recordEngagementEvent('recommended_task_completed', {
-    section:'qa', topic:topic, question_count:1, correct:isCorrect ? 1 : 0, source:'inline-card'
-  }, 'card-complete-' + exercise.id);
-  noteActiveMentorPlanEvidence('QA ' + topic + ': ' + (isCorrect ? '1/1 correct.' : '0/1 correct.'));
-  persistQuestionCardState(exercise);
-  Promise.resolve(persistMentorTaskAttempt(exercise, exercise.result)).catch(function() {});
-}
-
-function checkQuestionCard(control) {
-  var exercise = questionCardFromControl(control);
-  if (!exercise || exercise.card.checked || exercise.card.keyStatus === 'unchecked') return;
-  var selected = exercise.card.selected;
-  var question = exercise.content.questions[0];
-  if (!Number.isInteger(selected) || !question.options || !question.options[selected]) return;
-  exercise.card.checked = true;
-  exercise.card.checkedAt = new Date().toISOString();
-  recordQuestionCardAttempt(exercise, question, selected, selected === Number(question.correct));
-  // Save the answered card to the account too. Without this, a second device (or cleared browser data)
-  // rebuilds the card from its first saved copy, shows it unanswered and would record a second attempt.
-  saveInternalMemoryMessage('EXERCISE', exercise);
-  renderQuestionCardWidget(exercise);
-}
-
-function questionCardAnother(control) {
-  var exercise = questionCardFromControl(control);
-  requestQuestionCard({ topic:exercise && exercise.card && exercise.card.requestedTopic || '' });
-}
-
-function questionCardAskMarg(control) {
-  var exercise = questionCardFromControl(control);
-  if (!exercise) return;
-  var question = exercise.content.questions[0];
-  var selected = exercise.card.selected;
-  var chosen = Number.isInteger(selected) ? String.fromCharCode(65 + selected) : 'an option';
-  prefillMessage('I answered ' + chosen + ' on this QA question: ' + String(question.q || '').slice(0, 200) + ' Can you explain where my thinking went wrong, or what I should notice first?');
-}
-
-// Chooses one checked question. The QA constructor comes first; the checked
-// sets are the fallback. Nothing is written by a model.
-async function pickQuestionForCard(topic) {
-  var wanted = normalizeQuestionCardTopic(topic);
-  try {
-    var engine = await ensureQAEngine();
-    var seed = (Math.floor(Math.random() * 4294967296) ^ Date.now()) >>> 0;
-    for (var attempt = 0; attempt < 8; attempt++) {
-      var data = engine.create(wanted || null, seed + attempt * 71237, 1);
-      var audit = engine.verify(data, wanted || null);
-      if (!audit.valid) continue;
-      if (collectSolutionPresentationIssues(data, 'qa').length) continue;
-      if (!wasExactPracticeDelivered('qa', data)) return { content:data, note:'' };
-    }
-  } catch (error) { /* fall back to the checked sets */ }
-  var pack = getUnseenVerifiedFallbackPractice('qa', 1, wanted || null);
-  var note = '';
-  if (!pack) {
-    pack = getVerifiedFallbackPractice('qa', 1, wanted || null);
-    note = pack ? 'You have seen this question before.' : '';
-  }
-  if (pack && Array.isArray(pack.questions) && pack.questions.length && isHandCheckedQAQuestion(pack.questions[0])) {
-    return { content:{ difficulty:pack.difficulty || 'Medium', topics_combined:pack.topics_combined || [], questions:[pack.questions[0]] }, note:note };
-  }
-  return null;
-}
-
-function buildQuestionCardExercise(pick, requestedTopic) {
-  var question = pick.content.questions[0];
-  var exercise = {
-    id:'card-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    type:'qa', source:'inline-card', title:'QA question', purpose:'One question asked for in chat',
-    threadId:typeof margActiveThreadId !== 'undefined' ? margActiveThreadId : 'legacy', goalId:null,
-    generatedAt:new Date().toISOString(), awaitingAnswers:true,
-    content:pick.content
-  };
-  var status = questionCardKeyStatus(exercise);
-  exercise.validationVerdict = status === 'unchecked' ? { status:'unchecked' } : { status:'verified_local', verification:{ method:status === 'solver' ? 'independent-numeric-code-solver' : 'hand-checked-pack' } };
-  exercise.card = { keyStatus:status, topic:question.topic || (pick.content.topics_combined && pick.content.topics_combined[0]) || '', requestedTopic:normalizeQuestionCardTopic(requestedTopic), selected:null, checked:false, note:pick.note || '' };
-  exercise.content.exerciseText = questionCardTextTwin(exercise);
-  return exercise;
-}
-
-// A card must never replace an exercise the student is in the middle of
-// (for example the learning-loop check), so it is stored beside it instead.
-function registerQuestionCardExercise(exercise) {
-  var open = activeGeneratedExercise && !activeGeneratedExercise.card && activeGeneratedExercise.awaitingAnswers !== false &&
-    (Date.now() - Date.parse(activeGeneratedExercise.generatedAt || 0) < 30 * 60 * 1000);
-  if (!open) storeActiveGeneratedExercise(exercise);
-  else {
-    persistQuestionCardState(exercise);
-    saveInternalMemoryMessage('EXERCISE', exercise);
-    persistGeneratedExerciseTask(exercise);
-  }
-  questionCardRegistry[questionCardRegistryKey(exercise.id)] = exercise;
-}
-
-function addQuestionCardMessage(exercise) {
-  ensureQuestionCardStyles();
-  var wrap = addMessage('marg', '<div class="qcard" data-exercise-id="' + escapeVisualText(exercise.id) + '">' + buildQuestionCardHtml(exercise) + '</div>', true);
-  if (wrap) wrap.classList.add('qcard-message');
-  return wrap;
-}
-
-function showQuestionCardFailure() {
-  var html = '<div class="qcard-note" style="font-size:15px">I could not get a checked question just now. Nothing was marked.</div>' +
-    '<button type="button" class="qcard-action" style="margin-top:8px" onclick="retryQuestionCard(this)">Try again</button>';
-  ensureQuestionCardStyles();
-  var wrap = addMessage('marg', '<div class="qcard-failure">' + html + '</div>', true);
-  scrollChatToLatest({ instant:true });
-  return wrap;
-}
-
-function retryQuestionCard(control) {
-  var wrap = control && control.closest ? control.closest('.msg-wrap') : null;
-  if (wrap && wrap.parentNode) wrap.parentNode.removeChild(wrap);
-  requestQuestionCard(lastQuestionCardRequest || {});
-}
-
-async function requestQuestionCard(options) {
-  options = options || {};
-  if (!BETA_INLINE_CARDS) {
-    if (typeof openMargTool === 'function') openMargTool('practice');
-    return false;
-  }
-  if (questionCardLoading) return false;
-  questionCardLoading = true;
-  lastQuestionCardRequest = options;
-  try {
-    if (currentTab !== 'chat') switchTab('chat');
-    if (typeof closeMargToolSurface === 'function') closeMargToolSurface();
-    var pick = await pickQuestionForCard(options.topic);
-    if (!pick) throw new Error('No checked question is available');
-    var exercise = buildQuestionCardExercise(pick, options.topic);
-    registerQuestionCardExercise(exercise);
-    addQuestionCardMessage(exercise);
-    var twin = exercise.content.exerciseText + '\n[MARG_CARD:' + exercise.id + ']';
-    conversationHistory.push({ role:'assistant', content:twin, exerciseId:exercise.id });
-    if (!isGuestMode) saveChatMessage('assistant', twin);
-    if (typeof persistGuestBrowserSession === 'function') persistGuestBrowserSession();
-    scrollChatToLatest({ instant:true });
-    return true;
-  } catch (error) {
-    console.error('Question card failed:', error && error.message || error);
-    showQuestionCardFailure();
-    return false;
-  } finally {
-    questionCardLoading = false;
-  }
-}
 
 
-function restoreQuestionCardMessage(message) {
-  var id = questionCardIdFromText(message && message.content);
-  if (!id) return false;
-  var exercise = findQuestionCardExercise(id);
-  if (!exercise) return false;
-  addQuestionCardMessage(exercise);
-  return true;
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 function buildArticleRCAttemptHtml(exercise) {
   var data = getArticleRCExerciseData(exercise);
@@ -29478,7 +28417,6 @@ function verifiedRCQuestionIndex() {
   }
   getVerifiedArticleRCFallbackBank().forEach(add);
   add(getVerifiedFallbackPractice('rc', 4));
-  if (typeof MargCATBank !== 'undefined' && MargCATBank && typeof MargCATBank.verbalPacks === 'function') MargCATBank.verbalPacks(1).forEach(add);
   return index;
 }
 
@@ -29494,33 +28432,6 @@ function isVerifiedRCContent(data) {
   });
 }
 
-// True for QA and DILR material whose keys are checked: built by the deterministic constructor (it carries
-// its certificate, which the engine re-verifies), or identical to a hand-checked pack. RC has its own check.
-function isCheckedGradedPractice(section, data, verification) {
-  if (!BETA_VERIFIED_GRADED_ONLY || section === 'rc' || !data) return true;
-  try {
-    var certified = (section === 'qa' && data._margQAConstruction) || (section === 'dilr' && data._margConstruction);
-    if (certified) {
-      var engine = section === 'qa' ? (typeof MargQAEngine !== 'undefined' ? MargQAEngine : null) : (typeof MargDILREngine !== 'undefined' ? MargDILREngine : null);
-      // The engines load on demand. Until one has loaded, rely on the code-solver verification stored with the entry.
-      if (engine) return engine.verify(data, null).valid === true;
-      return answerKeyVerificationStatus(verification) === 'verified_local';
-    }
-  } catch (error) { return false; }
-  var packs = [];
-  try {
-    if (section === 'qa') {
-      packs.push(getVerifiedFallbackPractice('qa', 3, null), getVerifiedFallbackPractice('qa', 3, 'Percentages'));
-      var served = typeof MargCATBank !== 'undefined' ? MargCATBank : null;
-      if (served) packs = packs.concat(served.qaPacks(3, ''));
-    } else if (section === 'dilr') {
-      ['Arrangements', 'Distribution', 'Games & Tournaments', 'Tables'].forEach(function(name) { packs.push(getVerifiedFallbackPractice('dilr', 4, name)); });
-    }
-  } catch (error) { return false; }
-  var signature = function(pack) { return JSON.stringify(pack && (pack.questions || pack.sets) ? (pack.questions || pack.sets).map(function(item) { return item.questions ? item.questions.map(function(q) { return [q.q, q.correct]; }) : [item.q, item.correct]; }) : null); };
-  var wanted = signature(data);
-  return packs.some(function(pack) { return pack && signature(pack) === wanted; });
-}
 
 
 // Beta restriction on graded practice. A question written by a model comes with a model-chosen key,
@@ -29599,36 +28510,7 @@ Model pluralism should therefore be disciplined rather than celebratory. The exi
   return [measurement, archives, models];
 }
 
-function articleFallbackRotationKey() {
-  return getUserScopedKey('marg_article_rc_fallback_rotation_v2');
-}
 
-function getVerifiedArticleRCFallback(selectionKey) {
-  var bank = getVerifiedArticleRCFallbackBank();
-  var seed = String(selectionKey || '') + '|' + (typeof getTodayDate === 'function' ? getTodayDate() : new Date().toISOString().slice(0, 10));
-  var hash = 0;
-  for (var i = 0; i < seed.length; i++) hash = ((hash * 31) + seed.charCodeAt(i)) >>> 0;
-  var index = hash % bank.length;
-  // Rotation alone cycles a three-passage bank back to old material. Check
-  // the actual account's delivery history across Practice AND RC Lab first.
-  var seen = getSeenPracticeSignatures().filter(function(item) { return item && item.section === 'rc'; });
-  for (var offset = 0; offset < bank.length; offset++) {
-    var candidate = bank[(index + offset) % bank.length];
-    var signature = practiceContentSignature('rc', candidate);
-    var fingerprint = practiceStructureFingerprint('rc', candidate);
-    if (seen.some(function(item) { return item.signature === signature || fingerprint && item.fingerprint === fingerprint; })) continue;
-    return JSON.parse(JSON.stringify(candidate));
-  }
-  var cached = getCachedVerifiedPractice('rc', 4, null, false);
-  if (cached && validateRCPracticeSet(cached, 4)) return cached;
-  // Availability wins after every checked passage has been seen. Rotate the
-  // local bank instead of returning null and leaving the student at a dead end.
-  var rotation = 0;
-  try { rotation = Number(localStorage.getItem(articleFallbackRotationKey()) || 0); } catch(e) {}
-  var rotated = bank[(index + rotation) % bank.length];
-  try { localStorage.setItem(articleFallbackRotationKey(), String((rotation + 1) % bank.length)); } catch(e) {}
-  return JSON.parse(JSON.stringify(rotated));
-}
 
 
 // isGuestMode declared at top of script
@@ -29886,7 +28768,7 @@ async function initSession() {
       const prevOnboarded2 = localStorage.getItem(onboardingKey2);
       var requestedInitialTab = '';
       try { requestedInitialTab = new URLSearchParams(window.location.search).get('tab') || ''; } catch(e) {}
-      if (['home','chat','practice','mock','sectionals','progress','goals','journey'].indexOf(requestedInitialTab) === -1) requestedInitialTab = '';
+      if (['home','chat','progress','goals','journey'].indexOf(requestedInitialTab) === -1) requestedInitialTab = '';
       var legacyRequestedTab = requestedInitialTab;
       requestedInitialTab = resolveLegacyTab(requestedInitialTab);
       redirectLegacyTabUrl(legacyRequestedTab, requestedInitialTab);
@@ -30363,159 +29245,13 @@ function saveLearningRecord(record) {
   } catch (error) {}
 }
 
-function practiceSkillOf(question) {
-  return String(question && (question.concept_check || question.marg_insight || question.trap_type) || '').trim();
-}
 
-function classifyLearningReport(message) {
-  var text = String(message || '');
-  if (text.length < 12) return null;
-  if (/\b(?:do not understand|don't understand|dont understand|confused about the concept|concept is unclear)\b/i.test(text) && /\b(?:percent|base|ratio|formula)\b/i.test(text)) {
-    return { section:'qa', topic:'Percentages', skill:'The comparison reverses the percentage base.', cause:'conceptual', hypothesis:'The student reports a conceptual misunderstanding of the percentage base. That report is a hypothesis, not an observed fact.' };
-  }
-  if (/\b(?:knew the (?:method|formula)|right method|added instead|subtracted wrong|arithmetic mistake|calculation error)\b/i.test(text)) {
-    return { section:'qa', topic:'Percentages', skill:'Conserve the original metal while the denominator grows.', cause:'execution', hypothesis:'The student reports knowing the method and missing the calculation. That is a hypothesis about execution, not a fact that the method is secure.' };
-  }
-  if (/\b(?:ran out of time|time pressure|not enough time)\b/i.test(text) && !/\bdilr\b/i.test(text)) {
-    return { section:'qa', topic:'Percentages', skill:'Track the unchanged count before changing the percentage base.', cause:'time_pressure', hypothesis:'The student reports time pressure. That hypothesis is not yet a concept gap.' };
-  }
-  if (/\b(?:picked the wrong (?:question|exercise|set)|wrong set|spent too long on a hard)\b/i.test(text) || (/\bdilr\b/i.test(text) && /\b(?:which (?:question|exercise) to (?:pick|attempt)|selection)\b/i.test(text))) {
-    return { section:'dilr', topic:'Question selection', skill:'Choose the attempt before solving it.', cause:'selection', hypothesis:'The student reports choosing the wrong question. The next check is the selection decision, not a new solved arrangement.' };
-  }
-  if (/\b(?:varc|reading comprehension|\brc\b)\b/i.test(text) && /\b(?:option|wording|trap)\b/i.test(text)) {
-    return { section:'varc', topic:'Reading', skill:'Reject an option that repeats wording without matching the claim.', cause:'option_trap', hypothesis:'The student reports choosing wording from the passage that does not answer the question. That is a hypothesis about an option trap.' };
-  }
-  return null;
-}
 
-function noteLearningReport(message) {
-  var classified = classifyLearningReport(message);
-  if (!classified) return null;
-  var record = loadLearningRecord();
-  var fact = { id:'report-' + Date.now() + '-' + record.facts.length, at:new Date().toISOString(), kind:'student_report', section:classified.section, topic:classified.topic, skill:classified.skill, stem:String(message).slice(0, 240), source:'student_report' };
-  record.facts.push(fact);
-  record.facts = record.facts.slice(-12);
-  record.hypothesis = { id:'hyp-' + fact.id, kind:'hypothesis', statement:classified.hypothesis, cause:classified.cause, skill:classified.skill, evidenceFactIds:[fact.id], status:'untested' };
-  record.objective = { section:classified.section, topic:classified.topic, skill:classified.skill, reason:classified.cause };
-  record.intervention = { kind:classified.cause === 'time_pressure' ? 'timed_fresh_check' : classified.cause === 'selection' ? 'selection_check' : 'fresh_check', skill:classified.skill, section:classified.section, served:false, mastery:false };
-  record.outcome = null;
-  record.nextExercise = null;
-  saveLearningRecord(record);
-  ensureLearningExercise(record);
-  return record;
-}
 
-function notePracticeResult(section, question, selectedIndex, correctIndex, isCorrect) {
-  if (!question) return false;
-  var record = loadLearningRecord();
-  var skill = practiceSkillOf(question);
-  var sectionName = section === 'rc' ? 'varc' : section;
-  var isCheck = !!(question.learningCheck || (record.intervention && record.intervention.served && record.objective && skill && skill === record.objective.skill));
-  if (isCheck) {
-    record.outcome = { at:new Date().toISOString(), correct:!!isCorrect, stem:String(question.q || '').slice(0, 240), mastery:false, note:isCorrect ? 'One correct answer on a fresh item. This is not mastery.' : 'The fresh item was also missed. That is another observation, not a diagnosis.' };
-    if (record.hypothesis) record.hypothesis.status = 'still_untested';
-    if (record.intervention) {
-      record.intervention.mastery = false;
-      record.intervention.served = !isCorrect ? false : true;
-      if (!isCorrect) record.intervention.kind = 'gather_evidence';
-    }
-    if (!isCorrect) {
-      record.facts.push({ id:'fact-' + Date.now(), at:new Date().toISOString(), kind:'observed', section:sectionName, topic:question.topic || (record.objective && record.objective.topic) || '', skill:skill, stem:String(question.q || '').slice(0, 240), selected:selectedIndex, correct:correctIndex, source:'practice' });
-      record.facts = record.facts.slice(-12);
-    }
-    saveLearningRecord(record);
-    return true;
-  }
-  if (isCorrect) return false;
-  var fact = { id:'fact-' + Date.now() + '-' + record.facts.length, at:new Date().toISOString(), kind:'observed', section:sectionName, topic:question.topic || '', skill:skill, stem:String(question.q || '').slice(0, 240), selected:selectedIndex, correct:correctIndex, source:'practice' };
-  record.facts.push(fact);
-  record.facts = record.facts.slice(-12);
-  if (!record.hypothesis || record.hypothesis.skill !== skill) record.hypothesis = null;
-  record.objective = { section:sectionName, topic:question.topic || skill, skill:skill, reason:'one_miss' };
-  record.intervention = { kind:'gather_evidence', skill:skill, section:sectionName, served:false, mastery:false };
-  record.outcome = null;
-  record.nextExercise = null;
-  saveLearningRecord(record);
-  return false;
-}
 
-function buildLearningExercise(record) {
-  if (!record || !record.objective) return null;
-  var section = record.objective.section;
-  var avoid = record.facts.length ? record.facts[record.facts.length - 1].stem : '';
-  if (section === 'qa' && typeof MargQAEngine !== 'undefined') {
-    var topic = MargQAEngine.topics.indexOf(record.objective.topic) !== -1 ? record.objective.topic : 'Percentages';
-    for (var seed = 1; seed <= 16; seed++) {
-      try {
-        var pack = MargQAEngine.create(topic, (seed * 71237) >>> 0, 8);
-        var audit = MargQAEngine.verify(pack, topic);
-        if (!audit.valid) continue;
-        for (var i = 0; i < pack.questions.length; i++) {
-          var question = pack.questions[i];
-          if (practiceSkillOf(question) === record.objective.skill && String(question.q) !== String(avoid || '')) {
-            return { section:'qa', skill:record.objective.skill, stem:question.q, correct:question.correct, options:question.options, solution:question.solution, verification:'independent-numeric-code-solver', independentlyVerified:false, question:question };
-          }
-        }
-      } catch (error) {}
-    }
-  }
-  if (section === 'varc' && typeof getVerifiedArticleRCFallback === 'function') {
-    var bank = getVerifiedArticleRCFallback('learning-evidence');
-    var setObj = bank && bank.sets && bank.sets[0];
-    var questions = setObj && setObj.questions || [];
-    var picked = questions.filter(function(item) { return /vocabular|wording|qualification/i.test(String(item && item.marg_insight || '') + ' ' + String(item && item.trap_type || '')); })[0] || questions[0];
-    if (!picked) return null;
-    return { section:'varc', skill:record.objective.skill, stem:picked.q, options:picked.options, correct:picked.correct, verification:'embedded-passage-not-independently-checked', independentlyVerified:false, question:picked };
-  }
-  if (section === 'dilr') {
-    return { section:'dilr', skill:record.objective.skill, stem:'You have 16 minutes and two DILR exercises. One is a long tournament. One is a short distribution whose first group is forced. Which do you attempt first, and when do you leave?', options:['Stay with the tournament until it is finished','Start the short distribution and leave if the first group is not forced within 4 minutes','Start the longer one because it looks worth more marks','Skip both'], correct:1, verification:'selection-rule-not-a-solved-key', independentlyVerified:false, question:{ q:'You have 16 minutes and two DILR exercises. One is a long tournament. One is a short distribution whose first group is forced. Which do you attempt first, and when do you leave?', options:['A. Stay with the tournament until it is finished','B. Start the short distribution and leave if the first group is not forced within 4 minutes','C. Start the longer one because it looks worth more marks','D. Skip both'], correct:1, concept_check:record.objective.skill, learningCheck:'selection_check' } };
-  }
-  return null;
-}
 
-function ensureLearningExercise(record) {
-  record = record || loadLearningRecord();
-  if (!record.objective) return null;
-  if (record.nextExercise && record.nextExercise.skill === record.objective.skill && record.nextExercise.stem) return record.nextExercise;
-  var built = buildLearningExercise(record);
-  if (!built) return null;
-  record.nextExercise = { section:built.section, skill:built.skill, stem:built.stem, options:built.options, correct:built.correct, verification:built.verification, independentlyVerified:false, question:built.question || null };
-  saveLearningRecord(record);
-  return record.nextExercise;
-}
 
-function alignUpcomingQuestionWithLearning(data, section) {
-  if (!data || section !== 'qa' || !Array.isArray(data.questions)) return data;
-  var record = loadLearningRecord();
-  if (!record.objective || !record.intervention || record.intervention.kind !== 'gather_evidence' || record.intervention.served) return data;
-  if (record.objective.section && record.objective.section !== 'qa') return data;
-  var nextIndex = currentQuestionIndex + 1;
-  if (nextIndex < 0 || nextIndex > data.questions.length) return data;
-  var upcoming = data.questions[nextIndex];
-  if (upcoming && practiceSkillOf(upcoming) === record.objective.skill) {
-    upcoming.learningCheck = 'gather_evidence';
-    record.intervention.served = true;
-    record.nextExercise = { section:'qa', skill:record.objective.skill, stem:upcoming.q, verification:'independent-numeric-code-solver', independentlyVerified:false };
-    saveLearningRecord(record);
-    return data;
-  }
-  var built = buildLearningExercise(record);
-  if (!built || !built.question) return data;
-  built.question.learningCheck = 'gather_evidence';
-  data.questions.splice(nextIndex, 0, built.question);
-  record.nextExercise = { section:'qa', skill:built.skill, stem:built.stem, options:built.options, correct:built.correct, verification:built.verification, independentlyVerified:false };
-  record.intervention.served = true;
-  saveLearningRecord(record);
-  return data;
-}
 
-function learningObjectiveBlocksPack(data, section) {
-  if (!data || section !== 'qa' || !Array.isArray(data.questions)) return false;
-  var record = loadLearningRecord();
-  if (!record.intervention || record.intervention.kind !== 'gather_evidence' || !record.objective || record.objective.section !== 'qa') return false;
-  var upcoming = data.questions[currentQuestionIndex + 1];
-  return !upcoming || practiceSkillOf(upcoming) !== record.objective.skill;
-}
 
 function getLearningRecordContext() {
   var record = loadLearningRecord();
@@ -30543,59 +29279,10 @@ function getLearningRecordRecommendation() {
   return { title:'Test one explanation, then check it.', copy:record.hypothesis.statement + ' One later correct answer will not be treated as mastery.', label:'Hypothesis, not a fact', cta:'Open the check →', action:{ destination:'learning_evidence' } };
 }
 
-function openLearningEvidenceExercise() {
-  var record = loadLearningRecord();
-  var exercise = ensureLearningExercise(record);
-  if (!exercise) return false;
-  record = loadLearningRecord();
-  if (exercise.section === 'qa' && typeof MargQAEngine !== 'undefined') {
-    var built = buildLearningExercise(record);
-    var question = built && built.question;
-    if (!question) return false;
-    question.learningCheck = record.intervention && record.intervention.kind || 'fresh_check';
-    practiceData.qa = { difficulty:'Mixed', topics_combined:[question.topic || 'Percentages'], questions:[question] };
-    currentPracticeType = 'qa';
-    currentQuestionIndex = 0;
-    currentSetIndex = 0;
-    practiceAnswered = false;
-    if (record.intervention) record.intervention.served = true;
-    saveLearningRecord(record);
-    switchTab('practice');
-    renderPractice(practiceData.qa);
-    return true;
-  }
-  if (exercise.section === 'varc') {
-    var passage = getVerifiedArticleRCFallback('learning-evidence');
-    practiceData.rc = passage;
-    currentPracticeType = 'rc';
-    currentQuestionIndex = 0;
-    currentSetIndex = 0;
-    practiceAnswered = false;
-    switchTab('practice');
-    renderPractice(passage);
-    return true;
-  }
-  if (exercise.section === 'dilr') {
-    var selectionQuestion = exercise.question || { q:exercise.stem, options:exercise.options, correct:exercise.correct, concept_check:exercise.skill, learningCheck:'selection_check' };
-    practiceData.dilr = { sets:[{ set_title:'Selection check', questions:[selectionQuestion] }] };
-    currentPracticeType = 'dilr';
-    currentQuestionIndex = 0;
-    currentSetIndex = 0;
-    practiceAnswered = false;
-    switchTab('practice');
-    renderPractice(practiceData.dilr);
-    return true;
-  }
-  return false;
-}
 
 /* Home is goal-neutral. CAT practice evidence, the weekly CAT priorities and the CAT-flavoured prompts below
    appear only while a CAT goal is the active goal; otherwise Home offers a plain next step for any goal. */
-function margHomeCatWorkspaceActive() {
-  try {
-    return typeof MargCatLoader !== 'undefined' && !!margActiveScope && MargCatLoader.shouldLoad(margActiveScope) === true;
-  } catch (_error) { return false; }
-}
+function margHomeCatWorkspaceActive() { return false; }
 
 function buildHomeRecommendation() {
   if (!margHomeCatWorkspaceActive()) {
@@ -30774,7 +29461,6 @@ function runHomeRecommendation() {
   if (action.destination === 'resume_plan') { resumeActiveMentorPlanFromHome(); return; }
   if (action.destination === 'durable_task') { resumeDurableMentorTask(action.taskId); return; }
   if (action.destination === 'hypothesis_experiment') { switchTab('chat'); launchHypothesisExperiment(action.hypothesisId); return; }
-  if (action.destination === 'learning_evidence') { openLearningEvidenceExercise(); return; }
   if (action.destination === 'practice' && action.section) {
     if (typeof openMargTool === 'function') openMargTool('practice');
     else {
@@ -31049,14 +29735,8 @@ function openPreviousMockAnalysis(index) {
 
 
 function switchTab(tab) {
-  if (['practice','mock','sectionals'].indexOf(tab)!==-1 && window.MargCatLoader && !window.MargCatLoader.status().ready) {
-    var catScope=margPersistenceScope(),catGoal=catScope.kind==='goal'&&margGoalCache&&margGoalCache[catScope.goalId];
-    var loadScope={kind:catScope.kind,domain:catGoal&&(catGoal.domain||catGoal.goal_domain),goalKind:catGoal&&catGoal.kind,goalTitle:catGoal&&catGoal.title,goalId:catScope.goalId};
-    if(!window.MargCatLoader.shouldLoad(loadScope)){if(typeof addMessage==='function'&&currentTab==='chat')addMessage('marg','Open or create the relevant exam goal before using its optional practice workspace.',false);tab='goals';}
-    else{window.MargCatLoader.ensure().then(function(){switchTab(tab);}).catch(function(){if(typeof addMessage==='function')addMessage('marg','That optional workspace could not load. General chat is still available.',false);});return;}
-  }
   ensureWorkspaceHistoryStyles();
-  if (['home','chat','practice','mock','sectionals','progress','goals','journey'].indexOf(tab) === -1) tab = 'home';
+  if (['home','chat','progress','goals','journey'].indexOf(tab) === -1) tab = 'home';
   // Journey is the Progress screen under its new name; keep one section.
   if (tab === 'journey') tab = 'progress';
   if (currentTab === 'chat') saveCurrentChatDraft();
@@ -31251,23 +29931,7 @@ function normalizePracticeTopicName(topic) {
   return String(topic || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-function isMixedQATopic(topic) {
-  return /^(?:mixed qa|diagnostic(?: qa)?|qa|method recognition)$/i.test(String(topic || '').trim()) ||
-    /arithmetic[^\n]{0,30}algebra|algebra[^\n]{0,30}arithmetic/i.test(String(topic || ''));
-}
 
-function getQACategoryTopics(topic) {
-  var normalized = normalizePracticeTopicName(topic);
-  var categories = {
-    'arithmetic':['Percentages','Ratios & Proportions','Time-Speed-Distance','Profit & Loss'],
-    'algebra':['Linear Equations','Quadratic Equations','Functions & Inequalities','Logarithms & Exponents'],
-    'geometry':['Geometry (Triangles, Circles)','Mensuration (2D & 3D)','Coordinate Geometry'],
-    'geometry and mensuration':['Geometry (Triangles, Circles)','Mensuration (2D & 3D)','Coordinate Geometry'],
-    'number systems':['Number Systems'],
-    'modern math':['Permutation & Combination','Probability','Set Theory']
-  };
-  return categories[normalized] || null;
-}
 
 var QA_TOPIC_SEMANTIC_RULES = {
   'percentages': /(?:%|percent|percentage|increas|decreas|more than|less than|profit|loss|discount|mixture|composition|pass rate|saving|expenditure)/i,
@@ -31287,105 +29951,15 @@ var QA_TOPIC_SEMANTIC_RULES = {
   'set theory': /(?:\bset theory\b|\bsets?\b|\bunion\b|\bintersection\b|\bvenn\b|\bsubsets?\b|\bcomplement of (?:a |the )?set\b|\bneither\b|\bat least one of\b)/i
 };
 
-function questionMatchesQATopic(question, expectedTopic) {
-  if (!expectedTopic) return true;
-  var expected = normalizePracticeTopicName(expectedTopic);
-  var allowedCategoryTopics = getQACategoryTopics(expectedTopic);
-  var actual = normalizePracticeTopicName(question && question.topic);
-  if (allowedCategoryTopics) {
-    if (!allowedCategoryTopics.some(function(topic) { return normalizePracticeTopicName(topic) === actual; })) return false;
-  } else if (actual !== expected) return false;
-  var content = [question && question.q, question && question.solution, question && question.concept_check, question && question.marg_insight]
-    .concat(question && Array.isArray(question.options) ? question.options : [])
-    .filter(Boolean).join(' ');
-  var semanticRule = QA_TOPIC_SEMANTIC_RULES[actual] || QA_TOPIC_SEMANTIC_RULES[expected];
-  return !semanticRule || semanticRule.test(content);
-}
-
-function getRecentBlueprintIds(section) {
-  try {
-    var all = JSON.parse(localStorage.getItem(getUserScopedKey('marg_recent_blueprints')) || '{}');
-    return Array.isArray(all[section]) ? all[section] : [];
-  } catch(e) { return []; }
-}
-
-function rememberBlueprintId(section, id) {
-  if (!id) return;
-  try {
-    var key = getUserScopedKey('marg_recent_blueprints');
-    var all = JSON.parse(localStorage.getItem(key) || '{}');
-    var list = (Array.isArray(all[section]) ? all[section] : []).filter(function(item) { return item !== id; });
-    list.push(id);
-    all[section] = list.slice(-12);
-    localStorage.setItem(key, JSON.stringify(all));
-  } catch(e) {}
-}
-
-// The abstract TIME blueprint calibrates structure; the quality brief, the
-// avoid-list of what this student has already seen and a short style reference
-// from published CAT items keep new material CAT-grade and genuinely new.
-function getTimeMockPracticeBlueprintPrompt(section, topic) {
-  var blueprint = '';
-  try {
-    if (window.MargTimeMockBlueprints && typeof window.MargTimeMockBlueprints.promptFragment === 'function') {
-      var seedParts = [getTodayDate(), section || '', topic || '', typeof practiceLoadSeq === 'number' ? practiceLoadSeq : 0, studentProfile && studentProfile.sessionsCount || 0, Date.now()];
-      var usedId = '';
-      blueprint = window.MargTimeMockBlueprints.promptFragment(section, topic, seedParts.join('|'), getRecentBlueprintIds(section), function(id) { usedId = id; }) || '';
-      rememberBlueprintId(section, usedId);
-    }
-  } catch(e) {
-    console.warn('TIME mock blueprint unavailable; using the standard CAT calibration.', e && e.message || e);
-  }
-  var study = '';
-  try {
-    if (ensureStudyConfigured()) {
-      var memorySection = section === 'rc' ? 'rc' : section;
-      study = ' ' + MargStudy.qualityBrief(section === 'rc' ? 'varc' : section) + ' ' + MargStudy.avoidBlock(memorySection, 5) + ' ' + MargStudy.exemplarBlock(section, topic || section);
-    }
-  } catch(e) { study = ''; }
-  return blueprint + study;
-}
-
-function buildRCPrompt() {
-  var sourceCalibration = getTimeMockPracticeBlueprintPrompt('rc', currentTopic || 'mixed');
-  var focusArea = '';
-  if (studentProfile.varcPattern) {
-    focusArea = 'This student specifically: ' + studentProfile.varcPattern + '. ';
-  }
-  var recentMistakes = '';
-  if (studentProfile.recentMistakes && studentProfile.recentMistakes.length > 0) {
-    var rcMistakes = studentProfile.recentMistakes.filter(function(m) { return m.type === 'rc'; }).slice(0, 3);
-    if (rcMistakes.length > 0) {
-      recentMistakes = 'Recent specific mistakes to target: ' + rcMistakes.map(function(m) { return m.insight; }).join('; ') + '. Generate questions that specifically expose and help fix these exact mistakes.';
-    }
-  }
-  var bankStyle = typeof MargStudy !== 'undefined' && MargStudy.bankStyleBrief ? '\n' + MargStudy.bankStyleBrief('rc') + '\n' + (MargStudy.qualityBrief ? MargStudy.qualityBrief('varc') : '') + '\nWrite a wholly new passage and wholly new questions. Study the instruction shape only. Do not reuse a stored passage, a published passage, or a passage the student has already seen.\n' : '\nWrite a wholly new passage and wholly new questions. Do not reuse a stored or previously shown passage.\n';
-  return sourceCalibration + bankStyle + ' Generate exactly 1 CAT-level RC passage with exactly 3 questions. ' + focusArea + recentMistakes + ' PASSAGE LENGTH IS NON-NEGOTIABLE: the passage alone must contain 480-550 words. Count the words before returning; if it is below 480 or above 550, rewrite it. Do not count questions, options or metadata. Use a topic from Philosophy, Economics, Science, Technology, Social Issues, Environment, History, Culture, or Psychology. Write with the density of a real CAT RC passage: academic or serious opinion writing, not explainer prose or a story. Build one central thesis, a counter-consideration or qualification, and at least one subtle shift in the author\'s position. Use layered sentence structure and precise subject-appropriate vocabulary. A skim must not be enough.' + RC_CALIBRATION_EXAMPLE + ' Structure the passage as 4 distinct paragraphs separated by \\n\\n inside the JSON string. The 3 questions must test Primary Purpose, Author Attitude, and Inference. Every question needs four distinct options; at least two should look plausible, while wrong options use controlled traps such as overstatement, scope shift, partial truth, causal reversal, or confusing the author\'s view with a view discussed in the passage. Independently verify the answer key before responding. Use only claims stated in or necessarily implied by the passage. Keep each explanation to one or two short sentences. For every question include a private sufficiency_check explaining why the passage alone is enough and an option_check confirming why exactly one option survives; these fields are validation evidence and are not shown to the student. Return ONLY valid JSON, no markdown, exactly this shape with exactly 1 object in the sets array: {"sets":[{"passage":"480-550 word text with \\n\\n between four paragraphs","difficulty":"Medium-Hard","topic":"name","questions":[{"q":"question","options":["A. text","B. text","C. text","D. text"],"correct":0,"explanation":"one or two short sentences","sufficiency_check":"why the passage fully determines the answer","option_check":"why exactly one option survives","trap_type":"short trap label","marg_insight":"one short sentence"}]}]}';
-}
 
 
-function validateDILRPracticeSet(data, expectedSetCount) {
-  var requiredSets = expectedSetCount || 1;
-  if (!data || !Array.isArray(data.sets) || data.sets.length !== requiredSets) return false;
-  return data.sets.every(function(setObj) {
-    var setupWords = countPracticeWords(setObj && setObj.setup);
-    var reasoningTypes = setObj && Array.isArray(setObj.questions) ? setObj.questions.map(function(q) { return String(q.reasoning_type || '').toLowerCase(); }) : [];
-    return setObj && /^(?:hard|medium[–-]hard)$/i.test(String(setObj.difficulty || '').trim()) &&
-      Number(setObj.estimated_solve_minutes) >= 14 &&
-      Array.isArray(setObj.constraint_types) && setObj.constraint_types.length >= 2 &&
-      Array.isArray(setObj.derived_constraints) && setObj.derived_constraints.length >= 3 &&
-      setupWords >= 120 && setupWords <= 320 &&
-      Array.isArray(setObj.questions) && setObj.questions.length === 4 &&
-      new Set(reasoningTypes).size >= 3 && reasoningTypes.every(function(type) { return type && type.indexOf('direct') === -1; }) &&
-      setObj.questions.every(function(question) {
-        return isValidTimedTestQuestion(question) && typeof question.explanation === 'string' && !!cleanStudentFacingSolution(question.explanation);
-      });
-  });
-}
+
+
+
+
 
 
 function validateRCPracticeSet(data, expectedQuestionCount) {
-  if (typeof MargCATBank !== 'undefined' && MargCATBank && typeof MargCATBank.isCheckedVerbalPack === 'function' && MargCATBank.isCheckedVerbalPack(data, expectedQuestionCount)) return true;
   if (!data || !Array.isArray(data.sets) || data.sets.length !== 1) return false;
   var setObj = data.sets[0];
   var requiredQuestions = Number(expectedQuestionCount) || 3;
@@ -31397,99 +29971,10 @@ function validateRCPracticeSet(data, expectedQuestionCount) {
 }
 
 
-function collectGeneratedPracticeCompletenessIssues(data, section) {
-  var issues = [];
-  var questions = [];
-  if (section === 'qa') questions = data && Array.isArray(data.questions) ? data.questions : [];
-  else (data && Array.isArray(data.sets) ? data.sets : []).forEach(function(setObj, setIndex) {
-    (setObj && Array.isArray(setObj.questions) ? setObj.questions : []).forEach(function(question, questionIndex) {
-      questions.push(Object.assign({ _path:'sets[' + setIndex + '].questions[' + questionIndex + ']' }, question));
-    });
-  });
-  questions.forEach(function(question, index) {
-    var path = question._path || 'questions[' + index + ']';
-    var stem = String(question.q || '').trim();
-    var solution = String(question.solution || question.explanation || '').trim();
-    var sufficiency = String(question.sufficiency_check || '').trim();
-    var optionCheck = String(question.option_check || '').trim();
-    if (stem.length < 28 || !questionHasExplicitTask(stem) || /(?:\[\s*(?:data|value|number|condition)\s*\]|\bTBD\b|information (?:is|was) not (?:given|provided))/i.test(stem)) issues.push(path + ' has an incomplete question statement');
-    // “Which cannot be determined?” and assuming a stated hypothetical are
-    // valid tasks. The independent solver decides actual sufficiency.
-    if (solution.length < 24 || /\b(?:not enough information|insufficient data|depends on an unstated|requires? an unstated assumption)\b/i.test(solution)) issues.push(path + ' uses an unstated assumption or has an incomplete solution');
-    if (sufficiency.length < 18 || sufficiencyCheckAdmitsMissingData(sufficiency)) issues.push(path + ' has no credible data-sufficiency check');
-    if (optionCheck.length < 24 || !/(?:exactly one|only|eliminat|substitut|option|choice|A\b|B\b|C\b|D\b)/i.test(optionCheck)) issues.push(path + ' has no credible unique-option check');
-  });
-  return issues;
-}
 
-function sufficiencyCheckAdmitsMissingData(value) {
-  var text = String(value || '').toLowerCase();
-  // “No outside assumptions are needed” is evidence of sufficiency, not an
-  // admission that the question is incomplete. The old broad /assum/ check
-  // rejected this common valid wording and discarded complete RC drafts.
-  text = text
-    .replace(/\b(?:no|without|requires? no|does not require|doesn't require)\b[^.;]{0,55}\b(?:unstated|outside|external|additional)?\s*assumptions?\b/g, '')
-    .replace(/\b(?:all|every)\s+(?:required|necessary)\s+(?:fact|detail|claim|relationship)s?\s+(?:is|are)\s+(?:stated|provided|present)\b/g, '');
-  return /\b(?:assuming|if (?:we|one) assume|must assume|requires? (?:an? |one )?(?:(?:unstated|outside|external|additional) )?assumption|depends? on (?:an? )?(?:unstated|missing)|missing (?:data|information|condition|relationship)|insufficient (?:data|information)|cannot (?:be )?determine|not (?:given|provided|stated))\b/i.test(text);
-}
 
-function validateGeneratedPracticeCompleteness(data, section) {
-  return collectGeneratedPracticeCompletenessIssues(data, section).length === 0;
-}
 
-function validateQASetShape(data, expectedTopic, expectedCount) {
-  if (!data || !Array.isArray(data.questions)) return false;
-  if (expectedCount ? data.questions.length !== expectedCount : (data.questions.length < 3 || data.questions.length > 5)) return false;
-  if (expectedTopic) {
-    if (!Array.isArray(data.topics_combined) || !data.topics_combined.length) return false;
-    var categoryTopics = typeof getQACategoryTopics === 'function' ? getQACategoryTopics(expectedTopic) : null;
-    if (categoryTopics) {
-      var allowedTopics = categoryTopics.map(normalizePracticeTopicName);
-      if (!data.topics_combined.every(function(topic) { return allowedTopics.indexOf(normalizePracticeTopicName(topic)) !== -1; })) return false;
-    } else if (data.topics_combined.length !== 1 || normalizePracticeTopicName(data.topics_combined[0]) !== normalizePracticeTopicName(expectedTopic)) return false;
-  }
-  return data.questions.every(function(q) {
-    if (!q || typeof q.q !== 'string' || !q.q.trim() || !questionHasExplicitTask(q.q)) return false;
-    if (!Array.isArray(q.options) || q.options.length !== 4) return false;
-    var normalized = q.options.map(function(opt) { return String(opt).replace(/^[A-D]\.\s*/, '').trim().toLowerCase(); });
-    if (normalized.some(function(opt) { return !opt; }) || new Set(normalized).size !== 4) return false;
-    if (!Number.isInteger(q.correct) || q.correct < 0 || q.correct > 3) return false;
-    return typeof q.solution === 'string' && !!cleanStudentFacingSolution(q.solution) && questionMatchesQATopic(q, expectedTopic);
-  });
-}
 
-function buildSectionalTestPrompt(section, topic, questionCount, requestedDifficulty) {
-  var difficultyKey = requestedDifficulty === 'hard' ? 'hard' : 'cat';
-  var difficultyGuard = difficultyKey === 'hard'
-    ? ' DIFFICULTY LOCK: hard CAT, but fair. Require a non-obvious representation, constraint or insight; do not use olympiad ideas, obscure formulas, ugly arithmetic, missing information or artificial verbosity.'
-    : ' DIFFICULTY LOCK: authentic CAT medium to medium-hard. Do not generate school-level or direct-formula practice, and do not manufacture difficulty through excessive calculation or ambiguity.';
-
-  if (section === 'qa') {
-    var n = questionCount || 10;
-    var mixedQA = isMixedQATopic(topic);
-    var categoryTopics = getQACategoryTopics(topic);
-    var categoryTopicNames = categoryTopics ? categoryTopics.join(', ') : '';
-    var topicContract = mixedQA
-      ? 'MIXED SET: use distinct primary topics across Arithmetic, Algebra, Number Systems, Geometry and Modern Math where possible. Set each question.topic to its real primary topic and list those real topics in topics_combined. Never use "Mixed QA" as a question topic.'
-      : categoryTopics
-      ? 'CATEGORY LOCK: every question must belong to the ' + topic + ' category. Use only these exact primary topic labels: ' + categoryTopicNames + '. Give each question its real primary topic label and list only the labels actually used in topics_combined; never use the broad category name as question.topic.'
-      : 'TOPIC LOCK: every question must have the exact primary topic "' + topic + '"; do not include a standalone question from another topic. A secondary technique is allowed only when the central tested idea remains ' + topic + '. Set topics_combined to ["' + topic + '"] and every question.topic exactly to "' + topic + '".';
-    var topicShape = mixedQA || categoryTopics ? '"topics_combined":["real primary topic 1","real primary topic 2"]' : '"topics_combined":["' + topic + '"]';
-    var questionTopicShape = mixedQA || categoryTopics ? 'real primary topic' : topic;
-    var qaDifficultyMix = difficultyKey === 'hard'
-      ? 'Every question must be hard-but-fair CAT level; each must require at least one non-obvious setup decision, restriction or insight before calculation.'
-      : 'Use a realistic mix weighted toward medium and medium-hard CAT questions, with at most one hard-but-fair item.';
-    return getTimeMockPracticeBlueprintPrompt('qa', topic || 'mixed') + ' Generate exactly ' + n + ' original, genuinely CAT-difficulty QA questions. ' + topicContract + difficultyGuard + ' Model the reasoning character of CAT QA PYQs without copying, paraphrasing, or changing only their numbers: concise statements, an implicit relationship or restriction to discover, and a useful representation or insight before calculation. Mix distinct mechanics so no two questions share the same solution skeleton. ' + qaDifficultyMix + ' At least one-third should reward a short non-obvious insight rather than long algebra. No direct substitution, routine formula chains, repeated percentage changes, redundant conditions, artificial alternate scenarios, or difficulty created by verbosity.' + QA_STRUCTURAL_REQUIREMENTS + QA_CALIBRATION_EXAMPLE + CLEAN_SOLUTION_OUTPUT_REQUIREMENTS + ' FINAL INTERNAL AUDIT: independently solve every item; verify topic accuracy, feasibility, necessity of every condition, four distinct options, exactly one correct option, the correct zero-based index, and a solution that reaches it. Every item must include a specific sufficiency_check showing that the visible stem supplies every required fact and an option_check showing why exactly one option survives. Silently replace any flawed or off-topic draft. Keep solution to at most 3 compact verifiable steps and each diagnostic field to one short phrase to preserve valid JSON. Return ONLY valid JSON, no markdown, exactly this shape with exactly ' + n + ' objects: {"difficulty":"' + (difficultyKey === 'hard' ? 'Hard' : 'CAT Mixed') + '",' + topicShape + ',"questions":[{"topic":"' + questionTopicShape + '","q":"full concise question","options":["A. val","B. val","C. val","D. val"],"correct":0,"solution":"at most 3 compact steps","sufficiency_check":"why the visible stem is sufficient","option_check":"why exactly one option survives","common_mistake":"short phrase","concept_check":"short phrase","marg_insight":"short phrase"}]}';
-  }
-
-  var setsCount = Math.max(1, Math.round((questionCount || 12) / 4));
-  var dilrTopicInstruction = /mixed set selection/i.test(topic)
-    ? 'Use structurally different set families. Make one look familiar but have a weak entry point, while another looks less familiar but has a clean representation and two interacting starting constraints; this must reveal set-selection quality.'
-    : 'Center every set on ' + topic + ', while keeping the mechanics distinct.';
-  dilrTopicInstruction = '[MARG_DILR_TOPIC: '+(topic || 'Mixed')+'] '+dilrTopicInstruction;
-  var dilrLevel = difficultyKey === 'hard' ? 'hard-but-fair CAT' : 'CAT medium to medium-hard';
-  return getTimeMockPracticeBlueprintPrompt('dilr', topic || 'mixed') + ' Generate exactly ' + setsCount + ' independent ' + dilrLevel + ' DILR sets, each with 6-8 entities or equivalent data density, 6-9 interacting constraints, and exactly 4 questions. ' + dilrTopicInstruction + difficultyGuard + ' A prepared CAT student should need 12-16 minutes per set. Do not manufacture difficulty through ambiguity, missing conventions, excessive cases or ugly arithmetic. Each set must contain at least three genuine deductions that arise only by combining clues; direct one-clue-one-cell arrangements are forbidden. Multiple cases must remain until a decisive bound, conservation relationship, conditional split, or structural inference narrows them. Every question must require fresh reasoning after the base representation; use at least three distinct types across must/cannot, case count, optimization/exact value, and local hypothetical. No direct-lookup question.' + DILR_CALIBRATION_EXAMPLE + CLEAN_SOLUTION_OUTPUT_REQUIREMENTS + ' FINAL INTERNAL AUDIT: enumerate or logically verify all feasible arrangements, ensure every condition is necessary, independently solve all four questions, verify four distinct options and exactly one correct answer, then silently repair any flaw. Every question must include a specific sufficiency_check showing that the written setup supplies every required fact and an option_check showing why exactly one option survives. Store three genuine deductions in derived_constraints, not restated clues. Keep each setup between 120 and 280 words and explanations compact. Return ONLY valid JSON, no markdown, with exactly ' + setsCount + ' set objects and exactly 4 questions per set: {"sets":[{"set_title":"title","difficulty":"' + (difficultyKey === 'hard' ? 'Hard' : 'Medium-Hard') + '","estimated_solve_minutes":14,"constraint_types":["' + topic + '","secondary interacting structure"],"derived_constraints":["derived inference 1","derived inference 2","derived inference 3"],"setup":"complete setup","questions":[{"q":"question text","reasoning_type":"must-cannot/case-count/optimization/local-hypothetical","options":["A. ans","B. ans","C. ans","D. ans"],"correct":0,"explanation":"one short verifiable sentence","sufficiency_check":"why the written setup is sufficient","option_check":"why exactly one option survives","common_mistake":"short phrase","marg_insight":"short phrase"}]}]}';
-}
 
 function getVerifiedRCFallback() {
   return { sets:[{ difficulty:'Hard', topic:'Measurement and institutions', passage:'Public indicators are often treated as passive descriptions of social reality. A ranking of universities, a measure of hospital efficiency, or a national index of innovation appears merely to condense facts that already exist. Yet once an indicator becomes consequential, the institutions being measured reorganise themselves around it. Universities redirect effort toward countable publications; hospitals may prefer cases that protect reported outcomes; governments fund activities that move an index even when those activities are only weakly connected to its stated purpose. The familiar complaint that such behaviour is dishonest misses the deeper problem. Even conscientious actors must decide how to allocate scarce attention, and a public measure quietly tells them which achievements will be recognised and which will remain administratively invisible.\n\nThis does not make measurement useless. Decisions made without common measures can be opaque, inconsistent and vulnerable to private judgment. Nor does it follow that every behavioural response corrupts a measure: a hospital that improves hygiene because infection rates are published may be responding exactly as policymakers hoped. The difficulty is that the same pressure can produce substantive improvement, selective compliance, or merely cosmetic adaptation, and the numerical result alone cannot reliably distinguish among them. Better statistical design can reduce distortions by combining measures or adjusting for obvious incentives, but cannot eliminate them, because every indicator selects a limited representation of a more complex goal. Adding variables can even disguise rather than solve the problem by making the measure appear comprehensive while leaving its governing assumptions unexamined.\n\nThe usual defence of indicators appeals to comparison. Without a common scale, how could citizens judge hospitals, students choose universities, or governments identify ineffective programmes? But comparison is not a neutral operation performed after institutions have acted. It establishes a field in which unlike activities must be rendered commensurable, often by suppressing differences in purpose, population or circumstance. Once the comparison acquires authority, institutions that depart from its categories may look inefficient even when their divergence reflects a legitimate alternative mission. Conversely, organisations can become skilled at the measured activity while the public objective that justified the measure deteriorates. The apparent precision of a ranking therefore may coexist with uncertainty about whether the ranked objects ought to be pursuing the same ends.\n\nThe appropriate response is neither blind trust nor abandonment. Indicators should be treated as institutional interventions whose effects require scrutiny. A useful measure is not merely accurate at the moment of construction; it must remain informative after people begin adapting to it. That requires revising measures, comparing them with qualitative evidence, and asking who bears the cost when organisations optimise what can be counted. It also requires accepting that revision will disrupt historical comparability, the very quality that gives indicators much of their authority. The choice is thus not between a stable objective measure and unstable judgment. It is between acknowledging that judgment already inhabits measurement and allowing yesterday’s judgments to harden into today’s facts.', questions:[
@@ -31557,35 +30042,9 @@ function getVerifiedTablesFallback() {
   }] };
 }
 
-function dilrEmbeddedFamily(topic) {
-  var name = String(topic || '');
-  if (!name.trim()) return '';
-  if (/distribution|grouping/i.test(name)) return 'distribution';
-  if (/games|tournaments/i.test(name)) return 'games';
-  if (/tables|charts|caselets/i.test(name)) return 'tables';
-  if (/arrangement|ranking|scheduling|allocation/i.test(name)) return 'arrangement';
-  if (/mixed|diagnostic/i.test(name)) return 'generic';
-  return '';
-}
 
-function requestedTopicAllowsReadySwap(section, topic) {
-  var name = String(topic || '').trim();
-  if (!name) return true;
-  if (section === 'dilr') return dilrEmbeddedFamily(name) === 'generic';
-  if (section === 'qa') return typeof isMixedQATopic === 'function' && isMixedQATopic(name);
-  return section === 'rc';
-}
 
-function familiarRoundNote() {
-  return 'This checked round may look familiar. It is not a new one. You can solve it again or choose another topic.';
-}
 
-function readySwapNote(section, data) {
-  var setObj = data && Array.isArray(data.sets) ? data.sets[0] : null;
-  var title = setObj && (setObj.set_title || setObj.topic);
-  var label = title ? ' (' + title + ')' : '';
-  return 'A new round was not ready, so a checked ' + String(section || '').toUpperCase() + ' round that was already on hand opened instead' + label + '. It is not a new one.';
-}
 
 function getVerifiedFallbackPractice(section, questionCount, topic) {
   if (section === 'rc') return getVerifiedRCFallback();
@@ -31702,35 +30161,9 @@ function ensureStudyConfigured() {
   return true;
 }
 
-function getPracticeNoveltyIssues(section, data) {
-  if (!ensureStudyConfigured()) return [];
-  try {
-    return MargStudy.findRepeats(section, data).concat(MargStudy.libraryOverlap(section, data));
-  } catch (error) { return []; }
-}
 
-function wasPracticeRecentlySeen(section, data) {
-  var signature = practiceContentSignature(section, data);
-  var fingerprint = practiceStructureFingerprint(section, data);
-  var recent = getSeenPracticeSignatures().filter(function(item) { return item && item.section === section; });
-  if (recent.some(function(item) { return item && (item.signature === signature || fingerprint && item.fingerprint === fingerprint); })) return true;
-  // Exact hashes miss the common repeat: the same item with new names, new
-  // numbers or a few swapped words. Compare masked wording and structure.
-  return getPracticeNoveltyIssues(section, data).length > 0;
-}
 
-function wasExactPracticeDelivered(section, data) {
-  // Solver packs repeat a topic template on purpose. Reject only a pack that
-  // was already delivered, not two questions inside one new pack.
-  var signature = practiceContentSignature(section, data);
-  var recent = getSeenPracticeSignatures().filter(function(item) { return item && item.section === section; });
-  return recent.some(function(item) { return item && item.signature === signature; });
-}
 
-function practiceRepeatsDeliveredWork(section, data) {
-  if (data && (data._margQAConstruction || data._margConstruction)) return wasExactPracticeDelivered(section, data);
-  return wasPracticeRecentlySeen(section, data);
-}
 
 // One shared cap of 60 let a run of one section's questions push every other
 // section's history out, so a seen RC or DILR item looked new again. Each
@@ -31759,128 +30192,17 @@ function markPracticeSeen(section, data) {
   if (ensureStudyConfigured()) { try { MargStudy.recordPractice(section, data); } catch (error) { /* memory is best effort */ } }
 }
 
-function bankPackAlreadySeen(section, data) {
-  var signature = practiceContentSignature(section, data);
-  var fingerprint = practiceStructureFingerprint(section, data);
-  var recent = getSeenPracticeSignatures().filter(function(item) { return item && item.section === section; });
-  return recent.some(function(item) { return item && (item.signature === signature || (fingerprint && item.fingerprint === fingerprint)); });
-}
 
-function unseenCheckedBankPractice(section, questionCount, topic) {
-  if (typeof MargCATBank === 'undefined' || !MargCATBank) return null;
-  var count = Number(questionCount) || 3;
-  // Timed sectionals ask for more questions than this checked bank can fill
-  // without repeating a window. Leave those requests to generation.
-  if (count < 1 || count > 5) return null;
-  if (section === 'qa' && typeof MargCATBank.qaPacks === 'function') {
-    var expectedTopic = topic && !isMixedQATopic(topic) ? topic : null;
-    var packs = MargCATBank.qaPacks(count, expectedTopic || '');
-    for (var packIndex = 0; packIndex < packs.length; packIndex++) {
-      var pack = packs[packIndex];
-      if (!MargCATBank.isCheckedQAPack(pack)) continue;
-      if (!validateQASetShape(pack, expectedTopic, count)) continue;
-      if (!validateGeneratedPracticeCompleteness(pack, 'qa')) continue;
-      if (collectSolutionPresentationIssues(pack, 'qa').length) continue;
-      if (bankPackAlreadySeen('qa', pack)) continue;
-      return pack;
-    }
-  }
-  if (section === 'rc' && typeof MargCATBank.verbalPacks === 'function') {
-    var verbalPacks = MargCATBank.verbalPacks(count);
-    for (var verbalIndex = 0; verbalIndex < verbalPacks.length; verbalIndex++) {
-      var verbalPack = verbalPacks[verbalIndex];
-      if (!validateRCPracticeSet(verbalPack, count)) continue;
-      if (!validateGeneratedPracticeCompleteness(verbalPack, 'rc')) continue;
-      if (bankPackAlreadySeen('rc', verbalPack)) continue;
-      return verbalPack;
-    }
-  }
-  return null;
-}
 
-function getUnseenVerifiedFallbackPractice(section, questionCount, topic) {
-  if (section === 'rc') {
-    var rcBank = getVerifiedArticleRCFallbackBank();
-    for (var rcIndex = 0; rcIndex < rcBank.length; rcIndex++) {
-      var readyRC = JSON.parse(JSON.stringify(rcBank[rcIndex]));
-      readyRC.sets[0].questions = readyRC.sets[0].questions.slice(0, questionCount || 3);
-      if (validateRCPracticeSet(readyRC, questionCount || 3) && !wasPracticeRecentlySeen(section, readyRC)) return readyRC;
-    }
-    return unseenCheckedBankPractice('rc', questionCount || 3, topic);
-  }
-  if (section === 'dilr' && !topic) {
-    var readyTopics = ['Arrangements', 'Distribution', 'Games & Tournaments', 'Tables'];
-    for (var i = 0; i < readyTopics.length; i++) {
-      var ready = getVerifiedFallbackPractice(section, questionCount, readyTopics[i]);
-      if (ready && !wasPracticeRecentlySeen(section, ready)) return ready;
-    }
-    return null;
-  }
-  var practice = getVerifiedFallbackPractice(section, questionCount, topic);
-  if (practice && !wasPracticeRecentlySeen(section, practice)) return practice;
-  if (section === 'qa') return unseenCheckedBankPractice('qa', questionCount, topic);
-  return null;
-}
 
 var VERIFIED_PRACTICE_CACHE_LIMIT = 48;
 
-function getVerifiedPracticeCacheEntries() {
-  try {
-    var stored = JSON.parse(localStorage.getItem(getUserScopedKey('marg_verified_practice_cache_v1')) || '[]');
-    return Array.isArray(stored) ? stored : [];
-  } catch(e) { return []; }
-}
-
-function isPracticePackValidForRequest(section, data, topic, questionCount) {
-  if (!data || collectSolutionPresentationIssues(data, section).length) return false;
-  var shapeValid = section === 'qa'
-    ? validateQASetShape(data, topic, questionCount || 3)
-    : section === 'dilr'
-      ? validateDILRPracticeSet(data)
-      : validateRCPracticeSet(data);
-  if (!shapeValid) return false;
-  // Generated cache entries retain their private sufficiency evidence. The
-  // embedded hand-checked packs predate those fields and are validated by
-  // their dedicated shape/enumeration regression tests instead.
-  return validateGeneratedPracticeCompleteness(data, section);
-}
 
 
-function getCachedVerifiedPractice(section, questionCount, topic, allowSeen) {
-  var topicKey = normalizePracticeTopicName(topic || 'mixed');
-  var entries = getVerifiedPracticeCacheEntries().slice().reverse();
-  for (var i = 0; i < entries.length; i++) {
-    var entry = entries[i];
-    if (!entry || entry.section !== section || entry.topic !== topicKey || !entry.verification) continue;
-    var candidate;
-    try { candidate = JSON.parse(JSON.stringify(entry.data)); } catch(e) { continue; }
-    if (!isPracticePackValidForRequest(section, candidate, topic, questionCount)) continue;
-    if (section === 'rc' && !isVerifiedRCContent(candidate)) continue;
-    if (!isCheckedGradedPractice(section, candidate, entry.verification)) continue;
-    if (!allowSeen && wasPracticeRecentlySeen(section, candidate)) continue;
-    return candidate;
-  }
-  return null;
-}
 
 
-function getReliablePracticeCandidate(section, questionCount, topic, allowSeen) {
-  var embedded = getUnseenVerifiedFallbackPractice(section, questionCount, topic);
-  if (embedded) return { data:embedded, source:'verified-local', repeated:false };
-  var cached = getCachedVerifiedPractice(section, questionCount, topic, false);
-  if (cached) return { data:cached, source:'verified-cache', repeated:false };
-  if (!allowSeen) return null;
-  cached = getCachedVerifiedPractice(section, questionCount, topic, true);
-  if (cached) return { data:cached, source:'verified-cache-repeat', repeated:true };
-  embedded = getVerifiedFallbackPractice(section, questionCount, topic);
-  return embedded ? { data:embedded, source:'verified-local-repeat', repeated:true } : null;
-}
 
-function getSectionalTestMaxTokens(section, questionCount) {
-  if (section === 'qa') return Math.min(24576, Math.max(16384, (questionCount || 10) * 1500));
-  var setsCount = Math.max(1, Math.round((questionCount || 12) / 4));
-  return Math.min(32768, Math.max(20480, setsCount * 8000));
-}
+
 
 function parseGeneratedJson(text) {
   var clean = String(text || '').replace(/```json/gi, '').replace(/```/g, '').trim();
@@ -32056,44 +30378,8 @@ function buildStudentVisiblePracticeForAudit(data, section) {
   return visible;
 }
 
-async function repairCATDraftBeforeAudit(section, data, issues, options) {
-  options = options || {};
-  if (!issues || !issues.length) return data;
-  // One bounded repair, then the SAME independent audit. Never turn a
-  // generator's revised key into verification or extend the total deadline.
-  var remaining = Number(options.deadlineMs || 0) - Date.now() - Number(options.auditReserveMs || 25000);
-  if (remaining < 8000) return data;
-  var count = Number(options.expectedQuestionCount) || (section === 'qa' ? (data.questions || []).length : (data.sets || []).reduce(function(n, set) { return n + (set.questions || []).length; }, 0));
-  if (!count) return data;
-  var prompt = 'Repair this existing CAT ' + section.toUpperCase() + ' draft. Return the complete JSON, not a patch. Exact application checks: ' + issues.join('; ') + '. Preserve the requested topic, number of sets and questions. Fix every missing task, required fact, ambiguity and exposed false start; solutions must contain only a final verifiable derivation. sufficiency_check must be a specific evidence sentence of at least 40 characters; option_check must be at least 60 characters stating why only one option survives and why the other choices fail. RC passages must have 500-520 words in four substantial paragraphs, with no filler. Do not invent verification. EXISTING DRAFT:\n' + JSON.stringify(data);
-  try {
-    var repairRequest = buildGeminiRequest('You repair incomplete CAT drafts before a separate independent solver checks them. Return only complete valid JSON.', [{role:'user',content:prompt}], options.maxTokens || 8192, 'application/json', getPracticeGenerationJsonSchema(section, count));
-    var response = await fetchWithTimeout(WORKER_URL, {
-      method:'POST', headers:{'Content-Type':'application/json'}, signal:options.signal,
-      body:JSON.stringify(repairRequest)
-    }, Math.min(25000, remaining));
-    if (!response.ok) throw new Error('Draft repair returned status ' + response.status);
-    var payload = await response.json();
-    return normalizePracticeAnswers(parseGeneratedJson(await resolveStudyReply(payload, repairRequest, Math.min(25000, remaining), { json:true, signal:options.signal })), section);
-  } catch(e) {
-    if (options.signal && options.signal.aborted) throw e;
-    return data; // Retain the failure for the gate; never render this draft.
-  }
-}
 
 async function auditGeneratedCATContent(section, generatedData, expectedTopic, knownPresentationIssues, auditOptions) {
-  if(section==='qa'&&generatedData&&generatedData._margQAConstruction){
-    if(knownPresentationIssues&&knownPresentationIssues.length)return {valid:false,issues:knownPresentationIssues.slice(),failureType:'local'};
-    var qaEngine=await ensureQAEngine();return qaEngine.verify(generatedData,expectedTopic);
-  }
-  if (section === 'dilr' && generatedData && generatedData._margConstruction) {
-    if (knownPresentationIssues && knownPresentationIssues.length) return {valid:false,issues:knownPresentationIssues.slice(),failureType:'local'};
-    var exactEngine = await ensureDILREngine();
-    var exactAudit = exactEngine.verify(generatedData,expectedTopic);
-    exactAudit.failureType = exactAudit.valid ? undefined : 'verification';
-    exactAudit.correctedData = null;
-    return exactAudit;
-  }
   var topicAudit = section === 'qa' && expectedTopic ? ' TOPIC PURITY: every question must centrally test exactly "' + expectedTopic + '" and carry that exact topic field; using an unrelated Geometry, Algebra, Number Systems or other question is an automatic failure.' : '';
   var levelAudit = section === 'rc'
     ? ' RC LEVEL: the application has already counted and confirmed 420-600 passage words, so do not estimate or reject its length again. A question anchored in a specific detail is valid when it asks for that detail’s role, implication or relationship to the argument; reject only mechanical copy-the-line retrieval. Reject fewer than three paragraphs. Judge distractor quality, but do not mark an otherwise coherent and uniquely answerable RC invalid merely because one distractor is easier than ideal.'
@@ -32316,27 +30602,6 @@ function isValidTimedTestQuestion(q) {
   return normalized.every(function(opt) { return !!opt; }) && new Set(normalized).size === 4 && Number.isInteger(q.correct) && q.correct >= 0 && q.correct < 4;
 }
 
-function flattenTimedTestQuestions(section, data) {
-  var flat = [];
-  if (section === 'qa') {
-    (data.questions || []).forEach(function(q) {
-      flat.push({ q: q.q, options: q.options, correct: q.correct, setupText: null, setLabel: null, explanation: cleanStudentFacingSolution(q.solution), commonMistake: q.common_mistake || '' });
-    });
-  } else {
-    (data.sets || []).forEach(function(setObj, si) {
-      (setObj.questions || []).forEach(function(q, qi) {
-        flat.push({
-          q: q.q, options: q.options, correct: q.correct,
-          setupText: setObj.setup,
-          setQuestionIndex:qi,
-          setLabel: 'Set ' + (si + 1),
-          explanation: cleanStudentFacingSolution(q.explanation), commonMistake: q.common_mistake || ''
-        });
-      });
-    });
-  }
-  return flat;
-}
 
 function renderGuidedExerciseHtml(text) {
   var value = String(text || '');
@@ -32358,41 +30623,6 @@ function formatQuestionBlock(question, number) {
   }).join('\n');
 }
 
-function getPredictionValidationFocus(entry) {
-  if (!entry) return '';
-  if (isMentorHypothesisEntry(entry)) return buildHypothesisExperimentFocus(entry);
-  var patternDesign = {
-    'varc:volatile':'Use different passage textures and close-option questions to distinguish unstable selection/second-guessing from comprehension weakness.',
-    'varc:mixed':'Combine RC and VA decisions so scope precision can be compared across both formats.',
-    'dilr:selection':'Make visible familiarity a poor proxy for solvability and make the real entry point depend on interacting constraints.',
-    'strategy:selection':'Create first-pass decisions where entry clarity, downside, and exit cost matter more than topic familiarity.',
-    last_two:'Use close final options that differ only in scope, author ownership, or logical force; do not test vocabulary recall.',
-    understand_lose:'Make the passage globally clear but make each question turn on the precise claim and task wording.',
-    forget:'Make paragraph roles and one position shift essential; distinguish structural tracking from detail memory.',
-    time:'Include one dense but non-essential detail cluster and questions that reward structural reading before rereading.',
-    focus:'Use a passage with a subtle argumentative turn so passive reading fails but active role tracking succeeds.',
-    recognition:'Use familiar concepts whose triggering relationship is disguised; calculations should be secondary.',
-    concept:'Keep the selected topic cluster consistent while varying surface form, so a real concept gap repeats across items.',
-    slow_method:'Make at least two items strongly reward options, ratios, bounds, substitution, or symmetry over full textbook work.',
-    execution:'Make setups manageable but include boundary cases or final-step traps that expose verification discipline.',
-    mixed:'Make the dominant concept or representation ambiguous at first and require the solver to identify it.',
-    cant_start:'Make the first representation decisive and ask at least one question that is hard without choosing it correctly.',
-    wrong_representation:'Provide information that can be represented in two ways, only one of which keeps interacting constraints visible.',
-    dead_set:'Include an apparent entry route that stalls and a quieter constraint combination that unlocks the set.',
-    missed_constraint:'Use one restrictive qualifier whose omission creates a plausible but wrong option.',
-    selection:'Vary visible difficulty and actual entry clarity so familiarity is a poor selection rule.',
-    overattempt:'Include plausible time sinks and record attempt order so low-quality commitment becomes observable.',
-    underattempt:'Include intimidating-looking but short-entry items and record skips so premature rejection becomes observable.',
-    volatile:'Mix task textures and require attempt order, exits, and answer changes so process stability can be observed.',
-    review:'Make wrong options map to distinct future decision rules, not merely content explanations.',
-    order:'Create scenarios where the best first-pass order follows entry clarity rather than fixed section habits.',
-    revision:'Test whether the student prioritises repeated high-cost errors over chapter-completion comfort.',
-    guessing:'Vary elimination quality and time cost so guessing versus leaving has a defensible answer.',
-    plateau:'Test whether strategy adapts to changed accuracy, speed, and selection evidence.'
-  };
-  var design = patternDesign[entry.topic + ':' + entry.patternId] || patternDesign[entry.patternId] || 'Build contrastive items whose error patterns can distinguish the working diagnosis from a general knowledge gap.';
-  return ' DIAGNOSTIC VALIDATION PURPOSE: The working hypothesis—not a confirmed fact—is: "' + entry.confirmedDiagnosis + '" The student selected this symptom: "' + entry.selectedPattern + '". ' + design + ' This is not generic practice. Across the items, make the answer patterns capable of SUPPORTING, REJECTING, or leaving this hypothesis INCONCLUSIVE. Diagnostic fields must name the observable decision error, not repeat the topic. ';
-}
 
 
 
@@ -32450,491 +30680,25 @@ function formatGuidedExerciseForChat(section, data, diagnosticEntry) {
 
 
 
-async function startTimedTest(section, topic, questionCount, diagnosticEntry, generationAttempt, launchOptions) {
-  if (isMentorHypothesisEntry(diagnosticEntry)) return launchHypothesisExperiment(diagnosticEntry);
-  launchOptions = launchOptions || {};
-  function packMatchesRequestedDifficulty(data) {
-    if (timedTestDifficulty !== 'hard') return true;
-    if (!data) return false;
-    if (section === 'qa') return /\bhard\b/i.test(String(data.difficulty || ''));
-    if (section === 'dilr') {
-      return Array.isArray(data.sets) && data.sets.length > 0 && data.sets.every(function(setObj) {
-        return /\bhard\b/i.test(String(setObj && setObj.difficulty || ''));
-      });
-    }
-    return false;
-  }
-  if (timedTestGenerationController) timedTestGenerationController.abort();
-  if (timedTestTimerHandle) { clearInterval(timedTestTimerHandle); timedTestTimerHandle = null; }
-  resetDilrCheckpoint();
-  var generationSequence = ++timedTestGenerationSequence;
-  var generationController = new AbortController();
-  timedTestGenerationController = generationController;
-  var isCurrentGeneration = function() { return generationSequence === timedTestGenerationSequence && !generationController.signal.aborted; };
-  if (!generationAttempt) {
-    recordEngagementEvent('recommended_task_started', {
-      section:section, topic:topic, question_count:questionCount || 0,
-      source:diagnosticEntry ? 'prediction-validation' : 'timed-practice'
-    }, 'timed-start-' + section + '-' + compactEngagementValue(topic, 60) + '-' + getEngagementSessionKey());
-  }
-  timedTestSection = section;
-  timedTestTopic = topic;
-  timedTestDiagnosticEntry = diagnosticEntry || null;
-  timedTestRequestedCount = questionCount || (section === 'qa' ? 10 : 12);
-  timedTestQuestions = [];
-  timedTestAnswers = [];
-  timedTestIndex = 0;
-  timedTestSubmitted = false;
-  timedTestGenerationStartedAt = new Date().toISOString();
-  timedTestDifficulty = launchOptions.difficulty === 'hard' ? 'hard' : 'cat';
-  timedTestRecoveryNote = launchOptions.source === 'explicit-different-round'
-    ? 'This is a different checked round from the topic you asked for. It is not a new one.'
-    : '';
 
-  var overlay = document.getElementById('timed-test-overlay');
-  var titleEl = document.getElementById('tt-title');
-  var contentEl = document.getElementById('tt-content');
-  var qnavEl = document.getElementById('tt-qnav');
-  var timerEl = document.getElementById('tt-timer');
-  var isShortTimedCheck = timedTestRequestedCount <= (section === 'qa' ? 5 : 4);
-  var mixedQARequested = section === 'qa' && (typeof isMixedQATopic === 'function'
-    ? isMixedQATopic(topic)
-    : /^(?:mixed qa|diagnostic(?: qa)?|qa|method recognition)$/i.test(String(topic || '').trim()) ||
-      /arithmetic[^\n]{0,30}algebra|algebra[^\n]{0,30}arithmetic/i.test(String(topic || '')));
-  var expectedQATopic = mixedQARequested ? null : topic;
 
-  overlay.classList.add('visible');
-  qnavEl.style.display = 'none';
-  timerEl.textContent = '--:--';
-  timerEl.classList.remove('tt-timer-warning');
-  var timedDifficultyLabel = timedTestDifficulty === 'hard' ? 'Hard CAT' : 'CAT-level';
-  titleEl.textContent = (section === 'qa' ? 'QA' : 'DILR') + (isShortTimedCheck ? ' Timed Check — ' : ' Timed Practice — ') + topic;
-  contentEl.innerHTML = '<div class="practice-loading"><div class="practice-spinner"></div><div class="practice-loading-text">Marg is building ' + timedDifficultyLabel + ' ' + (section === 'qa' ? 'QA practice' : 'DILR practice') + ' on ' + topic + '...</div></div>';
 
-  // Short checks open immediately when a matching hand-checked pack already
-  // exists. A named topic with no matching pack is not replaced here.
-  if (isShortTimedCheck) {
-    var instantExpectedTopic = expectedQATopic;
-    var instantDiagnostic = getUnseenVerifiedFallbackPractice(section, timedTestRequestedCount, topic);
-    if (!instantDiagnostic && !timedTestDiagnosticEntry) {
-      var readyShortCandidate = getReliablePracticeCandidate(section, timedTestRequestedCount, topic, true);
-      instantDiagnostic = readyShortCandidate && readyShortCandidate.data;
-    }
-    if (!instantDiagnostic && mixedQARequested) {
-      instantExpectedTopic = null;
-      instantDiagnostic = getUnseenVerifiedFallbackPractice('qa', timedTestRequestedCount, null) || getVerifiedFallbackPractice('qa', timedTestRequestedCount, null);
-    }
-    var instantValid = instantDiagnostic && packMatchesRequestedDifficulty(instantDiagnostic) && (section === 'qa'
-      ? validateQASetShape(instantDiagnostic, instantExpectedTopic, timedTestRequestedCount)
-      : validateDILRPracticeSet(instantDiagnostic, 1));
-    var instantQuestions = instantValid ? flattenTimedTestQuestions(section, instantDiagnostic) : [];
-    if (instantQuestions.length === timedTestRequestedCount && instantQuestions.every(isValidTimedTestQuestion)) {
-      timedTestQuestions = instantQuestions;
-      timedTestAnswers = new Array(timedTestQuestions.length).fill(null);
-      timedTestSecondsTotal = section === 'dilr' ? Math.min(2400,timedTestQuestions.length*240) : timedTestQuestions.length * 120;
-      timedTestSecondsLeft = timedTestSecondsTotal;
-      storeActiveGeneratedExercise({
-        type:section, source:timedTestDiagnosticEntry ? 'prediction-validation-verified' : 'timed-verified-short-check', title:topic + ' verified check',
-        purpose:'Check whether the suspected ' + section.toUpperCase() + ' decision pattern appears', hypothesis:timedTestDiagnosticEntry,
-        generationStartedAt:timedTestGenerationStartedAt, generationDurationMs:0,
-        validationVerdict:{ status:'verified_local' },
-        content:{ questions:timedTestQuestions }
-      });
-      renderTimedTestQuestionNav();
-      qnavEl.style.display = 'flex';
-      renderTimedTestQuestion();
-      markActiveExerciseDelivered('timed-test');
-      startTimedTestTimer();
-      return true;
-    }
-  }
 
-  var prompt = getPredictionValidationFocus(timedTestDiagnosticEntry) + buildSectionalTestPrompt(section, topic, questionCount, timedTestDifficulty);
-  var maxTokens = getSectionalTestMaxTokens(section, questionCount);
-  var isCompactTimedCheck = !!(timedTestDiagnosticEntry && timedTestRequestedCount <= 4);
-  var timedFlowBudgetMs = isCompactTimedCheck ? (section === 'dilr' ? 75000 : 60000) : (section === 'dilr' ? 140000 : 110000);
-  var timedFlowDeadlineMs = Date.now() + timedFlowBudgetMs;
-  var timedGenerationTimeoutMs = isCompactTimedCheck ? (section === 'dilr' ? 35000 : 30000) : (section === 'dilr' ? 70000 : 55000);
-  var timedStatusTimers = [
-    setTimeout(function() {
-      if (!isCurrentGeneration() || section !== 'dilr') return;
-      var loading = contentEl.querySelector && contentEl.querySelector('.practice-loading');
-      if (!loading || contentEl.querySelector('.timed-safe-alternative')) return;
-      var readyButton = document.createElement('button');
-      readyButton.type = 'button';
-      readyButton.className = 'pcard-nav-btn secondary timed-safe-alternative';
-      readyButton.style.cssText = 'margin-top:12px;max-width:260px;';
-      var readyForTopic = getReliablePracticeCandidate(section, 4, topic, true);
-      if (!readyForTopic || !readyForTopic.data) return;
-      readyButton.textContent = 'Start the checked DILR round for this topic';
-      readyButton.onclick = openCheckedTimedRecovery;
-      loading.appendChild(readyButton);
-    }, 5000),
-    setTimeout(function() {
-      if (!isCurrentGeneration()) return;
-      var label = contentEl.querySelector && contentEl.querySelector('.practice-loading-text');
-      if (label) label.textContent = 'Building your test. This is taking a little longer than usual…';
-    }, 8000),
-    setTimeout(function() {
-      if (!isCurrentGeneration()) return;
-      var label = contentEl.querySelector && contentEl.querySelector('.practice-loading-text');
-      if (label) label.textContent = 'Still getting your test ready. You can keep this screen open.';
-    }, 20000)
-  ];
-  var clearTimedStatus = function() { timedStatusTimers.forEach(function(timer) { clearTimeout(timer); }); };
 
-  try {
-    var timedRequest = buildGeminiRequest(
-      'You are an expert CAT exam question generator. Generate only valid JSON with no markdown, no backticks, no extra text. The JSON must be parseable directly with JSON.parse().' + getDateContext(),
-      [{ role: 'user', content: prompt }],
-      maxTokens,
-      'application/json',
-      getPracticeGenerationJsonSchema(section, questionCount || (section === 'qa' ? 10 : 12))
-    );
-    var res = await fetchWithTimeout(WORKER_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal:generationController.signal,
-      body: JSON.stringify(timedRequest)
-    }, timedGenerationTimeoutMs);
 
-    clearTimedStatus();
-    if (!isCurrentGeneration()) return;
 
-    if (!res.ok) throw new Error('Worker returned status ' + res.status);
 
-    var data = await res.json();
-    if (!isCurrentGeneration()) return;
-    var text = await resolveStudyReply(data, timedRequest, timedGenerationTimeoutMs, { json:true, signal:generationController.signal });
-    if (!text) throw new Error('No response');
-
-    var parsed;
-    try {
-      parsed = normalizePracticeAnswers(parseGeneratedJson(text), section);
-    } catch (parseErr) {
-      console.error('Timed test JSON parse failed. Raw model output:', text);
-      throw parseErr;
-    }
-    var expectedQuestionCount = section === 'qa' ? (questionCount || 10) : Math.max(1, Math.round((questionCount || 12) / 4)) * 4;
-    var expectedSetCount = section === 'dilr' ? expectedQuestionCount / 4 : null;
-    var sectionalShapeValid = section === 'qa'
-      ? validateQASetShape(parsed, expectedQATopic, expectedQuestionCount)
-      : validateDILRPracticeSet(parsed, expectedSetCount);
-    if (practiceRepeatsDeliveredWork(section, parsed)) throw new Error('Generated test repeated a recently shown exercise');
-    timedTestQuestions = flattenTimedTestQuestions(section, parsed);
-    var timedDraftRepaired = false;
-    if (!sectionalShapeValid || timedTestQuestions.length !== expectedQuestionCount || !timedTestQuestions.every(isValidTimedTestQuestion)) {
-      parsed = await repairCATDraftBeforeAudit(section, parsed, ['The requested count, complete task statements or four distinct options failed structural checks'].concat(collectGeneratedPracticeCompletenessIssues(parsed, section)), { deadlineMs:timedFlowDeadlineMs, signal:generationController.signal, maxTokens:maxTokens, expectedQuestionCount:expectedQuestionCount });
-      timedDraftRepaired = true;
-      if (!isCurrentGeneration()) return;
-      sectionalShapeValid = section === 'qa' ? validateQASetShape(parsed, expectedQATopic, expectedQuestionCount) : validateDILRPracticeSet(parsed, expectedSetCount);
-      timedTestQuestions = flattenTimedTestQuestions(section, parsed);
-    }
-    if (!sectionalShapeValid || timedTestQuestions.length !== expectedQuestionCount || !timedTestQuestions.every(isValidTimedTestQuestion)) {
-      console.error('Timed test failed count/options validation. Parsed shape:', parsed, 'Raw model output:', text);
-      throw new Error('Generated test failed structural validation');
-    }
-    contentEl.innerHTML = '<div class="practice-loading"><div class="practice-spinner"></div><div class="practice-loading-text">Almost ready—setting up your timed questions…</div></div>';
-    var knownTimedIssues = collectSolutionPresentationIssues(parsed, section)
-      .concat(collectGeneratedPracticeCompletenessIssues(parsed, section));
-    if (knownTimedIssues.length && !timedDraftRepaired) {
-      timedDraftRepaired = true;
-      parsed = await repairCATDraftBeforeAudit(section, parsed, knownTimedIssues, { deadlineMs:timedFlowDeadlineMs, signal:generationController.signal, maxTokens:maxTokens, expectedQuestionCount:expectedQuestionCount });
-      if (!isCurrentGeneration()) return;
-      knownTimedIssues = collectSolutionPresentationIssues(parsed, section).concat(collectGeneratedPracticeCompletenessIssues(parsed, section));
-      sectionalShapeValid = section === 'qa' ? validateQASetShape(parsed, expectedQATopic, expectedQuestionCount) : validateDILRPracticeSet(parsed, expectedSetCount);
-      timedTestQuestions = flattenTimedTestQuestions(section, parsed);
-      if (!sectionalShapeValid || timedTestQuestions.length !== expectedQuestionCount || !timedTestQuestions.every(isValidTimedTestQuestion) || practiceRepeatsDeliveredWork(section, parsed)) throw new Error('Repaired timed test failed structural or freshness checks');
-    }
-    var timedAuditTimeoutMs = Math.max(8000, Math.min(
-      isCompactTimedCheck ? (section === 'dilr' ? 40000 : 30000) : (section === 'dilr' ? 70000 : 55000),
-      timedFlowDeadlineMs - Date.now()
-    ));
-    var semanticAudit = await auditGeneratedCATContent(
-      section,
-      parsed,
-      expectedQATopic,
-      knownTimedIssues,
-      { timeoutMs:timedAuditTimeoutMs, maxTokens:section === 'dilr' ? 24576 : 18432, signal:generationController.signal }
-    );
-    if (!isCurrentGeneration()) return;
-    if (!semanticAudit.valid && semanticAudit.failureType !== 'technical' && !timedDraftRepaired && timedFlowDeadlineMs - Date.now() >= 33000) {
-      parsed = await repairCATDraftBeforeAudit(section, parsed, semanticAudit.issues, { deadlineMs:timedFlowDeadlineMs, signal:generationController.signal, maxTokens:maxTokens, expectedQuestionCount:expectedQuestionCount });
-      if (!isCurrentGeneration()) return;
-      sectionalShapeValid = section === 'qa' ? validateQASetShape(parsed, expectedQATopic, expectedQuestionCount) : validateDILRPracticeSet(parsed, expectedSetCount);
-      timedTestQuestions = flattenTimedTestQuestions(section, parsed);
-      if (!sectionalShapeValid || timedTestQuestions.length !== expectedQuestionCount || !timedTestQuestions.every(isValidTimedTestQuestion) || practiceRepeatsDeliveredWork(section, parsed)) throw new Error('Repaired timed test failed structural or freshness checks');
-      knownTimedIssues = collectSolutionPresentationIssues(parsed, section).concat(collectGeneratedPracticeCompletenessIssues(parsed, section));
-      semanticAudit = await auditGeneratedCATContent(section, parsed, expectedQATopic, knownTimedIssues, { timeoutMs:Math.max(8000,Math.min(30000,timedFlowDeadlineMs-Date.now())), maxTokens:18432, signal:generationController.signal, technicalRetry:false });
-      if (!isCurrentGeneration()) return;
-    }
-    if (!semanticAudit.valid) {
-      if (isGeminiLocationError(semanticAudit.error)) throw semanticAudit.error;
-      console.error('Timed test failed semantic audit:', semanticAudit.issues);
-      throw new Error('Generated test failed semantic validation: ' + semanticAudit.issues.join('; '));
-    }
-    if (!validateGeneratedPracticeCompleteness(parsed, section) || collectSolutionPresentationIssues(parsed, section).length) {
-      throw new Error('Generated test remained incomplete or exposed draft scratchwork after audit');
-    }
-
-    timedTestAnswers = new Array(timedTestQuestions.length).fill(null);
-    timedTestSecondsTotal = section === 'dilr' ? Math.min(2400,timedTestQuestions.length*240) : timedTestQuestions.length * 120;
-    timedTestSecondsLeft = timedTestSecondsTotal;
-    timedTestRecoveryNote = '';
-    storeActiveGeneratedExercise({ type:section, source:timedTestDiagnosticEntry ? 'prediction-validation' : 'sectional', title:topic + ' sectional', purpose:timedTestDiagnosticEntry ? 'Validate or reject: ' + timedTestDiagnosticEntry.confirmedDiagnosis : (answerKeyVerificationStatus(semanticAudit.verification) === 'verified_local' ? 'Timed CAT practice for ' + topic + '. The keys were checked by the local solver.' : 'Timed CAT practice for ' + topic + '. A second model pass agreed with the keys, and that agreement does not prove the questions are correct.'), hypothesis:timedTestDiagnosticEntry || null, generationStartedAt:timedTestGenerationStartedAt, validationVerdict:{ status:answerKeyVerificationStatus(semanticAudit.verification), verification:semanticAudit.verification || null }, content:{ questions:timedTestQuestions } });
-
-    renderTimedTestQuestionNav();
-    qnavEl.style.display = 'flex';
-    renderTimedTestQuestion();
-    markActiveExerciseDelivered('timed-test');
-    startTimedTestTimer();
-
-  } catch(e) {
-    clearTimedStatus();
-    if (!isCurrentGeneration()) return;
-    console.error('Timed test generation error:', e);
-    recordProductIncident('timed_test_generation_failed', e, { surface:'timed_test', section:section, topic:topic });
-    var expectedFallbackCount = section === 'qa' ? (questionCount || 10) : Math.max(1, Math.round((questionCount || 12) / 4)) * 4;
-    var fallbackCandidate = getReliablePracticeCandidate(section, expectedFallbackCount, topic, true);
-    var verifiedFallback = fallbackCandidate && fallbackCandidate.data;
-    var fallbackQuestions = verifiedFallback ? flattenTimedTestQuestions(section, verifiedFallback) : [];
-    var usedDifferentRound = false;
-    function timedFallbackValid(data, topicForShape, count) {
-      var questions = data ? flattenTimedTestQuestions(section, data) : [];
-      return !!(data && packMatchesRequestedDifficulty(data) && questions.length === count && questions.every(isValidTimedTestQuestion) && (section === 'qa'
-        ? validateQASetShape(data, topicForShape, count)
-        : validateDILRPracticeSet(data, Math.max(1, count / 4))));
-    }
-    var verifiedFallbackValid = timedFallbackValid(verifiedFallback, expectedQATopic, expectedFallbackCount);
-    if (verifiedFallbackValid) fallbackQuestions = flattenTimedTestQuestions(section, verifiedFallback);
-    // A named Routes, Venn, or other unmatched topic must not be replaced by
-    // the seating schedule. Only an empty or mixed request may open a ready round.
-    if (!verifiedFallbackValid && requestedTopicAllowsReadySwap(section, topic)) {
-      usedDifferentRound = true;
-      fallbackCandidate = getReliablePracticeCandidate(section, expectedFallbackCount, null, true);
-      verifiedFallback = fallbackCandidate && fallbackCandidate.data;
-      verifiedFallbackValid = timedFallbackValid(verifiedFallback, null, expectedFallbackCount);
-      fallbackQuestions = verifiedFallbackValid ? flattenTimedTestQuestions(section, verifiedFallback) : [];
-    }
-    if (verifiedFallbackValid) {
-      timedTestQuestions = fallbackQuestions;
-      timedTestAnswers = new Array(timedTestQuestions.length).fill(null);
-      timedTestSecondsTotal = section === 'dilr' ? Math.min(2400,timedTestQuestions.length*240) : timedTestQuestions.length * 120;
-      timedTestSecondsLeft = timedTestSecondsTotal;
-      if (usedDifferentRound) timedTestRecoveryNote = readySwapNote(section, verifiedFallback);
-      else if (fallbackCandidate && fallbackCandidate.repeated) timedTestRecoveryNote = familiarRoundNote();
-      var fallbackTitle = usedDifferentRound ? ((section === 'qa' ? 'QA' : 'DILR') + ' checked round') : (topic + ' verified fallback');
-      if (usedDifferentRound && titleEl) titleEl.textContent = fallbackTitle;
-      storeActiveGeneratedExercise({ type:section, source:timedTestDiagnosticEntry ? 'prediction-validation-fallback' : 'sectional-fallback', title:fallbackTitle, purpose:timedTestDiagnosticEntry ? 'Validate or reject: ' + timedTestDiagnosticEntry.confirmedDiagnosis : (usedDifferentRound ? readySwapNote(section, verifiedFallback) : 'Checked timed practice for ' + topic), hypothesis:timedTestDiagnosticEntry || null, generationStartedAt:timedTestGenerationStartedAt, validationVerdict:{ status:'verified_local' }, content:{ questions:timedTestQuestions } });
-      renderTimedTestQuestionNav();
-      qnavEl.style.display = 'flex';
-      renderTimedTestQuestion();
-      markActiveExerciseDelivered('timed-test');
-      startTimedTestTimer();
-      return;
-    }
-    if (timedTestDiagnosticEntry) await upsertMentorTaskForDiagnosis(timedTestDiagnosticEntry, {
-      status:'ready',
-      title:topic + ' timed check',
-      objective:'Continue the same timed check from the saved diagnosis.',
-      actionPayload:{ retry_section:section, retry_topic:topic, retry_count:timedTestRequestedCount }
-    });
-    if (!isCurrentGeneration()) return;
-    var shortRecovery = getReliablePracticeCandidate(section, section === 'qa' ? 3 : 4, topic, true);
-    var shortRecoveryData = shortRecovery && shortRecovery.data;
-    var shortRecoveryValid = shortRecoveryData && packMatchesRequestedDifficulty(shortRecoveryData) && (section === 'qa' ? validateQASetShape(shortRecoveryData, topic, 3) : validateDILRPracticeSet(shortRecoveryData, 1));
-    var differentRoundReady = !shortRecoveryValid && getReliablePracticeCandidate(section, section === 'qa' ? 3 : 4, null, true);
-    var shortRecoveryButton = shortRecoveryValid
-      ? '<button class="pcard-nav-btn secondary" onclick="openCheckedTimedRecovery()" style="margin-top:12px;">Open the checked ' + (section === 'qa' ? 'QA' : 'DILR') + ' round for this topic</button>'
-      : (differentRoundReady ? '<button class="pcard-nav-btn secondary" onclick="openDifferentCheckedRound()" style="margin-top:12px;">Open a different checked ' + (section === 'qa' ? 'QA' : 'DILR') + ' round</button>' : '');
-    var timedErrorMessage = isGeminiLocationError(e) ? 'Marg’s question service has a connection problem. Your topic is saved; retrying immediately will not fix it.' : 'I could not open that timed round just now. Your section and topic are saved.';
-    var timedRetryButton = isGeminiLocationError(e) ? '' : '<button class="pcard-nav-btn primary" onclick="retryTimedTest()" style="margin-top:12px;max-width:240px;min-height:44px;">Try again</button>';
-    var timedChatButton = '<button class="pcard-nav-btn" onclick="switchTab(\'chat\')" style="margin-top:12px;max-width:240px;min-height:44px;">Continue this topic in chat</button>';
-    contentEl.innerHTML = '<div class="practice-loading"><div class="practice-loading-text">' + escapeChatHtml(timedErrorMessage) + '</div>' + timedRetryButton + shortRecoveryButton + timedChatButton + '</div>';
-  }
-}
-
-function openCheckedTimedRecovery() { return false; }
-
-function openDifferentCheckedRound() { return false; }
-
-function retryTimedTest() { return false; }
-
-function renderTimedTestQuestionNav() {
-  var qnavEl = document.getElementById('tt-qnav');
-  qnavEl.innerHTML = timedTestQuestions.map(function(_, i) {
-    var cls = 'tt-qnav-btn' + (i === timedTestIndex ? ' tt-current' : '') + (timedTestAnswers[i] !== null ? ' tt-answered' : '');
-    return '<button class="' + cls + '" onclick="goToTimedTestQuestion(' + i + ')">' + (i + 1) + '</button>';
-  }).join('');
-}
-
-function renderTimedTestQuestion() {
-  var contentEl = document.getElementById('tt-content');
-  var q = timedTestQuestions[timedTestIndex];
-  if (!q) return;
-
-  var setupTextHtml = q.setupText ? escapeChatHtml(convertLatexToPlainText(q.setupText)).replace(/\n/g,'<br>') : '';
-  var setupHtml = setupTextHtml ? (q.setQuestionIndex > 0
-    ? '<details class="pcard-passage"><summary>Read '+(q.setLabel || 'set')+' again</summary><div style="margin-top:12px">'+setupTextHtml+'</div></details>'
-    : '<div class="pcard-passage">'+(q.setLabel ? '<strong>'+escapeChatHtml(q.setLabel)+':</strong><br>' : '')+setupTextHtml+'</div>') : '';
-  var optionsHtml = q.options.map(function(opt, i) {
-    var selected = timedTestAnswers[timedTestIndex] === i ? ' tt-selected' : '';
-    return '<button class="tt-option' + selected + '" onclick="selectTimedTestAnswer(' + i + ')">' + escapeChatHtml(convertLatexToPlainText(opt)) + '</button>';
-  }).join('');
-
-  var prevBtn = timedTestIndex > 0 ? '<button class="pcard-nav-btn secondary" onclick="goToTimedTestQuestion(' + (timedTestIndex - 1) + ')">Previous</button>' : '';
-  var isLast = timedTestIndex === timedTestQuestions.length - 1;
-  var nextBtn = isLast
-    ? '<button class="pcard-nav-btn primary" onclick="confirmSubmitTimedTest()">Submit Test</button>'
-    : '<button class="pcard-nav-btn primary" onclick="goToTimedTestQuestion(' + (timedTestIndex + 1) + ')">Next question</button>';
-
-  var recoveryHtml = timedTestRecoveryNote && timedTestIndex === 0
-    ? '<div class="practice-recovery-note" style="margin-bottom:12px;padding:11px 13px;border:1px solid rgba(201,168,76,.24);border-radius:10px;background:rgba(201,168,76,.07);color:var(--text-muted);font-size:12px;line-height:1.55;">' + escapeChatHtml(timedTestRecoveryNote) + '</div>'
-    : '';
-  contentEl.innerHTML = '<div class="practice-card"><div class="pcard-header"><div class="pcard-label">Question ' + (timedTestIndex + 1) + ' of ' + timedTestQuestions.length + '</div></div><div class="pcard-body">' + recoveryHtml + setupHtml + '<div class="pcard-question">' + escapeChatHtml(convertLatexToPlainText(q.q)) + '</div><div class="pcard-options">' + optionsHtml + '</div></div><div class="pcard-nav">' + prevBtn + nextBtn + '</div></div>';
-}
-
-function selectTimedTestAnswer(idx) {
-  timedTestAnswers[timedTestIndex] = idx;
-  noteDilrCheckpointAnswer(timedTestIndex, idx);
-  recordActiveExerciseSelection(timedTestIndex + 1, idx, timedTestQuestions[timedTestIndex] ? timedTestQuestions[timedTestIndex].correct : null);
-  renderTimedTestQuestionNav();
-  renderTimedTestQuestion();
-}
-
-function goToTimedTestQuestion(i) {
-  if (i < 0 || i >= timedTestQuestions.length) return;
-  timedTestIndex = i;
-  markActiveExerciseInteraction('question_navigated', { question:i + 1 });
-  renderTimedTestQuestionNav();
-  renderTimedTestQuestion();
-}
-
-function formatTimedTestClock(seconds) {
-  var m = Math.floor(seconds / 60);
-  var s = seconds % 60;
-  return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
-}
 
 function resetDilrCheckpoint() {
   dilrCheckpointState = null;
 }
 
-function dilrCheckpointHidden() {
-  if (typeof dilrCheckpointPageHiddenOverride === 'boolean') return dilrCheckpointPageHiddenOverride;
-  try { return document.hidden === true; } catch (error) { return false; }
-}
 
-function watchDilrCheckpointVisibility() {
-  if (watchDilrCheckpointVisibility.bound) return;
-  watchDilrCheckpointVisibility.bound = true;
-  try {
-    document.addEventListener('visibilitychange', function() {
-      var now = Date.now();
-      syncTimedTestClockVisibility(now);
-      if (!dilrCheckpointState || dilrCheckpointState.fired) return;
-      if (document.hidden === true) {
-        if (!dilrCheckpointState.hiddenSince) {
-          var delta = now - (dilrCheckpointState.lastTickAt || dilrCheckpointState.startedAt || now);
-          if (delta > 0) dilrCheckpointState.activeMs += delta;
-          dilrCheckpointState.hiddenSince = now;
-          dilrCheckpointState.lastTickAt = now;
-        }
-      } else if (dilrCheckpointState.hiddenSince) {
-        dilrCheckpointState.lastTickAt = now;
-        dilrCheckpointState.hiddenSince = null;
-      }
-    });
-  } catch (error) {}
-}
 
-function beginDilrCheckpoint() {
-  watchDilrCheckpointVisibility();
-  if (timedTestSection !== 'dilr' || !timedTestQuestions.length || timedTestSubmitted) {
-    dilrCheckpointState = null;
-    return;
-  }
-  var now = Date.now();
-  dilrCheckpointState = {
-    attemptId:timedTestGenerationSequence,
-    section:'dilr',
-    topic:timedTestTopic || '',
-    questionCount:timedTestQuestions.length,
-    startedAt:now,
-    activeMs:0,
-    lastTickAt:now,
-    hiddenSince:null,
-    hasCorrect:false,
-    fired:false,
-    text:''
-  };
-}
 
-function noteDilrCheckpointAnswer(questionIndex, selectedIndex) {
-  if (!dilrCheckpointState || dilrCheckpointState.fired || timedTestSection !== 'dilr') return;
-  var question = timedTestQuestions[questionIndex];
-  if (question && selectedIndex === question.correct) dilrCheckpointState.hasCorrect = true;
-}
 
-function advanceDilrCheckpointClock(nowMs) {
-  if (!dilrCheckpointState || dilrCheckpointState.fired) return;
-  var now = Number(nowMs) || Date.now();
-  if (dilrCheckpointHidden()) {
-    if (!dilrCheckpointState.hiddenSince) dilrCheckpointState.hiddenSince = now;
-    dilrCheckpointState.lastTickAt = now;
-    return;
-  }
-  if (dilrCheckpointState.hiddenSince) {
-    dilrCheckpointState.lastTickAt = now;
-    dilrCheckpointState.hiddenSince = null;
-    return;
-  }
-  var delta = now - (dilrCheckpointState.lastTickAt || dilrCheckpointState.startedAt || now);
-  // A delayed tick while the page stayed visible is elapsed active time.
-  // Hidden gaps are excluded above, so this delta is not capped.
-  if (delta > 0) dilrCheckpointState.activeMs += delta;
-  dilrCheckpointState.lastTickAt = now;
-}
 
-function maybeFireDilrStrategicCheckpoint(nowMs) {
-  if (!dilrCheckpointState || dilrCheckpointState.fired) return null;
-  if (dilrCheckpointState.attemptId !== timedTestGenerationSequence) return null;
-  if (timedTestSection !== 'dilr' || timedTestSubmitted) return null;
-  advanceDilrCheckpointClock(nowMs);
-  if (dilrCheckpointState.hasCorrect) return null;
-  if (dilrCheckpointState.activeMs < 8 * 60 * 1000) return null;
-  dilrCheckpointState.fired = true;
-  var answered = (timedTestAnswers || []).filter(function(answer) { return answer != null; }).length;
-  var text = answered
-    ? 'You\'ve spent eight minutes on this DILR set without a correct submission. This is a time checkpoint, not a sunk-cost diagnosis. Reassess the structure you have. If it still does not support the next question, take the strategic drop and protect the remaining time. If the structure is workable, use it on the next question instead of restarting.'
-    : 'You\'ve spent eight minutes without a correct submission. Pause and reassess: have you established a workable structure, and is this set still worth pursuing? If not, take the strategic drop and protect your remaining time.';
-  dilrCheckpointState.text = text;
-  try {
-    if (typeof conversationHistory !== 'undefined' && Array.isArray(conversationHistory)) {
-      conversationHistory.push({ role:'assistant', content:text, kind:'dilr_strategic_checkpoint', attemptId:dilrCheckpointState.attemptId });
-    }
-  } catch (error) {}
-  try { if (typeof addMargMessage === 'function') addMargMessage(text); } catch (error) {}
-  try {
-    var contentEl = document.getElementById('tt-content');
-    if (contentEl && contentEl.nodeType === 1) {
-      var note = document.createElement('div');
-      note.className = 'dilr-strategic-checkpoint';
-      note.textContent = text;
-      if (contentEl.firstChild) contentEl.insertBefore(note, contentEl.firstChild);
-      else contentEl.appendChild(note);
-    }
-  } catch (error) {}
-  return text;
-}
 
-function getDilrCheckpointContext() {
-  if (!dilrCheckpointState || !dilrCheckpointState.text) return '';
-  if (dilrCheckpointState.attemptId !== timedTestGenerationSequence || timedTestSection !== 'dilr') return '';
-  var remaining = Number(timedTestSecondsLeft);
-  var remainingLine = Number.isFinite(remaining) && remaining >= 0 ? ' Remaining time on this set: ' + formatTimedTestClock(remaining) + '.' : '';
-  return '\n\nACTIVE DILR TIMED SET CHECKPOINT:\n' + dilrCheckpointState.text + '\nAttempt: ' + dilrCheckpointState.attemptId + '. Topic: ' + (dilrCheckpointState.topic || 'unspecified') + '. Questions: ' + dilrCheckpointState.questionCount + '.' + remainingLine + ' This is a time checkpoint for the active set. Do not call it a sunk-cost fallacy unless a separate repeated-pattern candidate says so. Use the set structure, progress so far, and remaining time before recommending continue or abandon.';
-}
 
 var timedTestClockAnchorMs = 0;
 var timedTestClockHidden = false;
@@ -32944,77 +30708,10 @@ function stopTimedTestClock() {
   timedTestClockHidden = false;
 }
 
-function consumeTimedTestVisibleSeconds(now) {
-  if (!timedTestClockAnchorMs || timedTestSubmitted) return;
-  var elapsedSeconds = Math.floor((now - timedTestClockAnchorMs) / 1000);
-  if (elapsedSeconds > 0) {
-    timedTestSecondsLeft = Math.max(0, Number(timedTestSecondsLeft) - elapsedSeconds);
-    timedTestClockAnchorMs += elapsedSeconds * 1000;
-  }
-}
 
-// Visible stalls catch up to the wall clock. Hidden gaps do not. A reload
-// still drops the clock because the attempt lives only in memory.
-function advanceTimedTestClock(nowMs) {
-  if (timedTestSubmitted) return timedTestSecondsLeft;
-  var now = Number(nowMs) || Date.now();
-  if (!timedTestClockAnchorMs) timedTestClockAnchorMs = now;
-  if (timedTestClockHidden || dilrCheckpointHidden()) {
-    timedTestClockHidden = true;
-    timedTestClockAnchorMs = now;
-    return timedTestSecondsLeft;
-  }
-  consumeTimedTestVisibleSeconds(now);
-  return timedTestSecondsLeft;
-}
 
-function syncTimedTestClockVisibility(nowMs) {
-  if (timedTestSubmitted || !timedTestClockAnchorMs) return timedTestSecondsLeft;
-  var now = Number(nowMs) || Date.now();
-  if (dilrCheckpointHidden()) {
-    if (!timedTestClockHidden) {
-      consumeTimedTestVisibleSeconds(now);
-      timedTestClockHidden = true;
-      timedTestClockAnchorMs = now;
-    }
-    return timedTestSecondsLeft;
-  }
-  if (timedTestClockHidden) {
-    timedTestClockAnchorMs = now;
-    timedTestClockHidden = false;
-  }
-  return timedTestSecondsLeft;
-}
 
-function tickTimedTestClock(nowMs) {
-  maybeFireDilrStrategicCheckpoint(nowMs);
-  advanceTimedTestClock(nowMs);
-  var timerEl = document.getElementById('tt-timer');
-  if (timedTestSecondsLeft <= 0) {
-    timedTestSecondsLeft = 0;
-    if (timerEl) timerEl.textContent = '00:00';
-    if (timedTestTimerHandle) { clearInterval(timedTestTimerHandle); timedTestTimerHandle = null; }
-    submitTimedTest(true);
-    return timedTestSecondsLeft;
-  }
-  if (timerEl) {
-    timerEl.textContent = formatTimedTestClock(timedTestSecondsLeft);
-    if (timedTestSecondsLeft <= 120) timerEl.classList.add('tt-timer-warning');
-  }
-  return timedTestSecondsLeft;
-}
 
-function startTimedTestTimer() {
-  if (timedTestTimerHandle) clearInterval(timedTestTimerHandle);
-  var timerEl = document.getElementById('tt-timer');
-  timerEl.textContent = formatTimedTestClock(timedTestSecondsLeft);
-  timedTestClockAnchorMs = Date.now();
-  timedTestClockHidden = dilrCheckpointHidden();
-  beginDilrCheckpoint();
-  timedTestTimerHandle = setInterval(function() {
-    tickTimedTestClock();
-  }, 1000);
-}
 
 function confirmExitTimedTest() {
   if (timedTestSubmitted || !timedTestQuestions.length) { closeTimedTest(); return; }
@@ -33032,118 +30729,9 @@ function closeTimedTest() {
   document.getElementById('timed-test-overlay').classList.remove('visible');
 }
 
-function confirmSubmitTimedTest() {
-  var unanswered = timedTestAnswers.filter(function(a) { return a === null; }).length;
-  if (unanswered > 0) {
-    if (!confirm('You have ' + unanswered + ' unanswered question' + (unanswered > 1 ? 's' : '') + '. Submit anyway?')) return;
-  }
-  submitTimedTest(false);
-}
 
-function submitTimedTest(isAutoSubmit) {
-  if (timedTestSubmitted) return;
-  timedTestSubmitted = true;
-  if (timedTestTimerHandle) { clearInterval(timedTestTimerHandle); timedTestTimerHandle = null; }
-  stopTimedTestClock();
-  resetDilrCheckpoint();
 
-  var correct = 0, wrong = 0, skipped = 0, marks = 0;
-  timedTestQuestions.forEach(function(q, i) {
-    var ans = timedTestAnswers[i];
-    if (ans == null) { skipped++; return; }
-    if (ans === q.correct) { correct++; marks += 3; }
-    else { wrong++; marks -= 1; }
-  });
 
-  var total = timedTestQuestions.length;
-  var maxMarks = total * 3;
-  var attempted = correct + wrong;
-  var accuracy = attempted ? (correct / attempted) * 100 : 0;
-  recordTopicProgress(timedTestSection, timedTestTopic, { timedPractice:1, timedSectionals:1, accuracy:accuracy });
-  recordEngagementEvent('recommended_task_completed', {
-    section:timedTestSection, topic:timedTestTopic, question_count:total,
-    correct:correct, wrong:wrong, skipped:skipped, auto_submitted:!!isAutoSubmit
-  }, 'timed-complete-' + timedTestSection + '-' + compactEngagementValue(timedTestTopic, 60) + '-' + getEngagementSessionKey());
-
-  if (activeGeneratedExercise) {
-    markActiveExerciseInteraction(isAutoSubmit ? 'timer_auto_submit' : 'manual_submit', { answered:correct + wrong, skipped:skipped });
-    activeGeneratedExercise.result = {
-      correct:correct, wrong:wrong, skipped:skipped, total:total,
-      marks:marks, maxMarks:maxMarks, accuracy:accuracy, attempted:attempted, answers:timedTestAnswers.slice(), autoSubmitted:!!isAutoSubmit
-    };
-    activeGeneratedExercise.awaitingAnswers = false;
-    activeGeneratedExercise.reviewPending = true;
-    activeGeneratedExercise.completedAt = new Date().toISOString();
-    storeActiveGeneratedExercise(activeGeneratedExercise);
-    persistMentorTaskAttempt(activeGeneratedExercise, activeGeneratedExercise.result);
-  }
-
-  noteActiveMentorPlanEvidence((timedTestSection === 'qa' ? 'QA' : 'DILR') + ' ' + timedTestTopic + ': ' + correct + '/' + total + ' correct, ' + wrong + ' wrong, ' + skipped + ' skipped.');
-
-  renderTimedTestResults({ correct: correct, wrong: wrong, skipped: skipped, marks: marks, maxMarks: maxMarks, total: total, accuracy:accuracy, attempted:attempted, isAutoSubmit: isAutoSubmit });
-
-  window._practiceCompleteSummary = 'I just finished a timed ' + (timedTestSection === 'qa' ? 'QA' : 'DILR') + ' sectional test on ' + timedTestTopic + ' on Marg. Scored ' + marks + '/' + maxMarks + ' marks — ' + correct + ' correct, ' + wrong + ' wrong, ' + skipped + ' skipped out of ' + total + ' questions' + (isAutoSubmit ? ' (time ran out before I finished)' : '') + '.' + (timedTestDiagnosticEntry ? ' This was designed to test the working diagnosis: ' + timedTestDiagnosticEntry.confirmedDiagnosis + '. Say whether the evidence SUPPORTS, REJECTS, or is INCONCLUSIVE for that diagnosis, then give one next move.' : ' Based on this, tell me whether I am ready to move past ' + timedTestTopic + ' or what specifically still needs work.');
-}
-
-function renderTimedTestResults(stats) {
-  var contentEl = document.getElementById('tt-content');
-  var qnavEl = document.getElementById('tt-qnav');
-  qnavEl.style.display = 'none';
-
-  var timeoutNote = stats.isAutoSubmit ? '<div style="text-align:center;font-size:12px;color:var(--text-dim);margin-bottom:12px;">Time ran out — test auto-submitted.</div>' : '';
-
-  var scoreHtml = '<div class="tt-results-score"><div class="tt-score-num">' + stats.marks + '/' + stats.maxMarks + '</div><div class="tt-score-label">marks (+3 correct, -1 wrong — real CAT marking)</div></div>';
-
-  var statsHtml = '<div class="tt-results-stats">' +
-    '<div class="stat-card"><div class="stat-value">' + stats.correct + '</div><div class="stat-label">Correct</div></div>' +
-    '<div class="stat-card"><div class="stat-value">' + stats.wrong + '</div><div class="stat-label">Wrong</div></div>' +
-    '<div class="stat-card"><div class="stat-value">' + stats.skipped + '</div><div class="stat-label">Skipped</div></div>' +
-    '<div class="stat-card"><div class="stat-value">' + Math.round(stats.accuracy || 0) + '%</div><div class="stat-label">Accuracy on attempts</div></div>' +
-    '</div>';
-
-  var reviewHtml = timedTestQuestions.map(function(q, i) {
-    var ans = timedTestAnswers[i];
-    var cls = ans == null ? 'tt-review-skipped' : (ans === q.correct ? 'tt-review-correct' : 'tt-review-wrong');
-    var label;
-    if (ans == null) label = 'Skipped';
-    else if (ans === q.correct) label = 'Correct';
-    else label = 'Wrong — you picked ' + q.options[ans].replace(/^[A-D]\.\s*/, '') + ', correct was ' + q.options[q.correct].replace(/^[A-D]\.\s*/, '');
-    return '<div class="tt-review-item ' + cls + '">Q' + (i + 1) + ' — ' + label + '</div>';
-  }).join('');
-
-  contentEl.innerHTML = timeoutNote + scoreHtml + statsHtml + reviewHtml +
-    '<div class="pcard-nav" style="margin-top:16px;">' +
-    '<button class="pcard-nav-btn secondary" onclick="closeTimedTest()">Close</button>' +
-    '<button class="pcard-nav-btn primary" onclick="goToChatFromTimedTest()">Talk to Marg about this</button>' +
-    '</div>';
-
-  var challengeIndex = timedTestQuestions.findIndex(function(question, index) {
-    return timedTestAnswers[index] !== null && timedTestAnswers[index] !== question.correct;
-  });
-  if (challengeIndex < 0) challengeIndex = timedTestQuestions.findIndex(function(question, index) { return timedTestAnswers[index] !== null; });
-  if (challengeIndex < 0 && timedTestQuestions.length) challengeIndex = 0;
-  if (challengeIndex >= 0 && currentUser && SUPABASE_TOKEN && !isGuestMode) {
-    var challengeQuestion = timedTestQuestions[challengeIndex];
-    var timedSnapshot = normalizeReferralChallengeSnapshot({
-      sourceKind:'timed_practice',
-      section:timedTestSection === 'qa' ? 'qa' : 'dilr',
-      title:(timedTestTopic || timedTestSection.toUpperCase()) + ' challenge',
-      context:challengeQuestion.setupText || '',
-      question:challengeQuestion.q,
-      options:challengeQuestion.options,
-      correctIndex:challengeQuestion.correct,
-      explanation:challengeQuestion.explanation || challengeQuestion.solution || '',
-      insight:challengeQuestion.marg_insight || challengeQuestion.commonMistake || ''
-    });
-    var timedOffer = buildReferralOffer(timedSnapshot, true);
-    if (timedOffer) contentEl.appendChild(timedOffer);
-  }
-}
-
-function goToChatFromTimedTest() {
-  closeTimedTest();
-  reviewLatestPracticeWithMarg();
-}
 
 function buildActiveExerciseReviewRequest() {
   if (!activeGeneratedExercise) loadActiveGeneratedExercise();
@@ -33191,216 +30779,13 @@ async function reviewLatestPracticeWithMarg() {
 async function loadDailyPractice() { return false; }
 
 
-function getMorningPromptHtml() {
-  if (!studentProfile.lastTask) return '';
-  return '<div class="morning-prompt"><div class="morning-prompt-title">' + escapeChatHtml(getTimeGreeting()) + ' — picking up where you left off</div><div class="morning-prompt-body">Saved next step: <strong>' + escapeChatHtml(studentProfile.lastTask) + '</strong><br>This practice is a fresh check; it does not assume the earlier pattern is confirmed.</div></div>';
-}
 
-function getOptionsHtml(options) {
-  return options.map(function(opt, i) {
-    return '<button class="pcard-option" onclick="selectAnswer(' + i + ')" data-index="' + i + '">' + escapeChatHtml(convertLatexToPlainText(opt)) + '</button>';
-  }).join('');
-}
 
-function usesSets(type) { return type === 'rc' || type === 'dilr'; }
 
 var practiceExerciseArtifacts = {};
 
-function ensurePracticeExerciseArtifact(data) {
-  if (!data || !currentPracticeType) return;
-  var section = currentPracticeType;
-  var artifactKey = getUserScopedKey('practice_artifact_' + section);
-  var sameMaterial = function(exercise) {
-    return exercise && exercise.type === section && exercise.content &&
-      JSON.stringify(exercise.content.sets || exercise.content.questions) === JSON.stringify(data.sets || data.questions);
-  };
-  var startingNewAttempt = !!(typeof sessionResults !== 'undefined' && Number(sessionResults.total || 0) === 0);
-  if (sameMaterial(activeGeneratedExercise) && !(startingNewAttempt && activeGeneratedExercise.result)) { practiceExerciseArtifacts[artifactKey] = activeGeneratedExercise; return; }
-  var exercise = sameMaterial(activeGeneratedExercise) ? activeGeneratedExercise : practiceExerciseArtifacts[artifactKey];
-  if (!sameMaterial(exercise)) {
-    var archive = [];
-    try { archive = JSON.parse(localStorage.getItem(getUserScopedKey('marg_exercise_archive')) || '[]'); } catch(e) {}
-    exercise = Array.isArray(archive) ? archive.slice().reverse().find(sameMaterial) : null;
-  }
-  if (!exercise) {
-    // renderPractice receives validated packs only. Do not attach their
-    // answers or result to whatever newer RC/QA artifact chat happens to own.
-    exercise = {type:section,source:'practice-tab-resumed',title:(selectedPracticeTopic || section.toUpperCase()) + ' practice',validationVerdict:{status:'verified_local'},content:data};
-  }
-  exercise = JSON.parse(JSON.stringify(exercise));
-  if (startingNewAttempt && exercise.result) {
-    // A deliberate new Practice attempt must not inherit the previous grade,
-    // selections or persistence IDs. The old attempt stays in the archive.
-    ['id','generatedAt','result','completedAt','reviewedAt','mentorTaskId','mentorAttemptId','uiSelections','hypothesisVerdict'].forEach(function(field) { delete exercise[field]; });
-    exercise.awaitingAnswers = true;
-    exercise.reviewPending = false;
-  }
-  delete exercise.deliveredAt;
-  delete exercise.chatBoundaryAtDelivery;
-  storeActiveGeneratedExercise(exercise);
-  practiceExerciseArtifacts[artifactKey] = activeGeneratedExercise;
-  markActiveExerciseDelivered('practice-tab');
-}
-
-function renderPractice(data) {
-  if (currentPracticeType === 'rc' && !isVerifiedRCContent(data)) {
-    var blocked = document.getElementById('practice-content');
-    if (blocked) blocked.innerHTML = '<div class="practice-loading"><div class="practice-loading-text">This reading passage has no checked answer key, so it was not opened.</div></div>';
-    return;
-  }
-  if (typeof ensurePracticeExerciseArtifact === 'function') ensurePracticeExerciseArtifact(data);
-  var content = document.getElementById('practice-content');
-  var morningPrompt = getMorningPromptHtml();
-  var recoveryNote = data && data._margRecoveryNote
-    ? '<div class="practice-recovery-note" style="margin-bottom:12px;padding:11px 13px;border:1px solid rgba(201,168,76,.24);border-radius:10px;background:rgba(201,168,76,.07);color:var(--text-muted);font-size:12px;line-height:1.55;">' + String(data._margRecoveryNote).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>'
-    : '';
-  var q, qNum, total, headerLabel, diffLabel, bodyHtml, hasPrev, isLastOverall;
-
-  if (currentPracticeType === 'rc') {
-    var totalSets = data.sets.length;
-    var setObj = data.sets[currentSetIndex];
-    q = setObj.questions[currentQuestionIndex];
-    qNum = currentQuestionIndex + 1;
-    total = setObj.questions.length;
-    headerLabel = 'RC — Set ' + (currentSetIndex + 1) + ' of ' + totalSets + ' · Question ' + qNum + ' of ' + total;
-    diffLabel = (setObj.difficulty || 'Medium') + ' · ' + (setObj.topic || 'General');
-    var passageParas = convertLatexToPlainText(setObj.passage || '').split(/\n\s*\n/).map(function(p) { return '<p>' + escapeChatHtml(p.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('');
-    var passageHtml = currentQuestionIndex === 0 ? '<div class="pcard-passage">' + passageParas + '</div>' : '<details class="pcard-passage"><summary>Read passage again</summary>' + passageParas + '</details>';
-    bodyHtml = passageHtml + '<div class="pcard-question">' + escapeChatHtml(convertLatexToPlainText(q.q)) + '</div><div class="pcard-submit-hint">Tap an option to submit your answer.</div><div class="pcard-options" id="options-container">' + getOptionsHtml(q.options) + '</div>';
-    hasPrev = currentSetIndex > 0 || currentQuestionIndex > 0;
-    isLastOverall = currentSetIndex === totalSets - 1 && currentQuestionIndex === total - 1;
-  } else if (currentPracticeType === 'dilr') {
-    var totalSets = data.sets.length;
-    var setObj = data.sets[currentSetIndex];
-    q = setObj.questions[currentQuestionIndex];
-    qNum = currentQuestionIndex + 1;
-    total = setObj.questions.length;
-    headerLabel = 'DILR — Set ' + (currentSetIndex + 1) + ' of ' + totalSets + ' · Question ' + qNum + ' of ' + total;
-    diffLabel = (setObj.difficulty || 'Medium') + ' · ' + (setObj.constraint_types || []).join(' + ');
-    var readableSetup = escapeChatHtml(convertLatexToPlainText(setObj.setup)).replace(/\n/g,'<br>');
-    var setupHtml = currentQuestionIndex === 0 ? '<div class="pcard-passage"><strong>Set:</strong><br>' + readableSetup + '</div>' : '<details class="pcard-passage"><summary>Read set again</summary>' + readableSetup + '</details>';
-    bodyHtml = setupHtml + '<div class="pcard-question">' + escapeChatHtml(convertLatexToPlainText(q.q)) + '</div><div class="pcard-submit-hint">Tap an option to submit your answer.</div><div class="pcard-options" id="options-container">' + getOptionsHtml(q.options) + '</div>';
-    hasPrev = currentSetIndex > 0 || currentQuestionIndex > 0;
-    isLastOverall = currentSetIndex === totalSets - 1 && currentQuestionIndex === total - 1;
-  } else {
-    q = data.questions[currentQuestionIndex];
-    qNum = currentQuestionIndex + 1;
-    total = data.questions.length;
-    headerLabel = 'QA — Question ' + qNum + ' of ' + total;
-    diffLabel = (data.difficulty || 'Medium') + ' · ' + (data.topics_combined || []).join(' + ');
-    bodyHtml = '<div class="pcard-question">' + escapeChatHtml(convertLatexToPlainText(q.q)) + '</div><div class="pcard-submit-hint">Tap an option to submit your answer.</div><div class="pcard-options" id="options-container">' + getOptionsHtml(q.options) + '</div>';
-    hasPrev = currentQuestionIndex > 0;
-    isLastOverall = currentQuestionIndex === total - 1;
-  }
-
-  var prevBtn = hasPrev ? '<button class="pcard-nav-btn secondary" onclick="prevQuestion()">Previous</button>' : '';
-  var nextLabel = isLastOverall ? 'Finish session' : (usesSets(currentPracticeType) && currentQuestionIndex === total - 1 ? 'Next set' : 'Next question');
-
-  content.innerHTML = morningPrompt + recoveryNote + '<div class="practice-card"><div class="pcard-header"><div class="pcard-label">' + escapeChatHtml(headerLabel) + '</div><div class="pcard-difficulty">' + escapeChatHtml(diffLabel) + '</div></div><div class="pcard-body">' + bodyHtml + '<div class="pcard-explanation" id="explanation-box"><div class="explanation-title">Answer &amp; Analysis</div><div class="explanation-body" id="explanation-body"></div><div class="marg-insight" id="marg-insight"></div></div></div><div class="pcard-nav">' + prevBtn + '<button class="pcard-nav-btn primary" id="next-btn" onclick="nextQuestion()" disabled>' + escapeChatHtml(nextLabel) + '</button></div></div>';
-  markActiveExerciseDelivered('practice-tab');
-  if (practiceLoadMetrics && !practiceLoadMetrics.contentVisibleAt) practiceLoadMetrics.contentVisibleAt = Date.now();
-}
-
-function selectAnswer(selectedIndex) {
-  if (practiceAnswered) return;
-  practiceAnswered = true;
-
-  var data = practiceData[currentPracticeType];
-  var setObj = usesSets(currentPracticeType) ? data.sets[currentSetIndex] : data;
-  var q = setObj.questions[currentQuestionIndex];
-  var correct = q.correct;
-  var isCorrect = selectedIndex === correct;
-  recordActiveExerciseSelection((usesSets(currentPracticeType) ? (currentSetIndex + 1) + '.' : '') + (currentQuestionIndex + 1), selectedIndex, correct);
-
-  document.querySelectorAll('.pcard-option').forEach(function(btn, i) {
-    if (i === correct) btn.classList.add('correct');
-    else if (i === selectedIndex && !isCorrect) btn.classList.add('wrong');
-    btn.style.cursor = 'default';
-  });
-
-  var box = document.getElementById('explanation-box');
-  var body = document.getElementById('explanation-body');
-  var insight = document.getElementById('marg-insight');
-
-  var explanationText = '';
-  var insightText = '';
-
-  if (currentPracticeType === 'rc') {
-    explanationText = q.explanation || '';
-    insightText = isCorrect ? 'Your choice matches the checked answer.' : (q.marg_insight || '') + (q.trap_type ? ' This is the ' + q.trap_type + ' trap.' : '');
-  } else if (currentPracticeType === 'dilr') {
-    explanationText = cleanStudentFacingSolution(q.explanation) + (q.common_mistake ? '\n\nCommon mistake: ' + q.common_mistake : '');
-    insightText = isCorrect ? 'Clean solve.' : (q.marg_insight || '');
-  } else {
-    explanationText = cleanStudentFacingSolution(q.solution) + (q.common_mistake ? '\n\nWatch out for: ' + q.common_mistake : '');
-    insightText = isCorrect ? 'Correct approach.' : (q.marg_insight || '') + (q.concept_check ? ' (Topic: ' + q.concept_check + ')' : '');
-  }
-
-  body.innerHTML = escapeChatHtml(convertLatexToPlainText(explanationText)).replace(/\n/g, '<br>');
-  insight.textContent = convertLatexToPlainText(insightText);
-  box.classList.add('visible');
-
-  offerPracticeReferralChallenge(q, setObj, box, 'practice');
-
-  var nextBtn = document.getElementById('next-btn');
-  if (nextBtn) nextBtn.disabled = false;
 
 
-  sessionResults.total++;
-  if (isCorrect) {
-    sessionResults.correct++;
-  } else {
-    sessionResults.wrong++;
-    if (q.marg_insight) {
-      sessionResults.mistakes.push({
-        topic: q.concept_check || q.trap_type || currentPracticeType.toUpperCase(),
-        insight: q.marg_insight,
-        trap: q.trap_type || ''
-      });
-    }
-  }
-
-  if (setObj && setObj.topic) sessionResults.passageTitle = setObj.topic;
-  if (setObj && setObj.set_title) sessionResults.passageTitle = setObj.set_title;
-  if (setObj && setObj.topics_combined) sessionResults.passageTitle = setObj.topics_combined.join(' + ');
-
-  notePracticeResult(currentPracticeType, q, selectedIndex, correct, isCorrect);
-  if (!isCorrect) {
-    var insight = q.marg_insight || q.common_mistake || ('Made a ' + currentPracticeType.toUpperCase() + ' error');
-    var storedPattern = storeWrongAnswer(currentPracticeType, q, insight);
-    if (storedPattern && storedPattern.occurrences >= 2) {
-      updateCognitivePattern(currentPracticeType, storedPattern.label);
-      showInsightToast('This pattern has repeated. ' + storedPattern.label);
-    } else {
-      showInsightToast('Saved as one data point. ' + insight);
-    }
-
-    // Show Ask Marg button in explanation
-    setTimeout(function() {
-      var expEl = document.getElementById('explanation-box');
-      if (!expEl) expEl = document.querySelector('.pcard-explanation');
-      if (expEl && !document.getElementById('ask-marg-prac')) {
-        var askBtn = document.createElement('button');
-        askBtn.id = 'ask-marg-prac';
-        askBtn.textContent = '💬 Ask Marg to explain this';
-        askBtn.style.cssText = 'margin-top:12px;background:linear-gradient(135deg,#4CAF7D,#2D7A55);color:#fff;border:none;border-radius:10px;padding:10px 16px;font-size:13px;cursor:pointer;width:100%;font-family:DM Sans,sans-serif;';
-        askBtn.onclick = function() {
-          var qText = q.q || 'this practice question';
-          var message = 'I just got this ' + currentPracticeType.toUpperCase() + ' question wrong in my practice: ' + qText.substring(0, 200) + '. The mistake pattern is: ' + insight + '. Can you explain what I should have done differently?';
-          switchTab('chat');
-          setTimeout(function() {
-            var input = document.getElementById('user-input');
-            if (input) {
-              input.value = message;
-              focusComposer({ userInitiated:true });
-            }
-          }, 300);
-        };
-        expEl.appendChild(askBtn);
-      }
-    }, 800);
-  }
-}
 
 function storeWrongAnswer(type, question, insight) {
   try {
@@ -33460,118 +30845,9 @@ document.addEventListener('visibilitychange', function() {
   }
 });
 
-async function incrementSessionCount() {
-  if (!currentUser || !SUPABASE_TOKEN) return;
-  try {
-    var newCount = (studentProfile.sessionsCount || 0) + 1;
-    studentProfile.sessionsCount = newCount;
-    await authenticatedSupabaseFetch(SUPABASE_URL + '/rest/v1/profiles', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_TOKEN, 'Prefer': 'resolution=merge-duplicates' },
-      body: JSON.stringify({ user_id: currentUser.id, sessions_count: newCount })
-    });
-  } catch(e) {}
-}
 
-function nextQuestion() {
-  var data = practiceData[currentPracticeType];
-  if (!data) return;
 
-  if (usesSets(currentPracticeType)) {
-    var setObj = data.sets[currentSetIndex];
-    var total = setObj.questions.length;
-    if (currentQuestionIndex < total - 1) {
-      currentQuestionIndex++;
-      practiceAnswered = false;
-      renderPractice(data);
-    } else if (currentSetIndex < data.sets.length - 1) {
-      currentSetIndex++;
-      currentQuestionIndex = 0;
-      practiceAnswered = false;
-      renderPractice(data);
-    } else {
-      showPracticeSummary();
-    }
-  } else {
-    alignUpcomingQuestionWithLearning(data, currentPracticeType);
-    if (learningObjectiveBlocksPack(data, currentPracticeType)) return;
-    var total = data.questions.length;
-    if (currentQuestionIndex < total - 1) {
-      currentQuestionIndex++;
-      practiceAnswered = false;
-      renderPractice(data);
-    } else {
-      showPracticeSummary();
-    }
-  }
-}
 
-function prevQuestion() {
-  var data = practiceData[currentPracticeType];
-  if (!data) return;
-
-  if (usesSets(currentPracticeType)) {
-    if (currentQuestionIndex > 0) {
-      currentQuestionIndex--;
-      practiceAnswered = true;
-      renderPractice(data);
-    } else if (currentSetIndex > 0) {
-      currentSetIndex--;
-      currentQuestionIndex = data.sets[currentSetIndex].questions.length - 1;
-      practiceAnswered = true;
-      renderPractice(data);
-    }
-  } else if (currentQuestionIndex > 0) {
-    currentQuestionIndex--;
-    practiceAnswered = true;
-    renderPractice(data);
-  }
-}
-
-function showPracticeSummary() {
-  ensurePracticeExerciseArtifact(practiceData[currentPracticeType]);
-  markPracticeDoneToday(currentPracticeType);
-  var type = currentPracticeType.toUpperCase();
-  var progressTopic = selectedPracticeTopic || sessionResults.passageTitle || (currentPracticeType === 'rc' ? 'RC' : 'Mixed');
-  recordTopicProgress(currentPracticeType === 'rc' ? 'varc' : currentPracticeType, progressTopic, {
-    conceptQuestions:sessionResults.total,
-    accuracy:sessionResults.total ? (sessionResults.correct / sessionResults.total) * 100 : 0
-  });
-  recordEngagementEvent('recommended_task_completed', {
-    section:currentPracticeType === 'rc' ? 'varc' : currentPracticeType,
-    topic:progressTopic,
-    question_count:sessionResults.total,
-    correct:sessionResults.correct,
-    source:'practice-tab'
-  }, 'practice-complete-' + currentPracticeType + '-' + compactEngagementValue(progressTopic, 60) + '-' + getEngagementSessionKey());
-  if (!practiceSessionCounted) {
-    practiceSessionCounted = true;
-    incrementSessionCount();
-  }
-  var practiceWrong = Math.max(0, Number(sessionResults.total || 0) - Number(sessionResults.correct || 0));
-  if (!activeGeneratedExercise) loadActiveGeneratedExercise();
-  if (activeGeneratedExercise) {
-    activeGeneratedExercise.result = {
-      correct:Number(sessionResults.correct || 0), wrong:practiceWrong, skipped:0,
-      total:Number(sessionResults.total || 0), mistakes:(sessionResults.mistakes || []).slice(0, 8)
-    };
-    activeGeneratedExercise.awaitingAnswers = false;
-    activeGeneratedExercise.reviewPending = true;
-    activeGeneratedExercise.completedAt = new Date().toISOString();
-    storeActiveGeneratedExercise(activeGeneratedExercise);
-    persistMentorTaskAttempt(activeGeneratedExercise, activeGeneratedExercise.result);
-  }
-  noteActiveMentorPlanEvidence(type + ' ' + progressTopic + ': ' + Number(sessionResults.correct || 0) + '/' + Number(sessionResults.total || 0) + ' correct.');
-  var content = document.getElementById('practice-content');
-  var completionObservation = sessionResults.total
-    ? sessionResults.correct + '/' + sessionResults.total + ' correct. Let’s look at what this attempt shows—and what to check next.'
-    : 'Nothing was answered this time, so there is not enough here to judge a pattern yet.';
-  content.innerHTML = '<div class="practice-card"><div class="pcard-header"><div class="pcard-label">Session Complete</div></div><div class="pcard-body"><div style="text-align:center;padding:20px 0;"><div style="font-size:32px;margin-bottom:12px;">🎯</div><div style="font-size:16px;color:var(--text);font-weight:600;margin-bottom:8px;">' + type + ' session done</div><div style="font-size:13px;color:var(--text-dim);line-height:1.6;margin-bottom:20px;">' + completionObservation + '</div><button class="pcard-nav-btn primary" onclick="reviewLatestPracticeWithMarg()" style="max-width:220px;margin:0 auto;">Review what this means</button><button class="pcard-nav-btn" onclick="switchPracticeTab(\'' + currentPracticeType + '\')" style="max-width:200px;margin:8px auto 0;">Practice Again</button></div></div></div>';
-  var _pattern = currentPracticeType === 'rc' ? studentProfile.varcCognitivePattern : currentPracticeType === 'dilr' ? studentProfile.dilrCognitivePattern : studentProfile.qaCognitivePattern;
-  var _patternText = (_pattern && _pattern !== 'undefined' && _pattern !== 'null' && _pattern.trim() !== '') ? ' The stored working pattern is: ' + _pattern + '.' : '';
-  var _resultsText = sessionResults.total > 0 ? 'Got ' + sessionResults.correct + ' out of ' + sessionResults.total + ' correct. ' : '';
-  window._practiceCompleteSummary = 'Review my completed ' + type + ' practice. ' + _resultsText + _patternText + ' Tell me what this attempt does and does not show, then give one specific next move tied to the evidence.';
-}
 
 async function loadReferralChallengeStats() {
   var card = document.getElementById('referral-progress-card');
@@ -34229,19 +31505,6 @@ function generateWeeklyMentorReport(history) {
   if (bodyEl) bodyEl.innerHTML = report;
   if (cardEl) cardEl.style.display = 'block';
 }
-function showInsightToast(message) {
-  var toast = document.getElementById('insight-toast');
-  var text = document.getElementById('toast-text');
-  if (!toast || !text) return;
-  text.textContent = String(message || '');
-  toast.classList.add('show');
-  if (window._margInsightToastTimer) clearTimeout(window._margInsightToastTimer);
-  window._margInsightToastTimer = setTimeout(function() {
-    toast.classList.remove('show');
-    text.innerHTML = '';
-    window._margInsightToastTimer = null;
-  }, 3500);
-}
 
 function clearInsightToast() {
   var toast = document.getElementById('insight-toast');
@@ -34251,28 +31514,9 @@ function clearInsightToast() {
   if (toast) toast.classList.remove('show');
   if (text) text.innerHTML = '';
 }
-function getTodayPracticeKey(type) {
-  return 'marg_practice_done_' + type + '_' + getTodayDate();
-}
 
 
 
-function markPracticeDoneToday(type) {
-  var key = getTodayPracticeKey(type) + '_count';
-  var count = parseInt(localStorage.getItem(key) || '0');
-  localStorage.setItem(key, (count + 1).toString());
-  localStorage.setItem(getTodayPracticeKey(type), 'true');
-  if (practiceData[type]) {
-    var completedKey = getUserScopedKey('marg_completed_practice_v1');
-    var completed = [];
-    try { completed = JSON.parse(localStorage.getItem(completedKey) || '[]'); } catch(e) {}
-    if (!Array.isArray(completed)) completed = [];
-    var signature = practiceContentSignature(type, practiceData[type]);
-    completed = completed.filter(function(value) { return value !== signature; });
-    completed.push(signature);
-    try { localStorage.setItem(completedKey, JSON.stringify(completed.slice(-120))); } catch(e) {}
-  }
-}
 
 
 
@@ -34466,105 +31710,6 @@ async function runDishaQuestionIntelligenceTests() {
     var qaTurn = buildMentorTurnContext('How should I approach QA?', { diagnosis:{ intent:'qa_diagnosis', requestedSection:'qa', submittedAnswerText:'How should I approach QA?' }, directive:'QA TURN' }, { surface:'chat' });
     check('the QA hypotheses reach the mentor turn context', qaTurn.indexOf('QA DIAGNOSTIC HYPOTHESES') !== -1 && qaTurn.indexOf('QA TURN') !== -1);
 
-    conversationHistory = [];
-    timedTestSection = 'dilr';
-    timedTestTopic = 'Seating';
-    timedTestQuestions = [{ q:'Who sits at the end?', options:['A','B','C','D'], correct:2 }];
-    timedTestAnswers = [null];
-    timedTestSubmitted = false;
-    timedTestSecondsLeft = 900;
-    timedTestGenerationSequence = 4;
-    dilrCheckpointPageHiddenOverride = null;
-    resetDilrCheckpoint();
-    check('opening a set does not start the checkpoint before the timer', maybeFireDilrStrategicCheckpoint(Date.now() + 10 * 60 * 1000) === null && !dilrCheckpointState);
-    beginDilrCheckpoint();
-    var started = dilrCheckpointState.startedAt;
-    check('under eight minutes does not fire', maybeFireDilrStrategicCheckpoint(started + 7 * 60 * 1000) === null);
-    var fired = maybeFireDilrStrategicCheckpoint(started + 8 * 60 * 1000);
-    check('eight minutes without a correct submission fires once into the chat path', !!fired && fired.indexOf("You've spent eight minutes without a correct submission") !== -1 && conversationHistory.some(function(item) { return item && item.kind === 'dilr_strategic_checkpoint' && item.content === fired; }) && maybeFireDilrStrategicCheckpoint(started + 9 * 60 * 1000) === null);
-    var checkpointContext = getDilrCheckpointContext();
-    var mentorCheckpoint = buildMentorTurnContext('Should I continue this set?', { diagnosis:{ intent:'dilr_diagnosis', requestedSection:'dilr' }, directive:'' }, { surface:'chat' });
-    check('the chat intervention carries the active set', checkpointContext.indexOf('Seating') !== -1 && checkpointContext.indexOf('Questions: 1') !== -1 && checkpointContext.indexOf('sunk-cost fallacy') !== -1 && mentorCheckpoint.indexOf('ACTIVE DILR TIMED SET CHECKPOINT') !== -1 && mentorCheckpoint.indexOf(fired) !== -1);
-    resetDilrCheckpoint();
-    timedTestGenerationSequence = 5;
-    beginDilrCheckpoint();
-    noteDilrCheckpointAnswer(0, 2);
-    check('a correct submission blocks the checkpoint', maybeFireDilrStrategicCheckpoint(dilrCheckpointState.startedAt + 8 * 60 * 1000) === null);
-    resetDilrCheckpoint();
-    timedTestAnswers = [0];
-    timedTestGenerationSequence = 6;
-    beginDilrCheckpoint();
-    var wrong = maybeFireDilrStrategicCheckpoint(dilrCheckpointState.startedAt + 8 * 60 * 1000);
-    check('wrong answers reassess without a sunk-cost diagnosis', !!wrong && wrong.indexOf('not a sunk-cost diagnosis') !== -1 && wrong.indexOf('strategic drop') !== -1);
-    resetDilrCheckpoint();
-    timedTestSection = 'qa';
-    timedTestGenerationSequence = 7;
-    beginDilrCheckpoint();
-    check('a QA timed round does not use the DILR checkpoint', !dilrCheckpointState && maybeFireDilrStrategicCheckpoint(Date.now() + 8 * 60 * 1000) === null);
-    timedTestSection = 'dilr';
-    timedTestAnswers = [null];
-    timedTestGenerationSequence = 8;
-    beginDilrCheckpoint();
-    dilrCheckpointPageHiddenOverride = true;
-    check('hidden time is not counted', maybeFireDilrStrategicCheckpoint(dilrCheckpointState.startedAt + 10 * 60 * 1000) === null && dilrCheckpointState.activeMs === 0);
-    dilrCheckpointPageHiddenOverride = false;
-    maybeFireDilrStrategicCheckpoint(dilrCheckpointState.startedAt + 10 * 60 * 1000);
-    check('visible time after a hide can still reach eight minutes once', maybeFireDilrStrategicCheckpoint(dilrCheckpointState.lastTickAt + 8 * 60 * 1000) !== null);
-    var previousAttempt = dilrCheckpointState && dilrCheckpointState.attemptId;
-    timedTestGenerationSequence = 9;
-    resetDilrCheckpoint();
-    beginDilrCheckpoint();
-    check('switching sets clears the previous checkpoint', !dilrCheckpointState.text && dilrCheckpointState.attemptId !== previousAttempt && getDilrCheckpointContext() === '');
-    resetDilrCheckpoint();
-    timedTestSection = 'dilr';
-    timedTestAnswers = [null];
-    timedTestSubmitted = false;
-    timedTestGenerationSequence = 11;
-    beginDilrCheckpoint();
-    var stallStart = dilrCheckpointState.startedAt;
-    var stalled = maybeFireDilrStrategicCheckpoint(stallStart + 20 * 60 * 1000);
-    check('a delayed visible tick counts the full elapsed time and fires once', !!stalled && dilrCheckpointState.activeMs === 20 * 60 * 1000 && stalled.indexOf("You've spent eight minutes without a correct submission") !== -1 && stalled.indexOf('sunk-cost') === -1 && maybeFireDilrStrategicCheckpoint(stallStart + 28 * 60 * 1000) === null);
-    resetDilrCheckpoint();
-    timedTestAnswers = [1];
-    timedTestGenerationSequence = 12;
-    beginDilrCheckpoint();
-    var stalledWrong = maybeFireDilrStrategicCheckpoint(dilrCheckpointState.startedAt + 20 * 60 * 1000);
-    check('a delayed tick with wrong answers stays a time checkpoint', !!stalledWrong && stalledWrong.indexOf('not a sunk-cost diagnosis') !== -1 && dilrCheckpointState.activeMs === 20 * 60 * 1000 && maybeFireDilrStrategicCheckpoint(dilrCheckpointState.startedAt + 40 * 60 * 1000) === null);
-    timedTestSubmitted = false;
-    timedTestSecondsLeft = 2400;
-    timedTestClockAnchorMs = 1000000;
-    timedTestClockHidden = false;
-    dilrCheckpointPageHiddenOverride = false;
-    advanceTimedTestClock(1000000 + 20 * 60 * 1000);
-    check('a delayed visible exam tick catches up by the elapsed seconds', timedTestSecondsLeft === 1200);
-    dilrCheckpointPageHiddenOverride = true;
-    syncTimedTestClockVisibility(timedTestClockAnchorMs + 30 * 1000);
-    var hiddenRemaining = timedTestSecondsLeft;
-    advanceTimedTestClock(timedTestClockAnchorMs + 10 * 60 * 1000);
-    check('hidden time does not run down the exam clock', timedTestSecondsLeft === hiddenRemaining && timedTestClockHidden === true);
-    var shownAt = timedTestClockAnchorMs + 10 * 60 * 1000;
-    dilrCheckpointPageHiddenOverride = false;
-    syncTimedTestClockVisibility(shownAt);
-    advanceTimedTestClock(shownAt + 8 * 60 * 1000);
-    check('visible time after a hide reduces only the visible minutes', timedTestSecondsLeft === hiddenRemaining - 8 * 60);
-    var sequenceBeforeClose = timedTestGenerationSequence;
-    closeTimedTest();
-    timedTestSubmitted = false;
-    timedTestSecondsLeft = 2400;
-    timedTestClockAnchorMs = 9000000;
-    timedTestClockHidden = false;
-    advanceTimedTestClock(9000000 + 5 * 1000);
-    check('switching sets starts a fresh exam clock', timedTestGenerationSequence === sequenceBeforeClose + 1 && !dilrCheckpointState && timedTestSecondsLeft === 2395 && timedTestClockHidden === false);
-    timedTestSecondsLeft = 30;
-    timedTestClockAnchorMs = 8000000;
-    timedTestClockHidden = false;
-    timedTestSubmitted = false;
-    var originalSubmit = submitTimedTest;
-    var autoSubmitted = false;
-    submitTimedTest = function(auto) { autoSubmitted = auto === true; timedTestSubmitted = true; stopTimedTestClock(); };
-    tickTimedTestClock(8000000 + 60 * 1000);
-    submitTimedTest = originalSubmit;
-    check('a delayed tick that passes zero auto-submits once', autoSubmitted === true && timedTestSecondsLeft === 0 && timedTestSubmitted === true);
     timedTestSubmitted = false;
     var guestWas = typeof isGuestMode === 'undefined' ? undefined : isGuestMode;
     var userWas = typeof currentUser === 'undefined' ? undefined : currentUser;

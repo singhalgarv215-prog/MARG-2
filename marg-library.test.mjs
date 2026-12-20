@@ -181,8 +181,6 @@ await check('LIB12 wiring: the page loads the module eagerly, offers Photos and 
   assert.match(app, /function openMargLibrary\(/);
   assert.match(app, /getMargLibraryClient\(\)\.savePhoto\(/);
   assert.doesNotMatch(app, /marg-library-(title|sub)'\)\.innerHTML|marg-library-body'\)\.innerHTML/, 'names are shown as text, never as HTML');
-  const loader = require('./marg-cat-loader.js');
-  assert.ok(!loader.ASSETS.some((asset) => /marg-library/.test(asset)));
 });
 
 console.log('RESULT ' + checks + ' library checks passed (mocked requests; no real storage or database)');
