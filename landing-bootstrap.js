@@ -160,7 +160,7 @@
   }
 
   function getAttribution() {
-    var result = { entry_path:String(window.location.pathname || '/').slice(0, 120) };
+    var result = { entry_path:String(window.location.pathname || '/').replace(/^\/chat\/[a-f0-9-]{36}\/?$/i, '/chat').slice(0, 120) };
     try {
       var params = new URLSearchParams(window.location.search || '');
       ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','campaign_id','adset_id','ad_id','fbclid'].forEach(function(key) {
