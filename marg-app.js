@@ -7690,6 +7690,38 @@ function isGeminiLocationError(error) {
   return !!(error && Number(error.status) === 400 && /location.+not supported/i.test(String(error.message || '')));
 }
 
+// Plain-words cause of a failed reply, so the student sees what actually went
+// wrong instead of one generic sentence. Never includes keys or long tokens.
+function describeFailureReason(error) {
+  if (!error) return '';
+  var status = Number(error.status) || 0;
+  var name = String(error.name || '');
+  var message = String(error.message || '');
+  var workerStatus = message.match(/Worker status (\d{3})/);
+  if (!status && workerStatus) status = Number(workerStatus[1]);
+  if (name === 'AbortError') return 'the answer took too long and timed out';
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'your device looks offline';
+  if (name === 'TypeError' && /fetch|network|load failed/i.test(message)) return 'the connection to Marg dropped';
+  if (status === 429) return 'Marg is busy right now (too many requests)';
+  if (status === 503) return 'the answer service is temporarily unavailable';
+  if (status >= 500) return 'the answer service had a server error (' + status + ')';
+  if (status === 401 || status === 403) return 'your sign-in was not accepted (' + status + ')';
+  if (status >= 400) return 'the request was rejected (' + status + ')';
+  if (name === 'GeminiEmptyResponseError') return 'the answer came back empty or was cut short';
+  var clean = message.replace(/[A-Za-z0-9_\-]{32,}/g, '…').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  return clean ? 'unexpected error: ' + clean.slice(0, 90) : '';
+}
+
+function isFailureReplyText(text) {
+  return /^s*I could(?: not|n[’'']t) (?:finish|open) (?:that|this) (?:response|reply|answer|exercise)/i.test(String(text || ''));
+}
+
+function appendFailureReason(reply, error) {
+  var reason = describeFailureReason(error);
+  if (!reason || !isFailureReplyText(reply)) return reply;
+  return String(reply) + '\n\nWhat went wrong: ' + reason + '.';
+}
+
 function getGeminiErrorMessage(error) {
   if (isGeminiLocationError(error)) return 'Marg’s answer service has a connection problem right now. Your message is still in this chat. Repeating it will not fix the connection yet; open practice instead.';
   if (error && error.name === 'AbortError') return 'I could not finish this answer in time. Your message is still in this chat. Use Retry response to continue.';
@@ -19325,7 +19357,8 @@ async function regenerateAssistantMessage(wrap) {
   }
   var previousContent = String(historyItem.content || '');
   wrap._margHistoryItem = historyItem;
-  var versions = Array.isArray(wrap._margResponseVersions) ? wrap._margResponseVersions.slice() : [previousContent];
+  var replyWasFailure = isFailureReplyText(previousContent);
+  var versions = replyWasFailure ? [] : (Array.isArray(wrap._margResponseVersions) ? wrap._margResponseVersions.slice() : [previousContent]);
   responseRegenerationInFlight = true;
   var retryButton = wrap.querySelector('[data-message-action="retry"]');
   if (retryButton) retryButton.disabled = true;
@@ -19335,7 +19368,8 @@ async function regenerateAssistantMessage(wrap) {
     var mentorAnalysis = buildMargMentorAnalysis(userMessage);
     var diagnosis = mentorAnalysis.diagnosis;
     var regenerationInstruction = '\n\nREWRITE-ONLY CONTRACT: You are revising one existing answer, not continuing the conversation. Keep its exact purpose, conclusion, factual claims and next step. Make it clearer and more natural, but do not add a heading, diagnosis, exercise, mission, action step, timeline, follow-up question or new advice that the existing answer did not contain. Do not turn a short answer into a lesson. Return only the rewritten answer.';
-    var regenerationMaterial = 'ORIGINAL USER MESSAGE:\n' + userMessage + '\n\nEXISTING ANSWER TO REWRITE:\n' + previousContent;
+    var regenerationMaterial = replyWasFailure ? userMessage : 'ORIGINAL USER MESSAGE:\n' + userMessage + '\n\nEXISTING ANSWER TO REWRITE:\n' + previousContent;
+    if (replyWasFailure) regenerationInstruction = '';
     var request = buildGeminiRequest(
       buildMargSystemPrompt(userMessage, diagnosis) + buildMargAdaptiveTurnContext(userMessage, mentorAnalysis, { scope:margTurnScope(), surface:'regeneration', useWebGrounding:false }) + regenerationInstruction,
       [{ role:'user', content:regenerationMaterial }],
@@ -19367,7 +19401,8 @@ async function regenerateAssistantMessage(wrap) {
     setMessageActionStatus(wrap, versionSaved ? 'New version saved' : 'New version; account sync pending');
   } catch(e) {
     console.error('Response regeneration failed:', e);
-    setMessageActionStatus(wrap, e && e.name === 'AbortError' ? 'Regeneration timed out' : 'Could not regenerate');
+    var regenerationReason = describeFailureReason(e);
+    setMessageActionStatus(wrap, e && e.name === 'AbortError' ? 'Regeneration timed out' : (regenerationReason ? 'Could not regenerate: ' + regenerationReason : 'Could not regenerate'));
   } finally {
     responseRegenerationInFlight = false;
     if (retryButton) retryButton.disabled = false;
@@ -24242,6 +24277,7 @@ function completeMentorTurnWithLocalRecovery(userMessage, diagnosis, useWebGroun
   applyPredictionValidationVerdict(reply);
   reply = stripInternalMentorTags(reply);
   reply = finalizeMentorSavedText(reply, diagnosis);
+  reply = appendFailureReason(reply, error);
   markExerciseReviewCompleted(reply);
   addMessage('marg', renderMentorStructuredText(reply));
   conversationHistory.push({ role:'assistant', content:reply });
@@ -27750,6 +27786,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     let fallbackReply = buildPredictionValidationFallback(text) || (mentorAnalysis.diagnosis.intent === 'answer_review' ? (buildLocalAnswerCheck(text) || buildMargAdaptiveFallbackReply(mentorAnalysis.diagnosis)) : buildMargAdaptiveFallbackReply(mentorAnalysis.diagnosis));
     fallbackReply = stripInternalMentorTags(fallbackReply);
     fallbackReply = finalizeMentorSavedText(fallbackReply, mentorAnalysis.diagnosis);
+    fallbackReply = appendFailureReason(fallbackReply, e);
     addMessage('marg', fallbackReply);
     conversationHistory.push({ role: 'assistant', content: fallbackReply });
     if (!isGuestMode) saveChatMessage('assistant', fallbackReply);
