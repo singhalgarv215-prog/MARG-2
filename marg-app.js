@@ -5172,6 +5172,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
   if (plan && plan.ongoingObjective && plan.assistanceLevel !== 'Quick' && !plan.safety) body += buildMargFollowThroughPromptContract();
+  if (!plan || !plan.safety) body += '\n\nINTERACTIVE QUESTION FORMAT: To ask the person something, first write your short reply (what you understood and one honest observation), then end with exactly one tag: [[MARG_ASK]]{"field":"short_name","prompt":"the single question","why":"one short sentence on why you are asking","options":["specific option","specific option","specific option"]}[[/MARG_ASK]]. Give 2 to 5 concrete options built from what they told you, each under 8 words; never add an Other option, because they can always type their own answer. One question per reply. Do not repeat the question in plain text. Do not use this for greetings, quick facts, or when a direct answer is enough.';
   if (extras.useWebGrounding) body += '\n\nLIVE WEB VERIFICATION IS ENABLED FOR THIS TURN. Ground current claims in retrieved evidence, distinguish source statements from inference, and say when evidence is incomplete or conflicting.';
   body += '\n\nCONTEXT SCOPE: The request history contains the current conversation. Use only relevant context supplied for this conversation and active goal. Never import another goal, another conversation or another account. A topic change releases irrelevant earlier context.';
   return body;
@@ -24050,6 +24051,11 @@ function enforceMentorShapeLength(text, diagnosis) {
 }
 
 function enforceTurnQuestionBudget(text, diagnosis) {
+  // The model's own interactive question ([[MARG_ASK]]) is the one place a question is
+  // meant to live. Set it aside, apply the budget to the rest, then put it back.
+  var askBlocks = [];
+  var withoutAsk = String(text || '').replace(/\[\[MARG_ASK\]\][\s\S]*?\[\[\/MARG_ASK\]\]/gi, function(block) { askBlocks.push(block); return ''; });
+  if (askBlocks.length) return (enforceTurnQuestionBudget(withoutAsk, diagnosis) + '\n' + askBlocks[0]).trim();
   // Structured and result replies stay long enough to keep their sections.
   // The question limit still applies, including a result that should not ask again.
   if (diagnosis && diagnosis.preserveFullReply) return String(text || '');

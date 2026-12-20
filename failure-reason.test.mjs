@@ -85,4 +85,10 @@ check('F9 asking for a file is a writing task, never a web lookup', () => {
   assert.equal(box.isResearchWorthyQuestion('What is the latest price of petrol in Delhi and how does it compare to last year?', null), true);
 });
 
+check('F10 the question budget never deletes the model\'s interactive question', () => {
+  const body = functionSource(app, 'enforceTurnQuestionBudget');
+  assert.ok(/MARG_ASK[\s\S]*askBlocks\.push\(block\)/.test(body));
+  assert.ok(/enforceTurnQuestionBudget\(withoutAsk, diagnosis\) \+ '\\n' \+ askBlocks\[0\]/.test(body));
+});
+
 console.log('MARG_STANDALONE_RESULT ' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
