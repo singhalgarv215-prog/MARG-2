@@ -2151,6 +2151,42 @@ async function handleMargMemoryControl(event){
 document.addEventListener('click',handleMargMemoryControl);
 window.openMargMemoryControls=openMargMemoryControls;window.closeMargMemoryControls=closeMargMemoryControls;
 
+// One Settings place: account, what Marg remembers, privacy, feedback, sign-out.
+function openMargSettings() {
+  var backdrop = document.getElementById('settings-backdrop');
+  if (!backdrop) return false;
+  if (typeof closeAppMenu === 'function') closeAppMenu();
+  var signedIn = !!(currentUser && !isGuestMode);
+  var nameEl = document.getElementById('user-name');
+  var name = nameEl && nameEl.textContent ? nameEl.textContent.trim() : '';
+  var email = currentUser && (currentUser.email || (currentUser.user_metadata && currentUser.user_metadata.email)) || '';
+  var account = document.getElementById('settings-account');
+  if (account) account.textContent = signedIn ? ([name, email].filter(Boolean).join(' · ') || 'Your Marg account') : 'Guest session. Use Save progress to sign in and keep your chats.';
+  var memory = document.getElementById('settings-memory');
+  if (memory) memory.hidden = !signedIn;
+  backdrop.classList.add('open');
+  backdrop.setAttribute('aria-hidden', 'false');
+  var close = document.getElementById('settings-close');
+  if (close) close.focus();
+  return true;
+}
+function closeMargSettings() {
+  var backdrop = document.getElementById('settings-backdrop');
+  if (!backdrop) return;
+  backdrop.classList.remove('open');
+  backdrop.setAttribute('aria-hidden', 'true');
+}
+function openMargMemoryFromSettings() {
+  closeMargSettings();
+  return openMargMemoryControls();
+}
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape') closeMargSettings();
+});
+window.openMargSettings = openMargSettings;
+window.closeMargSettings = closeMargSettings;
+window.openMargMemoryFromSettings = openMargMemoryFromSettings;
+
 document.addEventListener('keydown', function(event) {
   if (event.key === 'Escape') closeAppMenu();
 });
