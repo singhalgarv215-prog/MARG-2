@@ -5167,12 +5167,17 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   // delimited user-role data below the Worker-owned trusted instruction.
   body += mentorAnalysis && mentorAnalysis.directive || (typeof MargIntelligence !== 'undefined' ? MargIntelligence.buildTurnDirective(plan) : '');
   if (window.MargDecisionEngine) body += window.MargDecisionEngine.promptContract(message);
+  if (isReferenceCreationRequest(message, diagnosis)) {
+    body += buildReferenceWorkflowContract(extras.useWebGrounding === true, !!diagnosis.hasImage);
+    diagnosis.referenceWorkflow = true;
+    diagnosis.questionBudget = 1;
+  }
   if (window.MargCanvas) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
   if (plan && plan.ongoingObjective && plan.assistanceLevel !== 'Quick' && !plan.safety) body += buildMargFollowThroughPromptContract();
-  if (!plan || !plan.safety) body += '\n\nINTERACTIVE QUESTION FORMAT: To ask the person something, first write your short reply (what you understood and one honest observation), then end with exactly one tag: [[MARG_ASK]]{"field":"short_name","prompt":"the single question","why":"one short sentence on why you are asking","options":["specific option","specific option","specific option"]}[[/MARG_ASK]]. Give 2 to 5 concrete options built from what they told you, each under 8 words; never add an Other option, because they can always type their own answer. One question per reply. Do not repeat the question in plain text. Do not use this for greetings, quick facts, or when a direct answer is enough.';
+  if (!plan || !plan.safety) body += '\n\nINTERACTIVE QUESTION FORMAT: To ask the person something, first write your short reply (what you understood and one honest observation), then end with exactly one tag: [[MARG_ASK]]{"field":"short_name","prompt":"the single question","why":"one short sentence on why you are asking","options":["specific option","specific option","specific option"]}[[/MARG_ASK]]. Give 2 to 5 concrete options built from what they told you, each under 8 words; never add an Other option, because they can always type their own answer. One question per reply. Do not repeat the question in plain text. Do not use this for greetings, quick facts, when a direct answer is enough, or on any turn that carries a REFERENCE-TO-WORKFLOW CONTRACT.';
   if (extras.useWebGrounding) body += '\n\nLIVE WEB VERIFICATION IS ENABLED FOR THIS TURN. Ground current claims in retrieved evidence, distinguish source statements from inference, and say when evidence is incomplete or conflicting.';
   body += '\n\nCONTEXT SCOPE: The request history contains the current conversation. Use only relevant context supplied for this conversation and active goal. Never import another goal, another conversation or another account. A topic change releases irrelevant earlier context.';
   return body;
@@ -7938,7 +7943,86 @@ function getPracticeAuditJsonSchema(section, expectedAnswerCount, expectedSetCou
   };
 }
 
+// ---- Reference-to-Workflow: describe or show something, find it, then recreate it ----
+// True when the person describes (or shows) something they saw, half-remember or
+// want to recreate: a reel, video, website, ad, style, quote or product. Hinglish too.
+function isReferenceCreationRequest(message, diagnosis) {
+  var text = String(message || '').trim().toLowerCase();
+  var hasImage = !!(diagnosis && diagnosis.hasImage);
+  if (text.length < 6 && !hasImage) return false;
+  if (diagnosis && (diagnosis.deliverableType || diagnosis.intent === 'answer_review')) return false;
+  if (/\b(?:solve|answer key|which option|mcq|passage|equation|calculate|homework|marks?|score|percentile|syllabus)\b/.test(text)) return false;
+  var strong = /\b(?:reels?|shorts?|tiktok|youtube|yt|videos?|vlogs?|clips?|tutorials?|thumbnails?|websites?|web ?sites?|landing pages?|logos?|posters?|animations?|animated|aesthetic|motion graphics?|voice ?over|ads?|adverts?|commercials?|templates?)\b/.test(text);
+  var weak = /\b(?:style|look|vibe|design|page|app|site|filter|effect|edit|song|track|quote|channel|link|post|carousel|meme|format|product)\b/.test(text);
+  var find = /\b(?:find|search|where|which|who|source|dhundh\w*|dhoondh\w*|dikha\w*|batao|bata\s?do|dekhi|dekha|dekhne|suni|suna|yaad|remember\w*|forgot|forgotten|half[- ]?remember\w*|saw|seen|watched|came across|link\s?do|naam)\b/.test(text);
+  var make = /\b(?:recreate|re-create|replicate|copy|clone|similar|same\s+(?:as|like)|like\s+(?:this|that|the)|jais[aei]|waisa|waisi|waise|wahi|make|create|build|bana\w*|kaise|how\s+(?:do|to|can|could)|want\s+to\s+(?:make|create|build|do))\b/.test(text);
+  var halfRemembered = /\b(?:half[- ]?remember\w*|forgot|forgotten|yaad|can'?t remember|cannot remember|don'?t remember)\b/.test(text);
+  if (/\b(?:pdf|docx?|word document|excel|xlsx|csv|spreadsheet|pptx?)\b/.test(text) && !strong) return false;
+  if (hasImage) return find || make || strong || weak;
+  return (strong && (find || make)) || (weak && find && make) || ((strong || weak) && halfRemembered);
+}
+
+function buildReferenceWorkflowContract(grounded, hasImage) {
+  return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the full answer. Reply in exactly these five parts, with these plain labels and nothing before them:\n' +
+    '1. What I understood: one or two lines.\n' +
+    '2. Best match: ' + (grounded
+      ? 'the real video, guide or source found by the live search: title, creator, the link, and one line on why it matches. Use only a link the search actually returned. If it found no exact match, say: "I could not find an exact tutorial for this specific style, so here is a workaround using free tools." Never invent a title, creator or link.'
+      : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and move on to the workaround.') + '\n' +
+    '3. Workflow: numbered steps using one or two specific tools, free options first, including a free route with Claude or ChatGPT where it works. Never list more than two tools.\n' +
+    '4. Copy-paste prompts: ready-to-use prompts written for their exact idea, each in its own block.\n' +
+    '5. Limits: what this will not do well, then at most one sharp follow-up question, only if its answer would materially improve the next step.\n' +
+    'If they only want to identify something (a quote, product or video) and not make anything, keep parts 3 and 4 to one line each: how to check it and the exact search to run.';
+}
+
+// Normalises a link so the same page matches however it was written.
+function normalizeReferenceLinkKey(url) {
+  try {
+    var u = new URL(String(url || ''));
+    var host = u.hostname.toLowerCase().replace(/^(?:www|m|music)\./, '');
+    if (host === 'youtu.be') return 'yt:' + u.pathname.slice(1).split('/')[0];
+    if (host === 'youtube.com') {
+      var v = u.searchParams.get('v');
+      if (v) return 'yt:' + v;
+      var m = u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{6,})/);
+      if (m) return 'yt:' + m[1];
+      var list = u.searchParams.get('list');
+      if (list) return 'ytlist:' + list;
+      return 'yt-page:' + u.pathname.replace(/\/+$/, '').toLowerCase();
+    }
+    return host + u.pathname.replace(/\/+$/, '').toLowerCase();
+  } catch (_error) { return ''; }
+}
+
+// A link in a reference answer survives only if the live search returned that page
+// or the person pasted it themselves. Anything else is removed and said so.
+function guardUnverifiedLinks(reply, allowedUrls, userMessage) {
+  var allowed = {};
+  (allowedUrls || []).forEach(function(url) { var key = normalizeReferenceLinkKey(url); if (key) allowed[key] = true; });
+  (String(userMessage || '').match(/https?:\/\/[^\s<>"')\]]+/g) || []).forEach(function(url) { var key = normalizeReferenceLinkKey(url); if (key) allowed[key] = true; });
+  var note = 'link removed: Marg could not verify it';
+  var text = String(reply || '').replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^)\s]+)\)/g, function(match, label, url) {
+    return allowed[normalizeReferenceLinkKey(url)] ? match : label + ' (' + note + ')';
+  });
+  return text.replace(/\(link removed: Marg could not verify it\)|https?:\/\/[^\s<>"')\]]+/g, function(url) {
+    if (url.charAt(0) === '(') return url;
+    var trail = (url.match(/[.,;:!?]+$/) || [''])[0];
+    var clean = trail ? url.slice(0, url.length - trail.length) : url;
+    return allowed[normalizeReferenceLinkKey(clean)] ? url : '(' + note + ')' + trail;
+  });
+}
+
+function referenceSourceUrls(payload) {
+  try {
+    if (typeof MargSources === 'undefined' || !MargSources || typeof MargSources.parse !== 'function') return [];
+    return MargSources.parse(payload).sources.map(function(source) { return source.uri; });
+  } catch (_error) { return []; }
+}
+
 function shouldUseWebGrounding(message, diagnosis) {
+  // Guests cannot search or send images (the Worker refuses), so never ask for it:
+  // an ungrounded answer is better than an error.
+  if (typeof isGuestMode !== 'undefined' && isGuestMode) return false;
+  if (isReferenceCreationRequest(message, diagnosis)) return true;
   var text = String(message || '').toLowerCase();
   if (!text || diagnosis && diagnosis.hasImage && text.length < 12) return false;
   var intelligencePlan = diagnosis && diagnosis.margIntelligence;
@@ -27789,6 +27873,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     hideTyping();
     var establishedFollowThroughProposal = extractMargFollowThroughProposal(reply, text, mentorAnalysis.diagnosis);
     reply = stripInternalMentorTags(reply);
+    if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = guardUnverifiedLinks(reply, referenceSourceUrls(data), text);
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {

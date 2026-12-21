@@ -91,4 +91,75 @@ check('F10 the question budget never deletes the model\'s interactive question',
   assert.ok(/enforceTurnQuestionBudget\(withoutAsk, diagnosis\) \+ '\\n' \+ askBlocks\[0\]/.test(body));
 });
 
+// ---- Reference-to-Workflow (V1 wedge): trigger, contract, link guard, Worker link resolution ----
+const worker = fs.readFileSync(new URL('./cloudflare-worker.js', import.meta.url), 'utf8');
+const ref = { URL };
+vm.createContext(ref);
+vm.runInContext(['isReferenceCreationRequest', 'buildReferenceWorkflowContract', 'normalizeReferenceLinkKey', 'guardUnverifiedLinks'].map((n) => functionSource(app, n)).join('\n'), ref);
+
+check('R1 reference requests are recognised in English, Hinglish and with an image', () => {
+  assert.ok(ref.isReferenceCreationRequest('I saw a reel where text slides in word by word on a dark background, how do I make this for free?', null));
+  assert.ok(ref.isReferenceCreationRequest('bhai ek video dekhi thi jisme ek banda ChatGPT se ads bana raha tha, mujhe wahi chahiye', null));
+  assert.ok(ref.isReferenceCreationRequest('half remembered quote about a ship in harbour, who said it?', null));
+  assert.ok(ref.isReferenceCreationRequest('is jaisi website banani hai, free me kaise banau?', { hasImage: true }));
+  assert.ok(ref.isReferenceCreationRequest('recreate this style', { hasImage: true }));
+});
+check('R2 ordinary requests are not treated as reference requests', () => {
+  for (const text of ['Can you generate an pdf for me like how do i lose weight?', 'what is 17 + 25', 'Write a one-page weekly study plan as a Word document', 'Explain compound interest with an example', 'Write an email to my landlord about the geyser', 'I want to build a business but unsure what to build']) {
+    assert.equal(ref.isReferenceCreationRequest(text, null), false, text);
+  }
+  assert.equal(ref.isReferenceCreationRequest('solve this question step by step', { hasImage: true }), false);
+  assert.equal(ref.isReferenceCreationRequest('anything', { deliverableType: 'pdf' }), false);
+});
+check('R3 the contract has five labelled parts, bans invented links, and outranks the ask-first rules', () => {
+  const grounded = ref.buildReferenceWorkflowContract(true, true);
+  for (const label of ['1. What I understood', '2. Best match', '3. Workflow', '4. Copy-paste prompts', '5. Limits']) assert.ok(grounded.includes(label), label);
+  assert.ok(/outranks ASKING THE PERSON/.test(grounded) && /do not use \[\[MARG_ASK\]\]/.test(grounded));
+  assert.ok(/I could not find an exact tutorial/.test(grounded) && /Never invent a title, creator or link/.test(grounded));
+  assert.ok(/from the attached image/.test(grounded));
+  const ungrounded = ref.buildReferenceWorkflowContract(false, false);
+  assert.ok(/live search is not available this turn[\s\S]*give no links/.test(ungrounded));
+  assert.ok(!/from the attached image/.test(ungrounded));
+  assert.ok(/REFERENCE-TO-WORKFLOW CONTRACT/.test(app.slice(app.indexOf('INTERACTIVE QUESTION FORMAT'), app.indexOf('INTERACTIVE QUESTION FORMAT') + 1200)));
+});
+check('R4 the link guard keeps searched or pasted pages and removes everything else', () => {
+  const reply = '2. Best match: [CapCut text tutorial](https://www.youtube.com/watch?v=REAL123) and https://youtu.be/FAKE999 plus https://example.com/made-up.';
+  const out = ref.guardUnverifiedLinks(reply, ['https://youtube.com/watch?v=REAL123&t=9s'], 'make this');
+  assert.ok(out.includes('https://www.youtube.com/watch?v=REAL123'));
+  assert.ok(!out.includes('FAKE999') && !out.includes('made-up'));
+  assert.equal((out.match(/link removed: Marg could not verify it/g) || []).length, 2);
+  assert.equal(ref.guardUnverifiedLinks('see https://example.com/mine.', [], 'check https://example.com/mine'), 'see https://example.com/mine.');
+  assert.ok(!ref.guardUnverifiedLinks('see https://example.com/x.', [], 'no link').includes('example.com'));
+  assert.equal(ref.normalizeReferenceLinkKey('https://youtu.be/ABC123xyz'), ref.normalizeReferenceLinkKey('https://www.youtube.com/watch?v=ABC123xyz'));
+});
+check('R5 routing and the send path are wired: guests never ask for search, images can, budget allows one question, guard runs before sources', () => {
+  const grounding = functionSource(app, 'shouldUseWebGrounding');
+  assert.ok(/isGuestMode\) return false;\s*\n\s*if \(isReferenceCreationRequest\(message, diagnosis\)\) return true;/.test(grounding));
+  assert.ok(/diagnosis\.referenceWorkflow = true;\s*\n\s*diagnosis\.questionBudget = 1;/.test(app));
+  assert.ok(/referenceWorkflow\) reply = guardUnverifiedLinks\(reply, referenceSourceUrls\(data\), text\);\s*\n\s*reply = appendGroundingSources\(reply, data\);/.test(app));
+});
+check('R6 the Worker swaps Google redirect links for real page addresses, and only those', async () => {
+  const start = worker.indexOf('async function resolveGroundingRedirects(');
+  assert.ok(start >= 0);
+  let depth = 0, end = worker.indexOf('{', start);
+  for (; end < worker.length; end++) { if (worker[end] === '{') depth++; else if (worker[end] === '}' && --depth === 0) break; }
+  const calls = [];
+  const box = { AbortController, setTimeout, clearTimeout, fetch: async (url) => { calls.push(url); if (/boom/.test(url)) throw new Error('down'); return { headers: { get: () => 'https://www.youtube.com/watch?v=REAL123' } }; } };
+  vm.createContext(box);
+  vm.runInContext(worker.slice(start, end + 1), box);
+  const redirect = 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc';
+  const json = { candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: redirect, title: 'youtube.com' } }, { web: { uri: 'https://example.com/page', title: 'example.com' } }, { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/boom', title: 'x.com' } }] } }] };
+  await box.resolveGroundingRedirects(json);
+  const chunks = json.candidates[0].groundingMetadata.groundingChunks;
+  assert.equal(chunks[0].web.uri, 'https://www.youtube.com/watch?v=REAL123');
+  assert.equal(chunks[0].web.redirectUri, redirect);
+  assert.equal(chunks[1].web.uri, 'https://example.com/page');
+  assert.ok(chunks[2].web.uri.endsWith('/boom'));
+  assert.ok(!calls.includes('https://example.com/page'));
+  await box.resolveGroundingRedirects(null);
+});
+check('R7 the Worker resolves links in both the streamed and the normal reply', () => {
+  assert.equal((worker.match(/await resolveGroundingRedirects\(/g) || []).length, 2);
+});
+
 console.log('MARG_STANDALONE_RESULT ' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
