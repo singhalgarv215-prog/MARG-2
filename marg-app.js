@@ -7947,6 +7947,7 @@ function getPracticeAuditJsonSchema(section, expectedAnswerCount, expectedSetCou
 // True when the person describes (or shows) something they saw, half-remember or
 // want to recreate: a reel, video, website, ad, style, quote or product. Hinglish too.
 function isReferenceCreationRequest(message, diagnosis) {
+  if (diagnosis && diagnosis.referenceIntent === true) return true;
   var text = String(message || '').trim().toLowerCase();
   var hasImage = !!(diagnosis && diagnosis.hasImage);
   if (text.length < 6 && !hasImage) return false;
@@ -7962,11 +7963,39 @@ function isReferenceCreationRequest(message, diagnosis) {
   return (strong && (find || make)) || (weak && find && make) || ((strong || weak) && halfRemembered);
 }
 
+// The word list above catches the obvious phrasings. For anything it misses, a broad
+// cheap filter picks candidates and the model itself decides. Any failure means no.
+function referenceIntentWorthAsking(message, diagnosis) {
+  var text = String(message || '').trim().toLowerCase();
+  if (diagnosis && (diagnosis.deliverableType || diagnosis.responseShape === 'study' || diagnosis.intent === 'answer_review' || diagnosis.intent === 'greeting')) return false;
+  if (diagnosis && diagnosis.hasImage) return true;
+  if (text.length < 20 || text.length > 700) return false;
+  return /\b(?:saw|seen|watch\w*|remember\w*|forgot\w*|recreate|replicate|copy|clone|similar|same|like\s+(?:this|that|the)|jais\w*|waisa|waisi|dekh\w*|yaad\w*|reel|video|clip|website|site|design|style|look|aesthetic|ad|tutorial|channel|song|quote|product|tool|app)\b/.test(text);
+}
+
+async function refineReferenceIntent(message, diagnosis) {
+  try {
+    if (!diagnosis || (typeof isGuestMode !== 'undefined' && isGuestMode)) return false;
+    if (diagnosis.referenceIntent === true || isReferenceCreationRequest(message, diagnosis)) return false;
+    if (!referenceIntentWorthAsking(message, diagnosis)) return false;
+    var asked = String(message || '').slice(0, 700) + (diagnosis.hasImage ? '\n[The person also attached an image.]' : '');
+    var request = buildGeminiRequest('Decide whether the person is describing something they saw or half-remember, or want to recreate or find: a reel, video, website, ad, visual style, quote, product or tool, or showing an image to recreate. Reply with only JSON: {"reference":true} or {"reference":false}. Answer false for study questions, general advice, writing tasks, files, personal decisions and small talk.', [{ role:'user', content:asked }], 64, 'application/json');
+    request.generationConfig.thinkingConfig = { thinkingLevel:'minimal' };
+    var response = await fetchWithTimeout(WORKER_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) }, 2500);
+    if (!response || !response.ok) return false;
+    var verdict = parseGeneratedJson(getGeminiText(await response.json()));
+    if (verdict && verdict.reference === true) { diagnosis.referenceIntent = true; return true; }
+  } catch (_error) {
+    // never delay or break the answer because this check failed
+  }
+  return false;
+}
+
 function buildReferenceWorkflowContract(grounded, hasImage) {
   return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the full answer. Reply in exactly these five parts, with these plain labels and nothing before them:\n' +
     '1. What I understood: one or two lines.\n' +
     '2. Best match: ' + (grounded
-      ? 'the real video, guide or source found by the live search: title, creator, the link, and one line on why it matches. Use only a link the search actually returned. If it found no exact match, say: "I could not find an exact tutorial for this specific style, so here is a workaround using free tools." Never invent a title, creator or link.'
+      ? 'the real video, guide or source found by the live search: title, creator, the link, and one line on why it matches. Use only a link the search actually returned. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
       : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and move on to the workaround.') + '\n' +
     '3. Workflow: numbered steps using one or two specific tools, free options first, including a free route with Claude or ChatGPT where it works. Never list more than two tools.\n' +
     '4. Copy-paste prompts: ready-to-use prompts written for their exact idea, each in its own block.\n' +
@@ -27833,6 +27862,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
   const studyReply = studyOwned && mentorAnalysis.diagnosis.responseShape === 'study';
+  if (!studyReply) await refineReferenceIntent(text, mentorAnalysis.diagnosis);
   const useWebGrounding = studyReply ? false : shouldUseWebGrounding(text, mentorAnalysis.diagnosis);
   if (studyReply) recordStudyStudentStep(studyTurn, text);
   showTyping(text, mentorAnalysis.diagnosis, useWebGrounding);
@@ -32262,6 +32292,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     completePendingExternalQuestionTurn();
     return true;
   }
+  await refineReferenceIntent(userMessage, mentorAnalysis.diagnosis);
   var useWebGrounding = shouldUseWebGrounding(userMessage, mentorAnalysis.diagnosis);
   showTyping(userMessage, mentorAnalysis.diagnosis, useWebGrounding);
   if (margGoalsOn()) await margRefreshSharedFacts();
