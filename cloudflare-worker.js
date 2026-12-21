@@ -1003,6 +1003,38 @@ function sseEvent(name, value) {
   return 'event: ' + name + '\n' + 'data: ' + JSON.stringify(value) + '\n\n';
 }
 
+// Google's search results come back as redirect links on its own host. Follow only
+// those, one hop, and swap in the real page address so the app can check links
+// against pages that were actually found. Failures leave the original link.
+async function resolveGroundingRedirects(json) {
+  try {
+    const meta = json && json.candidates && json.candidates[0] && json.candidates[0].groundingMetadata;
+    const chunks = meta && Array.isArray(meta.groundingChunks) ? meta.groundingChunks : [];
+    await Promise.all(chunks.slice(0, 12).map(async (chunk) => {
+      const web = chunk && chunk.web;
+      const uri = web && String(web.uri || '');
+      if (!uri || !/^https:\/\/vertexaisearch\.cloud\.google\.com\/grounding-api-redirect\//i.test(uri)) return;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      try {
+        const response = await fetch(uri, { method:'GET', redirect:'manual', signal:controller.signal });
+        const location = response.headers.get('Location');
+        if (location && /^https:\/\/[^\s]+$/i.test(location)) {
+          web.redirectUri = uri;
+          web.uri = location;
+        }
+      } catch (_error) {
+        // keep the original link
+      } finally {
+        clearTimeout(timer);
+      }
+    }));
+  } catch (_error) {
+    // never fail a reply because link resolution failed
+  }
+  return json;
+}
+
 function groundingStatusFromJson(payload) {
   const metadata = payload && payload.candidates && payload.candidates[0] && payload.candidates[0].groundingMetadata || {};
   const queries = [];
@@ -2964,6 +2996,7 @@ export default {
               record.usageMetadata = usageCounts(usageMetadata);
               afterUpstream(seamContext, { usageMetadata:record.usageMetadata, upstreamCalls:1, ok:true, status:200 });
               json.margRequest = { requestId, upstreamCalls:1, truncated:getFinishReason(json) === 'MAX_TOKENS' };
+              await resolveGroundingRedirects(json);
               const groundingMetadata = json && json.candidates && json.candidates[0] && json.candidates[0].groundingMetadata;
               record.webGrounded = !!groundingMetadata;
               if (idemKey) {
@@ -3086,6 +3119,7 @@ export default {
           marg_request:{ request_id:requestId, upstream_calls:generated.upstreamCalls, truncated:generated.finishReason === 'MAX_TOKENS' }
         }, generated.status, responseHeaders);
       } else {
+        await resolveGroundingRedirects(generated.json);
         const groundingMetadata = generated.json && generated.json.candidates && generated.json.candidates[0] && generated.json.candidates[0].groundingMetadata;
         responseHeaders['X-Marg-Web-Grounded'] = groundingMetadata ? '1' : '0';
         generated.json.margRequest = { requestId, upstreamCalls:generated.upstreamCalls, truncated:generated.finishReason === 'MAX_TOKENS' };

@@ -126,7 +126,7 @@ check('SR9 searching is on for a real research question and off for small talk, 
     return app.slice(start + 1, i + 1);
   }
   const ctx = vm.createContext({});
-  ['isPersonalMockPerformanceQuestion', 'isResearchWorthyQuestion', 'shouldUseWebGrounding'].forEach((n) => vm.runInContext(extract(n), ctx));
+  ['isPersonalMockPerformanceQuestion', 'isResearchWorthyQuestion', 'isReferenceCreationRequest', 'shouldUseWebGrounding'].forEach((n) => vm.runInContext(extract(n), ctx));
   const g = (m, d) => ctx.shouldUseWebGrounding(m, d);
   assert.equal(g('Compare the pros and cons of education loans from public and private banks for an MBA abroad'), true);
   assert.equal(g('What are the eligibility rules for the new startup India seed fund scheme?'), true);
