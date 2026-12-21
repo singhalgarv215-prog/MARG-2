@@ -6,10 +6,16 @@ import vm from 'node:vm';
 // reply must answer the student's message instead of "rewriting" the error text.
 const app = fs.readFileSync(new URL('./marg-app.js', import.meta.url), 'utf8');
 let checks = 0;
-function check(name, fn) { fn(); checks += 1; console.log('PASS ' + name); }
+const pending = [];
+function check(name, fn) {
+  const result = fn();
+  const done = () => { checks += 1; console.log('PASS ' + name); };
+  if (result && typeof result.then === 'function') pending.push(result.then(done)); else done();
+}
 function functionSource(source, name) {
-  const start = source.indexOf('function ' + name + '(');
+  let start = source.indexOf('function ' + name + '(');
   assert.ok(start >= 0, 'missing function ' + name);
+  if (source.slice(start - 6, start) === 'async ') start -= 6;
   let depth = 0, i = source.indexOf('{', start);
   for (; i < source.length; i++) {
     if (source[i] === '{') depth++;
@@ -115,7 +121,7 @@ check('R3 the contract has five labelled parts, bans invented links, and outrank
   const grounded = ref.buildReferenceWorkflowContract(true, true);
   for (const label of ['1. What I understood', '2. Best match', '3. Workflow', '4. Copy-paste prompts', '5. Limits']) assert.ok(grounded.includes(label), label);
   assert.ok(/outranks ASKING THE PERSON/.test(grounded) && /do not use \[\[MARG_ASK\]\]/.test(grounded));
-  assert.ok(/I could not find an exact tutorial/.test(grounded) && /Never invent a title, creator or link/.test(grounded));
+  assert.ok(/no exact match/.test(grounded) && !/I could not find an exact tutorial/.test(grounded) && /Never invent a title, creator or link/.test(grounded));
   assert.ok(/from the attached image/.test(grounded));
   const ungrounded = ref.buildReferenceWorkflowContract(false, false);
   assert.ok(/live search is not available this turn[\s\S]*give no links/.test(ungrounded));
@@ -162,4 +168,59 @@ check('R7 the Worker resolves links in both the streamed and the normal reply', 
   assert.equal((worker.match(/await resolveGroundingRedirects\(/g) || []).length, 2);
 });
 
+// ---- Model-judged reference check (covers phrasings the word list misses) ----
+function makeJudge(overrides) {
+  const calls = [];
+  const box = Object.assign({
+    URL, isGuestMode: false, WORKER_URL: 'https://worker.test/', JSON, String, calls,
+    buildGeminiRequest: () => ({ generationConfig: {} }),
+    getGeminiText: (payload) => payload.text,
+    parseGeneratedJson: (text) => JSON.parse(text),
+    fetchWithTimeout: async (_url, options) => { calls.push(options); return { ok: true, json: async () => ({ text: '{"reference":true}' }) }; }
+  }, overrides || {});
+  vm.createContext(box);
+  vm.runInContext(['isReferenceCreationRequest', 'referenceIntentWorthAsking', 'refineReferenceIntent'].map((n) => functionSource(app, n)).join('\n'), box);
+  return box;
+}
+await (async () => {
+  const text = 'bro that thing where a guy turns his sketches into a walking cartoon, i want to try the same thing';
+  check('R8 when the word list misses a phrasing, the model verdict switches reference mode on', async () => {
+    const box = makeJudge();
+    const diagnosis = {};
+    assert.equal(box.isReferenceCreationRequest(text, diagnosis), false);
+    assert.equal(await box.refineReferenceIntent(text, diagnosis), true);
+    assert.equal(diagnosis.referenceIntent, true);
+    assert.equal(box.isReferenceCreationRequest(text, diagnosis), true);
+    assert.equal(box.calls.length, 1);
+  });
+  check('R9 the model check says no, stays quiet for guests, plain chat and failures, and never throws', async () => {
+    const no = makeJudge({ fetchWithTimeout: async () => ({ ok: true, json: async () => ({ text: '{"reference":false}' }) }) });
+    const d1 = {};
+    assert.equal(await no.refineReferenceIntent(text, d1), false);
+    assert.equal(d1.referenceIntent, undefined);
+    const guest = makeJudge({ isGuestMode: true });
+    assert.equal(await guest.refineReferenceIntent(text, {}), false);
+    assert.equal(guest.calls.length, 0);
+    const plain = makeJudge();
+    assert.equal(await plain.refineReferenceIntent('I keep losing motivation when work piles up and need a better routine', {}), false);
+    assert.equal(await plain.refineReferenceIntent(text, { deliverableType: 'pdf' }), false);
+    assert.equal(plain.calls.length, 0);
+    const rule = makeJudge();
+    assert.equal(await rule.refineReferenceIntent('I saw a reel where text slides in word by word, how do I make this?', {}), false);
+    assert.equal(rule.calls.length, 0);
+    for (const broken of [async () => { throw new Error('down'); }, async () => ({ ok: false }), async () => ({ ok: true, json: async () => ({ text: 'not json' }) })]) {
+      assert.equal(await makeJudge({ fetchWithTimeout: broken }).refineReferenceIntent(text, {}), false);
+    }
+    const image = makeJudge();
+    assert.equal(await image.refineReferenceIntent('ye kaisa banega', { hasImage: true }), true);
+  });
+  check('R10 both send paths ask the model before deciding on search, and the contract no longer scripts the not-found sentence', () => {
+    assert.equal((app.match(/await refineReferenceIntent\(/g) || []).length, 2);
+    assert.ok(/refineReferenceIntent\(text, mentorAnalysis\.diagnosis\);\s*\n\s*const useWebGrounding/.test(app));
+    assert.ok(/refineReferenceIntent\(userMessage, mentorAnalysis\.diagnosis\);\s*\n\s*var useWebGrounding/.test(app));
+    assert.ok(!app.includes('I could not find an exact tutorial for this specific style'));
+  });
+})();
+
+await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT ' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
