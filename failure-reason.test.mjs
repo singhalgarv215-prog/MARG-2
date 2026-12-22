@@ -222,5 +222,11 @@ await (async () => {
   });
 })();
 
+check('R11 a reference turn carries no research-report or file contract, and never names a match it cannot link', () => {
+  assert.ok(/if \(window\.MargCanvas && !diagnosis\.referenceWorkflow\) body \+= window\.MargCanvas\.promptContract\(/.test(app));
+  assert.ok(app.indexOf('diagnosis.referenceWorkflow = true;') < app.indexOf('!diagnosis.referenceWorkflow) body +='));
+  assert.ok(/a match you cannot link counts as not found/.test(ref.buildReferenceWorkflowContract(true, false)));
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT ' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
