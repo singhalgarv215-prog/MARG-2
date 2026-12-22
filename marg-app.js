@@ -5190,7 +5190,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
       : 'Live search is not available this turn, so say you have not checked any competitor') +
       ', then name the weakest assumption or blind spot and the next practical step. Ask at most one question, at the end, only if it would change the recommendation. Never invent a competitor, price or market number. Keep it as short and natural as the idea needs.';
   }
-  if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
+  if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general'});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
@@ -8013,7 +8013,7 @@ function buildReferenceWorkflowContract(grounded, hasImage) {
   return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the answer. Write like a person who just looked it up, not like a form: no fixed sections or numbered headings, and only as long as the request needs.\n' +
     'A simple fact (who said this, what is this called) gets a direct answer in 1-3 sentences, with how sure you are, and no steps or prompts.\n' +
     'When they want to find something, ' + (grounded
-      ? 'open with how good the match is, as one bold label: **Exact match** only if a search result fits every detail they gave, otherwise **Closest match**, or **Custom free workaround** when nothing found fits, saying plainly that no exact match turned up. Then say what it covers and why it fits. Do not write any video title, channel or creator name, or video link yourself: the app lists the real titles and links. Link a tool website only if the search returned it. Never invent a title, creator or link.'
+      ? 'open with how good the match is, as one bold label: **Closest match** when a search result is near what they described, or **Custom free workaround** when nothing found is near it, saying plainly that no exact match turned up. Never call a result exact or the same one they saw: you cannot check that. Then say what it covers and why it fits. Do not write any video title, channel or creator name, or video link yourself: the app lists the real titles and links. Link a tool website only if the search returned it. Never invent a title, creator or link.'
       : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and offer a **Custom free workaround**.') + '\n' +
     'When they want to make or recreate it, give short actionable steps with one or two tools, free options first, including a free route with Claude or ChatGPT where it works, never more than two tools. Put each ready-to-use prompt, written for their exact idea, alone inside its own ```prompt fenced block so it gets a copy button. Mention a limit only if it would change what they do, and ask at most one question, at the end, only if the answer would materially improve the next step.\n' +
     'Never state a price, free tier or watermark rule as fact unless the search showed it this turn; otherwise say to check it before relying on it.\n' +
@@ -8104,7 +8104,12 @@ function addReferenceLinks(reply, payload, shownText) {
   if (!list.length) return alreadyShown ? text.replace(/\s+$/, '') + '\n\nThis search found no new link beyond the ones already listed.' : text;
   var block ='Links found by this search:\n' + list.join('\n');
   var at = text.search(/^[ \t]*(?:\*\*|#+[ \t]*)?(?:\d[.)][ \t]*)?(?:\*\*)?[ \t]*(?:Workflow|Steps)\b/mi);
-  if (at <= 0) at = text.search(/^[ \t]*```/m);
+  if (at <= 0) {
+    at = text.search(/^[ \t]*```/m);
+    var lead = at > 0 ? text.slice(0, at).replace(/\s+$/, '') : '';
+    // Keep a "run this:" line together with the prompt under it.
+    if (/:$/.test(lead)) at = lead.lastIndexOf('\n') + 1;
+  }
   return at > 0 ? text.slice(0, at).replace(/\s+$/, '') + '\n\n' + block + '\n\n' + text.slice(at) : text.replace(/\s+$/, '') + '\n\n' + block;
 }
 
@@ -19394,10 +19399,15 @@ function setMessageActionStatus(wrap, value) {
 }
 
 async function copyTextSafely(text) {
-  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    // Some in-app browsers offer this and then refuse it, so fall through.
+    try { return await navigator.clipboard.writeText(text); } catch (_error) {}
+  }
   var area = document.createElement('textarea');
   area.value = text; area.setAttribute('readonly', ''); area.style.position = 'fixed'; area.style.opacity = '0';
-  document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove();
+  document.body.appendChild(area); area.select();
+  var copied = document.execCommand('copy'); area.remove();
+  if (!copied) throw new Error('Copy was refused');
 }
 
 // One listener for every copy button on a prompt or code block, including

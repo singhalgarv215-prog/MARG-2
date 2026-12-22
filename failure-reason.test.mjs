@@ -120,7 +120,8 @@ check('R2 ordinary requests are not treated as reference requests', () => {
 check('R3 the contract adapts its depth, grades the match, bans invented links and prices, and outranks the ask-first rules', () => {
   const grounded = ref.buildReferenceWorkflowContract(true, true);
   assert.ok(!/exactly these five parts|2\. Best match/.test(grounded), 'no fixed form');
-  for (const part of ['1-3 sentences', '**Exact match**', '**Closest match**', '**Custom free workaround**', 'Never state a price', 'corrects']) assert.ok(grounded.includes(part), part);
+  for (const part of ['1-3 sentences', '**Closest match**', '**Custom free workaround**', 'Never state a price', 'corrects']) assert.ok(grounded.includes(part), part);
+  assert.ok(!/Exact match/.test(grounded), 'the app cannot verify an exact match');
   assert.ok(/outranks ASKING THE PERSON/.test(grounded) && /do not use \[\[MARG_ASK\]\]/.test(grounded));
   assert.ok(/no exact match/.test(grounded) && !/I could not find an exact tutorial/.test(grounded) && /Never invent a title, creator or link/.test(grounded));
   assert.ok(/from the attached image/.test(grounded));
@@ -343,6 +344,29 @@ check('R23 found links sit before the prompt block when there is no workflow hea
   const payload = { candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.com/a', title: 'A' } }] } }] };
   const out = chip.addReferenceLinks('**Closest match** text.\n\n```prompt\ndo it\n```\nWant it shorter?', payload);
   assert.ok(out.indexOf('Links found by this search') < out.indexOf('```prompt'));
+});
+
+check('R24 a searched answer is not turned into a PDF-style report unless the person asks for one', () => {
+  assert.ok(!/researchReport:\s*extras\.useWebGrounding/.test(app));
+  assert.ok(app.includes('window.MargCanvas.promptContract(message,{conversationId:'));
+});
+check('R25 copy falls back to the old method when the browser refuses, and reports failure honestly', async () => {
+  const run = async (worked) => {
+    const area = { setAttribute() {}, select() {}, remove() {}, style: {} };
+    const box = { navigator: { clipboard: { writeText: async () => { throw new Error('denied'); } } }, document: { createElement: () => area, body: { appendChild() {} }, execCommand: () => worked } };
+    vm.createContext(box);
+    vm.runInContext(functionSource(app, 'copyTextSafely'), box);
+    await box.copyTextSafely('hello');
+    return area.value;
+  };
+  assert.equal(await run(true), 'hello');
+  await assert.rejects(run(false));
+});
+check('R26 found links never split a "run this:" line from its prompt', () => {
+  const payload = { candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.com/a', title: 'A' } }] } }] };
+  const out = chip.addReferenceLinks('**Closest match** text.\n\nRun this prompt:\n\n```prompt\ndo it\n```', payload);
+  assert.ok(out.indexOf('Links found by this search') < out.indexOf('Run this prompt:'));
+  assert.ok(/Run this prompt:\s*```prompt/.test(out));
 });
 
 await Promise.all(pending);
