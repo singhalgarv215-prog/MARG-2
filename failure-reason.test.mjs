@@ -142,7 +142,7 @@ check('R5 routing and the send path are wired: guests never ask for search, imag
   const grounding = functionSource(app, 'shouldUseWebGrounding');
   assert.ok(/isGuestMode\) return false;\s*\n\s*if \(isReferenceCreationRequest\(message, diagnosis\)\) return true;/.test(grounding));
   assert.ok(/diagnosis\.referenceWorkflow = true;\s*\n\s*diagnosis\.questionBudget = 1;/.test(app));
-  assert.ok(/referenceWorkflow\) reply = guardUnverifiedLinks\(reply, referenceSourceUrls\(data\), text\);\s*\n\s*reply = appendGroundingSources\(reply, data\);/.test(app));
+  assert.ok(/referenceWorkflow\) reply = addReferenceLinks\(guardUnverifiedLinks\(reply, referenceSourceUrls\(data\), text\), data\);\s*\n\s*reply = appendGroundingSources\(reply, data\);/.test(app));
 });
 check('R6 the Worker swaps Google redirect links for real page addresses, and only those', async () => {
   const start = worker.indexOf('async function resolveGroundingRedirects(');
@@ -225,7 +225,7 @@ await (async () => {
 check('R11 a reference turn carries no research-report or file contract, and never names a match it cannot link', () => {
   assert.ok(/if \(window\.MargCanvas && !diagnosis\.referenceWorkflow\) body \+= window\.MargCanvas\.promptContract\(/.test(app));
   assert.ok(app.indexOf('diagnosis.referenceWorkflow = true;') < app.indexOf('!diagnosis.referenceWorkflow) body +='));
-  assert.ok(/a match you cannot link counts as not found/.test(ref.buildReferenceWorkflowContract(true, false)));
+  assert.ok(/Do not write any video title, channel or creator name/.test(ref.buildReferenceWorkflowContract(true, false)));
 });
 
 check('R12 the saved source marker carries no period, so the sentence splitter cannot break its links', () => {
@@ -246,6 +246,51 @@ check('R13 regenerating a reference answer searches again and never reuses the o
   assert.ok(/enableWebGrounding\(request, freshSearch\);/.test(app));
   assert.ok(/var previousSourceMarkers = isReference \? \[\] :/.test(app));
   assert.ok(/guardUnverifiedLinks\(regenerated, referenceSourceUrls\(payload\), userMessage\)/.test(app));
+});
+
+const fix = { URL };
+vm.createContext(fix);
+vm.runInContext(['splitCompleteMentorSentences', 'normalizeReferenceLinkKey', 'addReferenceLinks'].map((n) => functionSource(app, n)).join('\n'), fix);
+check('R14 the sentence splitter never cuts an address, a link, a marker or code, and still splits sentences', () => {
+  const join = (text) => { const r = fix.splitCompleteMentorSentences(text); return r.sentences.concat(r.remainder ? [r.remainder] : []); };
+  for (const whole of ['Open https://www.youtube.com/watch?v=SC_pSB_Kr6Q now', 'Go to sketch.metademolab.com today', 'See [Vids. A Guide](https://example.com/a.b) here', 'Done [MARG_CITE:1,3] fine', 'Use \u0060a. b\u0060 here', 'It costs 1.3.9 units, e.g. this']) {
+    assert.equal(join(whole).join(' '), whole);
+    assert.equal(join(whole).length, 1, whole);
+  }
+  assert.equal(join('First one. Second one? Third!').length, 3);
+  assert.equal(join('*(A note.)* Next.').join('|'), '*(A note.)*|Next.');
+});
+check('R15 the app lists real titles and links from the search, before the workflow', () => {
+  const payload = { candidates: [{ groundingMetadata: { groundingChunks: [
+    { web: { uri: 'https://example.com/page', title: 'example.com' } },
+    { web: { uri: 'https://www.youtube.com/watch?v=REAL123', title: 'youtube.com', pageTitle: 'Real [Title]', author: 'Real Channel' } },
+    { web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/x', title: 'x.com' } }
+  ] } }] };
+  const out = fix.addReferenceLinks('1. What I understood: a.\n2. Best match: b.\n3. Workflow:\nstep', payload);
+  assert.ok(out.indexOf('Links found by this search') < out.indexOf('3. Workflow'));
+  assert.ok(out.includes('(https://www.youtube.com/watch?v=REAL123) (by Real Channel)'));
+  assert.ok(out.indexOf('REAL123') < out.indexOf('example.com/page'));
+  assert.ok(!out.includes('vertexaisearch'));
+  assert.equal(fix.addReferenceLinks('plain', {}), 'plain');
+});
+check('R16 written links are clickable, stray markers are removed, choices have one heading, the phone menu list keeps its height', () => {
+  assert.ok(/links\.push\('<a href=/.test(app) && /rel="noopener noreferrer"/.test(app));
+  assert.ok(/\(\?:MARG_CITE\|cite\):/.test(functionSource(app, 'appendGroundingSources')));
+  assert.ok(app.includes("config.title && group.label === 'Choose the closest'"));
+  assert.ok(app.includes('if (!found && !/https?:\\/\\/|\\]\\(/.test(source) && looksLikeMentorEquation(source)'), 'a web address is not an equation');
+  assert.ok(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8').includes('.app-menu-items>*{flex-shrink:0;}'));
+});
+check('R17 the Worker attaches the real YouTube title and channel', async () => {
+  const start = worker.indexOf('async function resolveGroundingRedirects(');
+  let depth = 0, end = worker.indexOf('{', start);
+  for (; end < worker.length; end++) { if (worker[end] === '{') depth++; else if (worker[end] === '}' && --depth === 0) break; }
+  const box = { AbortController, setTimeout, clearTimeout, encodeURIComponent, fetch: async (url) => /oembed/.test(url) ? { ok: true, json: async () => ({ title: 'The Real Title', author_name: 'The Channel' }) } : { headers: { get: () => 'https://www.youtube.com/watch?v=REAL123' } } };
+  vm.createContext(box);
+  vm.runInContext(worker.slice(start, end + 1), box);
+  const json = { candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/grounding-api-redirect/a', title: 'youtube.com' } }] } }] };
+  await box.resolveGroundingRedirects(json);
+  assert.equal(json.candidates[0].groundingMetadata.groundingChunks[0].web.pageTitle, 'The Real Title');
+  assert.equal(json.candidates[0].groundingMetadata.groundingChunks[0].web.author, 'The Channel');
 });
 
 await Promise.all(pending);

@@ -1022,6 +1022,14 @@ async function resolveGroundingRedirects(json) {
         if (location && /^https:\/\/[^\s]+$/i.test(location)) {
           web.redirectUri = uri;
           web.uri = location;
+          if (/^https:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(location)) {
+            const info = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(location), { signal:controller.signal });
+            if (info && info.ok) {
+              const video = await info.json();
+              if (video && video.title) web.pageTitle = String(video.title).slice(0, 200);
+              if (video && video.author_name) web.author = String(video.author_name).slice(0, 100);
+            }
+          }
         }
       } catch (_error) {
         // keep the original link
