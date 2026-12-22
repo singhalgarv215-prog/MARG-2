@@ -117,9 +117,10 @@ check('R2 ordinary requests are not treated as reference requests', () => {
   assert.equal(ref.isReferenceCreationRequest('solve this question step by step', { hasImage: true }), false);
   assert.equal(ref.isReferenceCreationRequest('anything', { deliverableType: 'pdf' }), false);
 });
-check('R3 the contract has five labelled parts, bans invented links, and outranks the ask-first rules', () => {
+check('R3 the contract adapts its depth, grades the match, bans invented links and prices, and outranks the ask-first rules', () => {
   const grounded = ref.buildReferenceWorkflowContract(true, true);
-  for (const label of ['1. What I understood', '2. Best match', '3. Workflow', '4. Copy-paste prompts', '5. Limits']) assert.ok(grounded.includes(label), label);
+  assert.ok(!/exactly these five parts|2\. Best match/.test(grounded), 'no fixed form');
+  for (const part of ['1-3 sentences', '**Exact match**', '**Closest match**', '**Custom free workaround**', 'Never state a price', 'corrects']) assert.ok(grounded.includes(part), part);
   assert.ok(/outranks ASKING THE PERSON/.test(grounded) && /do not use \[\[MARG_ASK\]\]/.test(grounded));
   assert.ok(/no exact match/.test(grounded) && !/I could not find an exact tutorial/.test(grounded) && /Never invent a title, creator or link/.test(grounded));
   assert.ok(/from the attached image/.test(grounded));
@@ -142,7 +143,7 @@ check('R5 routing and the send path are wired: guests never ask for search, imag
   const grounding = functionSource(app, 'shouldUseWebGrounding');
   assert.ok(/isGuestMode\) return false;\s*\n\s*if \(isReferenceCreationRequest\(message, diagnosis\)\) return true;/.test(grounding));
   assert.ok(/diagnosis\.referenceWorkflow = true;\s*\n\s*diagnosis\.questionBudget = 1;/.test(app));
-  assert.ok(/referenceWorkflow\) reply = addReferenceLinks\(guardUnverifiedLinks\(reply, referenceSourceUrls\(data\), text\), data\);\s*\n\s*reply = appendGroundingSources\(reply, data\);/.test(app));
+  assert.ok(/referenceWorkflow\) reply = addReferenceLinks\(guardUnverifiedLinks\(reply, referenceSourceUrls\(data\), text\), data, wantsAnotherResult\(text\) \? assistantRepliesSoFar\(\) : ''\);\s*\n\s*reply = appendGroundingSources\(reply, data\);/.test(app));
 });
 check('R6 the Worker swaps Google redirect links for real page addresses, and only those', async () => {
   const start = worker.indexOf('async function resolveGroundingRedirects(');
@@ -318,6 +319,30 @@ check('R20 prompt blocks get a copy button whose label stays out of the copied r
   assert.ok(app.includes('content:attr(data-label)'));
   assert.ok(/isGuestMode/.test(functionSource(app, 'offerReferenceRefinements')));
   assert.ok(/```prompt/.test(functionSource(app, 'buildReferenceWorkflowContract')));
+});
+
+const turn = {};
+vm.createContext(turn);
+if (/function isReferenceFollowUp\(/.test(app)) vm.runInContext(['isReferenceFollowUp', 'wantsAnotherResult', 'isBusinessInvestigation'].map((n) => functionSource(app, n)).join('\n'), turn);
+const found = [{ role: 'user', content: 'find that reel' }, { role: 'assistant', content: '**Closest match**\nLinks found by this search:\n- [A](https://a.com/x)' }];
+check('R21 a typed correction stays on the same search; thanks, new topics and ordinary chats do not', () => {
+  for (const text of ['no, I meant animated', 'only free mobile apps', 'not that one, it was a cartoon', 'show me another', 'phone apps only', 'without watermark please']) assert.equal(turn.isReferenceFollowUp(text, found), true, text);
+  for (const text of ['thanks', 'no thanks', 'what is 17+25?', 'help me plan my study week', 'no problem']) assert.equal(turn.isReferenceFollowUp(text, found), false, text);
+  assert.equal(turn.isReferenceFollowUp('no, I meant animated', [{ role: 'assistant', content: 'Your plan for today.' }]), false);
+  assert.equal(turn.wantsAnotherResult('Not this one, show another'), true);
+  assert.equal(turn.wantsAnotherResult('show me more animated ones'), true);
+  assert.equal(turn.wantsAnotherResult('phone only'), false);
+});
+check('R22 a business idea is searched before it is judged; study and file requests are not', () => {
+  for (const text of ['I want to start a tiffin business in Indore', 'should i launch a startup selling study notes', 'chai franchise kholna hai, idea kaisa hai']) assert.equal(turn.isBusinessInvestigation(text, {}), true, text);
+  for (const text of ['explain the business passage in this RC', 'make a pdf of my business plan', 'what is a startup?']) assert.equal(turn.isBusinessInvestigation(text, {}), false, text);
+  assert.ok(/isBusinessInvestigation\(message, diagnosis\)/.test(functionSource(app, 'shouldUseWebGrounding')));
+  assert.ok(/BUSINESS IDEA:[\s\S]{0,400}competitor/.test(app));
+});
+check('R23 found links sit before the prompt block when there is no workflow heading', () => {
+  const payload = { candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.com/a', title: 'A' } }] } }] };
+  const out = chip.addReferenceLinks('**Closest match** text.\n\n```prompt\ndo it\n```\nWant it shorter?', payload);
+  assert.ok(out.indexOf('Links found by this search') < out.indexOf('```prompt'));
 });
 
 await Promise.all(pending);

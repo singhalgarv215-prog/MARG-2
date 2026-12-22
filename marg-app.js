@@ -5184,6 +5184,11 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
     body += buildReferenceWorkflowContract(extras.useWebGrounding === true, !!diagnosis.hasImage);
     diagnosis.referenceWorkflow = true;
     diagnosis.questionBudget = 1;
+  } else if (isBusinessInvestigation(message, diagnosis)) {
+    body += '\n\nBUSINESS IDEA: do not open by asking for budget or audience. ' + (extras.useWebGrounding === true
+      ? 'Start from what the live search shows about real businesses or competitors doing this'
+      : 'Live search is not available this turn, so say you have not checked any competitor') +
+      ', then name the weakest assumption or blind spot and the next practical step. Ask at most one question, at the end, only if it would change the recommendation. Never invent a competitor, price or market number. Keep it as short and natural as the idea needs.';
   }
   if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
   // The proposal contract is useful only for an ongoing objective. Omitting
@@ -8005,15 +8010,35 @@ async function refineReferenceIntent(message, diagnosis) {
 }
 
 function buildReferenceWorkflowContract(grounded, hasImage) {
-  return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the full answer. Reply in exactly these five parts, with these plain labels and nothing before them:\n' +
-    '1. What I understood: one or two lines.\n' +
-    '2. Best match: ' + (grounded
-      ? 'say what the closest video, guide or tool found by the live search covers and why it fits, in one or two lines. Do not write any video title, channel or creator name, or video link yourself: the app lists the real titles and links right after this part. Link a tool website only if the search returned it. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
-      : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and move on to the workaround.') + '\n' +
-    '3. Workflow: numbered steps using one or two specific tools, free options first, including a free route with Claude or ChatGPT where it works. Never list more than two tools.\n' +
-    '4. Copy-paste prompts: ready-to-use prompts written for their exact idea. Put each one alone inside its own ```prompt fenced block, so it gets a copy button.\n' +
-    '5. Limits: what this will not do well, then at most one sharp follow-up question, only if its answer would materially improve the next step.\n' +
-    'If they only want to identify something (a quote, product or video) and not make anything, keep parts 3 and 4 to one line each: how to check it and the exact search to run.';
+  return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the answer. Write like a person who just looked it up, not like a form: no fixed sections or numbered headings, and only as long as the request needs.\n' +
+    'A simple fact (who said this, what is this called) gets a direct answer in 1-3 sentences, with how sure you are, and no steps or prompts.\n' +
+    'When they want to find something, ' + (grounded
+      ? 'open with how good the match is, as one bold label: **Exact match** only if a search result fits every detail they gave, otherwise **Closest match**, or **Custom free workaround** when nothing found fits, saying plainly that no exact match turned up. Then say what it covers and why it fits. Do not write any video title, channel or creator name, or video link yourself: the app lists the real titles and links. Link a tool website only if the search returned it. Never invent a title, creator or link.'
+      : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and offer a **Custom free workaround**.') + '\n' +
+    'When they want to make or recreate it, give short actionable steps with one or two tools, free options first, including a free route with Claude or ChatGPT where it works, never more than two tools. Put each ready-to-use prompt, written for their exact idea, alone inside its own ```prompt fenced block so it gets a copy button. Mention a limit only if it would change what they do, and ask at most one question, at the end, only if the answer would materially improve the next step.\n' +
+    'Never state a price, free tier or watermark rule as fact unless the search showed it this turn; otherwise say to check it before relying on it.\n' +
+    'When the person corrects or narrows something ("no, I meant animated", "only free mobile apps"), apply it to the same request straight away: do not make them repeat it, do not restate the old answer, give what changes.';
+}
+
+// A short correction or narrowing of a find-and-recreate answer, typed rather than tapped.
+function isReferenceFollowUp(message, history) {
+  var text = String(message || '').trim().toLowerCase();
+  if (!text || text.length > 200 || /\b(?:thanks|thank you|thx|study|mock|exam|question)\b/.test(text)) return false;
+  var last = (history || []).filter(function(item) { return item && item.role === 'assistant'; }).pop();
+  if (!/Links found by this search:|```prompt|\*\*(?:Exact match|Closest match|Custom free workaround)\*\*/.test(String(last && last.content || ''))) return false;
+  return /^(?:no|nope|nahi)\s*(?:[,.\-–]|\bi\b)\s*\S|\bi meant\b|\bnot (?:that|this)\b|\binstead\b|^(?:only|sirf)\b|\b(?:apps?|tools?|mobile|phone|free) only\b|\bwithout (?:a )?(?:watermark|coding|laptop)\b|\bshow (?:me )?(?:another|more|a different)\b/.test(text);
+}
+
+function wantsAnotherResult(message) {
+  return /\bshow (?:me )?(?:another|more|a different)\b|\bnot (?:that|this) (?:one|video)\b/i.test(String(message || ''));
+}
+
+// A business idea is checked against what actually exists before it is judged.
+function isBusinessInvestigation(message, diagnosis) {
+  var text = String(message || '').toLowerCase();
+  if (diagnosis && (diagnosis.deliverableType || diagnosis.responseShape === 'study')) return false;
+  if (/\b(?:passage|rc|pdf|docx?|ppt|excel|mock|exam)\b/.test(text)) return false;
+  return /\b(?:business|startup|side hustle|dropshipping|d2c|franchise|dhandha)\b/.test(text) && /\b(?:idea|start|starting|launch|should i|thinking|want to|plan|kholna|shuru)\b/.test(text);
 }
 
 // Normalises a link so the same page matches however it was written.
@@ -8078,7 +8103,8 @@ function addReferenceLinks(reply, payload, shownText) {
   var text = String(reply || '');
   if (!list.length) return alreadyShown ? text.replace(/\s+$/, '') + '\n\nThis search found no new link beyond the ones already listed.' : text;
   var block ='Links found by this search:\n' + list.join('\n');
-  var at = text.search(/^[ \t]*(?:\*\*|#+[ \t]*)?3[.)][ \t]*(?:\*\*)?[ \t]*Workflow/mi);
+  var at = text.search(/^[ \t]*(?:\*\*|#+[ \t]*)?(?:\d[.)][ \t]*)?(?:\*\*)?[ \t]*(?:Workflow|Steps)\b/mi);
+  if (at <= 0) at = text.search(/^[ \t]*```/m);
   return at > 0 ? text.slice(0, at).replace(/\s+$/, '') + '\n\n' + block + '\n\n' + text.slice(at) : text.replace(/\s+$/, '') + '\n\n' + block;
 }
 
@@ -8104,6 +8130,15 @@ function assistantRepliesSoFar() {
   return conversationHistory.filter(function(item) { return item && item.role === 'assistant'; }).map(function(item) { return item.content || ''; }).join('\n');
 }
 
+// Regenerating after a tap or a typed correction must still know what was being
+// looked for. Empty when the message is neither.
+function referenceFollowUpMaterial(userMessage, historyItem) {
+  var before = conversationHistory.slice(0, conversationHistory.indexOf(historyItem));
+  if (REFERENCE_REFINEMENT_LABELS.indexOf(userMessage) === -1 && !isReferenceFollowUp(userMessage, before)) return '';
+  var earlier = before.filter(function(item) { return item && item.role === 'user' && item.content !== userMessage && REFERENCE_REFINEMENT_LABELS.indexOf(item.content) === -1; }).pop();
+  return earlier ? String(earlier.content || '') + '\n\nNow: ' + userMessage : userMessage;
+}
+
 function referenceSourceUrls(payload) {
   try {
     if (typeof MargSources === 'undefined' || !MargSources || typeof MargSources.parse !== 'function') return [];
@@ -8116,6 +8151,7 @@ function shouldUseWebGrounding(message, diagnosis) {
   // an ungrounded answer is better than an error.
   if (typeof isGuestMode !== 'undefined' && isGuestMode) return false;
   if (isReferenceCreationRequest(message, diagnosis)) return true;
+  if (isBusinessInvestigation(message, diagnosis)) return true;
   var text = String(message || '').toLowerCase();
   if (!text || diagnosis && diagnosis.hasImage && text.length < 12) return false;
   var intelligencePlan = diagnosis && diagnosis.margIntelligence;
@@ -19604,17 +19640,12 @@ async function regenerateAssistantMessage(wrap) {
     var regenerationMaterial = replyWasFailure ? userMessage : 'ORIGINAL USER MESSAGE:\n' + userMessage + '\n\nEXISTING ANSWER TO REWRITE:\n' + previousContent;
     if (replyWasFailure) regenerationInstruction = '';
     // A find-and-recreate answer cannot be "rewritten": it needs a fresh search and its own links.
-    var isRefineTap = REFERENCE_REFINEMENT_LABELS.indexOf(userMessage) !== -1;
-    if (isRefineTap && diagnosis) diagnosis.referenceIntent = true;
+    var followUpMaterial = referenceFollowUpMaterial(userMessage, historyItem);
+    if (followUpMaterial && diagnosis) diagnosis.referenceIntent = true;
     await refineReferenceIntent(userMessage, diagnosis);
     var isReference = isReferenceCreationRequest(userMessage, diagnosis);
     var freshSearch = isReference && shouldUseWebGrounding(userMessage, diagnosis);
-    if (isReference) { regenerationInstruction = ''; regenerationMaterial = userMessage; }
-    if (isRefineTap) {
-      // Regenerating after a tap must still know what was being looked for.
-      var earlier = conversationHistory.slice(0, conversationHistory.indexOf(historyItem)).filter(function(item) { return item && item.role === 'user' && REFERENCE_REFINEMENT_LABELS.indexOf(item.content) === -1; }).pop();
-      if (earlier) regenerationMaterial = String(earlier.content || '') + '\n\nNow: ' + userMessage;
-    }
+    if (isReference) { regenerationInstruction = ''; regenerationMaterial = followUpMaterial || userMessage; }
     var request = buildGeminiRequest(
       buildMargSystemPrompt(userMessage, diagnosis) + buildMargAdaptiveTurnContext(userMessage, mentorAnalysis, { scope:margTurnScope(), surface:'regeneration', useWebGrounding:freshSearch }) + regenerationInstruction,
       [{ role:'user', content:regenerationMaterial }],
@@ -19631,7 +19662,7 @@ async function regenerateAssistantMessage(wrap) {
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
-    if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, userMessage === REFERENCE_ANOTHER_LABEL ? assistantRepliesSoFar() : ''), payload);
+    if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : ''), payload);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -27961,6 +27992,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     return;
   }
   const studyReply = studyOwned && mentorAnalysis.diagnosis.responseShape === 'study';
+  if (!studyReply && isReferenceFollowUp(text, conversationHistory)) mentorAnalysis.diagnosis.referenceIntent = mentorAnalysis.diagnosis.referenceFollowUp = true;
   if (!studyReply) await refineReferenceIntent(text, mentorAnalysis.diagnosis);
   const useWebGrounding = studyReply ? false : shouldUseWebGrounding(text, mentorAnalysis.diagnosis);
   if (studyReply) recordStudyStudentStep(studyTurn, text);
@@ -27974,7 +28006,8 @@ async function sendMessage(fromQueue, submissionOptions) {
     const mentorTimeout = getMentorRequestTimeout(mentorAnalysis.diagnosis, useWebGrounding);
     await refreshMargPersistentContextForTurn(text, mentorAnalysis.diagnosis);
     let requestHistory = buildHistoryWithImageAttachment(conversationHistory, effectiveImageAttachments, text, mentorAnalysis.diagnosis, { surface:'chat', hasImage:effectiveHasImages, margData:true });
-    if (useWebGrounding) requestHistory = trimHistoryForGroundedRequest(requestHistory);
+    // A correction depends on the original description, so it keeps the whole chat.
+    if (useWebGrounding && !mentorAnalysis.diagnosis.referenceFollowUp) requestHistory = trimHistoryForGroundedRequest(requestHistory);
     const mentorRequest = buildGeminiRequest(buildMargSystemPrompt(text, mentorAnalysis.diagnosis) + profileContext, requestHistory, mentorMaxTokens);
     // Reasoning shares the output cap. Study text is long, so keep reasoning light.
     if (studyReply) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'low' };
@@ -28002,7 +28035,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     hideTyping();
     var establishedFollowThroughProposal = extractMargFollowThroughProposal(reply, text, mentorAnalysis.diagnosis);
     reply = stripInternalMentorTags(reply);
-    if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = addReferenceLinks(guardUnverifiedLinks(reply, referenceSourceUrls(data), text), data);
+    if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = addReferenceLinks(guardUnverifiedLinks(reply, referenceSourceUrls(data), text), data, wantsAnotherResult(text) ? assistantRepliesSoFar() : '');
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -32393,7 +32426,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     return true;
   }
   // A refine button is too short to be recognised on its own words.
-  if (context === 'reference_refine' && mentorAnalysis.diagnosis) mentorAnalysis.diagnosis.referenceIntent = true;
+  if (mentorAnalysis.diagnosis && (context === 'reference_refine' || isReferenceFollowUp(userMessage, conversationHistory))) mentorAnalysis.diagnosis.referenceIntent = mentorAnalysis.diagnosis.referenceFollowUp = true;
   await refineReferenceIntent(userMessage, mentorAnalysis.diagnosis);
   var useWebGrounding = shouldUseWebGrounding(userMessage, mentorAnalysis.diagnosis);
   showTyping(userMessage, mentorAnalysis.diagnosis, useWebGrounding);
@@ -32407,7 +32440,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     await refreshMargPersistentContextForTurn(userMessage, mentorAnalysis.diagnosis);
     var conversationalRequestHistory = buildHistoryWithImageAttachment(conversationHistory, imageAttachments, userMessage, mentorAnalysis.diagnosis, { surface:'conversational', hasImage:Array.isArray(imageAttachments) && imageAttachments.length > 0 });
     // A refine tap depends on the original description, so it keeps the whole chat.
-    if (useWebGrounding && context !== 'reference_refine') conversationalRequestHistory = trimHistoryForGroundedRequest(conversationalRequestHistory);
+    if (useWebGrounding && !mentorAnalysis.diagnosis.referenceFollowUp) conversationalRequestHistory = trimHistoryForGroundedRequest(conversationalRequestHistory);
     var mentorRequest = buildGeminiRequest(
       buildMargSystemPrompt(userMessage, mentorAnalysis.diagnosis) + systemAddition,
       conversationalRequestHistory,
@@ -32434,7 +32467,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     if (response) {
       var followThroughProposal = extractMargFollowThroughProposal(response, userMessage, mentorAnalysis.diagnosis);
       response = stripInternalMentorTags(response);
-      if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data, userMessage === REFERENCE_ANOTHER_LABEL ? assistantRepliesSoFar() : '');
+      if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : '');
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
 
