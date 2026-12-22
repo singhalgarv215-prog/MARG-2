@@ -5172,7 +5172,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
     diagnosis.referenceWorkflow = true;
     diagnosis.questionBudget = 1;
   }
-  if (window.MargCanvas) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
+  if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general',researchReport:extras.useWebGrounding===true});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
@@ -7995,7 +7995,7 @@ function buildReferenceWorkflowContract(grounded, hasImage) {
   return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the full answer. Reply in exactly these five parts, with these plain labels and nothing before them:\n' +
     '1. What I understood: one or two lines.\n' +
     '2. Best match: ' + (grounded
-      ? 'the real video, guide or source found by the live search: title, creator, the link, and one line on why it matches. Use only a link the search actually returned. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
+      ? 'the real video, guide or source found by the live search: title, creator, the link, and one line on why it matches. Use only a link the search actually returned, and name a title or creator only when you give that link beside it; a match you cannot link counts as not found. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
       : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and move on to the workaround.') + '\n' +
     '3. Workflow: numbered steps using one or two specific tools, free options first, including a free route with Claude or ChatGPT where it works. Never list more than two tools.\n' +
     '4. Copy-paste prompts: ready-to-use prompts written for their exact idea, each in its own block.\n' +
