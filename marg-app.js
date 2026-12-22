@@ -1480,9 +1480,14 @@ function renderMentorStructuredText(text) {
     var escaped = String(source || '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    var links = [];
+    escaped = escaped.replace(/\[([^\]\n]{1,200})\]\((https:\/\/[^\s)]+)\)/g, function(_match, label, url) {
+      links.push('<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+      return '\u0003' + (links.length - 1) + '\u0003';
+    });
     escaped = escaped.replace(/\*\*([^*\n]{1,220})\*\*/g, '<strong>$1</strong>');
-    escaped = escaped.replace(/(^|[^*])\*([^*\n]{1,220})\*/g, '$1<em>$2</em>');
-    return escaped;
+    escaped = escaped.replace(/(^|[^*])\*([^*\n]{1,600})\*/g, '$1<em>$2</em>');
+    return escaped.replace(/\u0003(\d+)\u0003/g, function(_match, index) { return links[Number(index)]; });
   }
 
   if (mentorTextIsCatExercise(value)) {
@@ -1520,7 +1525,7 @@ function renderMentorStructuredText(text) {
       pieces.push({ type: equationNeedsOwnLine(match[1]) ? 'equation' : 'inline', value:match[1] });
       last = match.index + match[0].length;
     }
-    if (!found && looksLikeMentorEquation(source) && equationNeedsOwnLine(source) && source.split(/\s+/).length <= 14) {
+    if (!found && !/https?:\/\/|\]\(/.test(source) && looksLikeMentorEquation(source) && equationNeedsOwnLine(source) && source.split(/\s+/).length <= 14) {
       blocks.push(renderMentorEquationBlock(source));
       return;
     }
@@ -7995,7 +8000,7 @@ function buildReferenceWorkflowContract(grounded, hasImage) {
   return '\n\nREFERENCE-TO-WORKFLOW CONTRACT. This contract outranks ASKING THE PERSON, MENTOR JUDGEMENT and the interactive question format for this turn: do not use [[MARG_ASK]] and do not interview the person. They are describing something they saw, half-remember or want to recreate (possibly in Hinglish). Silently work out what they are after' + (hasImage ? ' from the attached image(s): style, layout, colours, motion, any text, and the tools likely used' : '') + ', defaulting to free or low-cost tools and Indian context (rupee prices, Hinglish if they wrote Hinglish). Do not ask anything before giving the full answer. Reply in exactly these five parts, with these plain labels and nothing before them:\n' +
     '1. What I understood: one or two lines.\n' +
     '2. Best match: ' + (grounded
-      ? 'the real video, guide or source found by the live search: title, creator, the link, and one line on why it matches. Use only a link the search actually returned, and name a title or creator only when you give that link beside it; a match you cannot link counts as not found. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
+      ? 'say what the closest video, guide or tool found by the live search covers and why it fits, in one or two lines. Do not write any video title, channel or creator name, or video link yourself: the app lists the real titles and links right after this part. Link a tool website only if the search returned it. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
       : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and move on to the workaround.') + '\n' +
     '3. Workflow: numbered steps using one or two specific tools, free options first, including a free route with Claude or ChatGPT where it works. Never list more than two tools.\n' +
     '4. Copy-paste prompts: ready-to-use prompts written for their exact idea, each in its own block.\n' +
@@ -8038,6 +8043,31 @@ function guardUnverifiedLinks(reply, allowedUrls, userMessage) {
     var clean = trail ? url.slice(0, url.length - trail.length) : url;
     return allowed[normalizeReferenceLinkKey(clean)] ? url : '(' + note + ')' + trail;
   });
+}
+
+// Titles and links written by the app from the search result itself, so they
+// cannot be misremembered. YouTube titles are looked up by the Worker.
+function addReferenceLinks(reply, payload) {
+  var candidate = payload && payload.candidates && payload.candidates[0];
+  var metadata = candidate && candidate.groundingMetadata || payload && payload.grounding_metadata;
+  var seen = {}, videos = [], pages = [];
+  (metadata && metadata.groundingChunks || []).forEach(function(chunk) {
+    var web = chunk && chunk.web;
+    var url = String(web && web.uri || '');
+    if (!/^https:\/\//i.test(url) || /vertexaisearch\.cloud\.google\.com/i.test(url)) return;
+    var key = normalizeReferenceLinkKey(url);
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    var title = String(web.pageTitle || web.title || 'Source').replace(/[\[\]\r\n]+/g, ' ').trim();
+    var by = web.pageTitle && web.author ? ' (by ' + String(web.author).replace(/[\[\]\r\n]+/g, ' ').trim() + ')' : '';
+    (web.pageTitle ? videos : pages).push('- [' + title + '](' + url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20') + ')' + by);
+  });
+  var list = videos.concat(pages).slice(0, 3);
+  var text = String(reply || '');
+  if (!list.length) return text;
+  var block = 'Links found by this search:\n' + list.join('\n');
+  var at = text.search(/^[ \t]*(?:\*\*|#+[ \t]*)?3[.)][ \t]*(?:\*\*)?[ \t]*Workflow/mi);
+  return at > 0 ? text.slice(0, at).replace(/\s+$/, '') + '\n\n' + block + '\n\n' + text.slice(at) : text.replace(/\s+$/, '') + '\n\n' + block;
 }
 
 function referenceSourceUrls(payload) {
@@ -8132,6 +8162,7 @@ function stripGroundingSourceMarker(text) {
 }
 
 function appendGroundingSources(response, payload) {
+  response = String(response || '').replace(/[ \t]*\[(?:MARG_CITE|cite):[^\]\n]*\]/gi, '');
   if (typeof MargSources !== 'undefined' && MargSources) {
     var info = MargSources.parse(payload);
     var cited = info.sources.length ? MargSources.annotate(String(response || ''), info) : String(response || '');
@@ -19543,7 +19574,7 @@ async function regenerateAssistantMessage(wrap) {
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
-    if (isReference) regenerated = appendGroundingSources(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload);
+    if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload), payload);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -24093,18 +24124,22 @@ function splitCompleteMentorSentences(text) {
     return '\u0002' + (held.length - 1) + '\u0002';
   }
   var value = source.replace(/\[\[MARG_(?:RESULT|CARDS|ASK|VISUAL|NEXT|MORE)\]\][\s\S]*?\[\[\/MARG_(?:RESULT|CARDS|ASK|VISUAL|NEXT|MORE)\]\]/gi, hold);
+  // Markdown links, internal markers and code are never split.
+  value = value.replace(/\[[^\]\n]*\]\([^)\n]*\)|\[MARG_[A-Z_]+:[^\]\n]*\]|`[^`\n]*`/g, hold);
   // A decimal point is part of the number. 99.9 must not become two sentences.
   value = value.replace(/(\d)\.(\d)/g, '$1\u0001$2');
   value = value.replace(/\b([ap])\.m\./gi, '$1\u0001m\u0001');
   value = value.replace(/\b([ei])\.([ge])\./gi, '$1\u0001$2\u0001');
+  // youtube.com/watch?v=x: punctuation followed directly by text belongs to the word.
+  value = value.replace(/[^\s.?!\u0002]*(?:[.?!]+(?=[A-Za-z0-9_\/=&%#~-])[^\s.?!\u0002]*)+/g, hold);
   var sentences = [];
-  var pattern = /[^.!?]*[.!?]+(?:["')\]]+)?/g;
+  var pattern = /[^.!?]*[.!?]+(?:["')\]*_]+)?/g;
   var match;
   var end = 0;
   function restore(part) {
-    return String(part || '').replace(/\u0001/g, '.').replace(/\u0002(\d+)\u0002/g, function(_token, index) {
+    return String(part || '').replace(/\u0002(\d+)\u0002/g, function(_token, index) {
       return held[Number(index)] || '';
-    }).trim();
+    }).replace(/\u0001/g, '.').trim();
   }
   while ((match = pattern.exec(value))) {
     var sentence = restore(match[0]);
@@ -25085,7 +25120,7 @@ function showConversationalOptions(options, context, config) {
   conversationalOptionGroups(requestedOptions).forEach(function(group) {
     var groupNode = document.createElement('div');
     groupNode.className = 'conv-options-group';
-    if (group.label) {
+    if (group.label && !(config && config.title && group.label === 'Choose the closest')) {
       var label = document.createElement('div');
       label.className = 'conv-options-label';
       label.textContent = group.label;
@@ -27910,7 +27945,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     hideTyping();
     var establishedFollowThroughProposal = extractMargFollowThroughProposal(reply, text, mentorAnalysis.diagnosis);
     reply = stripInternalMentorTags(reply);
-    if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = guardUnverifiedLinks(reply, referenceSourceUrls(data), text);
+    if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = addReferenceLinks(guardUnverifiedLinks(reply, referenceSourceUrls(data), text), data);
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -32338,6 +32373,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     if (response) {
       var followThroughProposal = extractMargFollowThroughProposal(response, userMessage, mentorAnalysis.diagnosis);
       response = stripInternalMentorTags(response);
+      if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data);
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
 
