@@ -12,7 +12,7 @@
   var MARG_IS_STAGING = typeof window !== 'undefined' && !!window.MARG_ENV && window.MARG_ENV.name === 'staging';
   var SUPABASE_URL = MARG_IS_STAGING ? window.MARG_ENV.supabaseUrl : 'https://kduqtrumhveteyjkyltf.supabase.co';
   var SUPABASE_ANON_KEY = MARG_IS_STAGING ? window.MARG_ENV.anonKey : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYXNlIiwicmVmIjoia2R1cXRydW1odmV0ZXlqa3lsdGYiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc3OTE2NzQzMywiZXhwIjoyMDk0NzQzNDMzfQ.iUmZLf_GaeTyv2xD0VYY7sYEiTgavQVbITmc-KC6ZPo';
-  var APP_BUNDLE_URL = '/marg-app.js?v=20261222-ref3';
+  var APP_BUNDLE_URL = '/marg-app.js?v=20261222-ref4';
   var INTELLIGENCE_URL = '/marg-intelligence.js?v=20261119-general1';
   var THREAD_CONTEXT_URL = '/marg-thread-context.js?v=20261129-context1';
   var MODEL_ROUTER_URL = '/marg-model-router.js?v=20261201-routing1';

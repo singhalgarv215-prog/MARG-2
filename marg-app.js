@@ -19522,14 +19522,20 @@ async function regenerateAssistantMessage(wrap) {
     var regenerationInstruction = '\n\nREWRITE-ONLY CONTRACT: You are revising one existing answer, not continuing the conversation. Keep its exact purpose, conclusion, factual claims and next step. Make it clearer and more natural, but do not add a heading, diagnosis, exercise, mission, action step, timeline, follow-up question or new advice that the existing answer did not contain. Do not turn a short answer into a lesson. Return only the rewritten answer.';
     var regenerationMaterial = replyWasFailure ? userMessage : 'ORIGINAL USER MESSAGE:\n' + userMessage + '\n\nEXISTING ANSWER TO REWRITE:\n' + previousContent;
     if (replyWasFailure) regenerationInstruction = '';
+    // A find-and-recreate answer cannot be "rewritten": it needs a fresh search and its own links.
+    await refineReferenceIntent(userMessage, diagnosis);
+    var isReference = isReferenceCreationRequest(userMessage, diagnosis);
+    var freshSearch = isReference && shouldUseWebGrounding(userMessage, diagnosis);
+    if (isReference) { regenerationInstruction = ''; regenerationMaterial = userMessage; }
     var request = buildGeminiRequest(
-      buildMargSystemPrompt(userMessage, diagnosis) + buildMargAdaptiveTurnContext(userMessage, mentorAnalysis, { scope:margTurnScope(), surface:'regeneration', useWebGrounding:false }) + regenerationInstruction,
+      buildMargSystemPrompt(userMessage, diagnosis) + buildMargAdaptiveTurnContext(userMessage, mentorAnalysis, { scope:margTurnScope(), surface:'regeneration', useWebGrounding:freshSearch }) + regenerationInstruction,
       [{ role:'user', content:regenerationMaterial }],
       getMentorResponseMaxTokens(diagnosis)
     );
+    enableWebGrounding(request, freshSearch);
     var response = await fetchWithTimeout(WORKER_URL, {
       method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request)
-    }, getMentorRequestTimeout(diagnosis, false));
+    }, getMentorRequestTimeout(diagnosis, freshSearch));
     if (!response.ok) throw new Error('Worker status ' + response.status);
     var payload = await response.json();
     var regeneratedSource = await resolveStudyReply(payload, request, getMentorRequestTimeout(diagnosis, false), { maxContinuationRounds:continuationRoundsFor(diagnosis) });
@@ -19537,7 +19543,8 @@ async function regenerateAssistantMessage(wrap) {
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
-    var previousSourceMarkers = previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
+    if (isReference) regenerated = appendGroundingSources(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload);
+    var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
     if (!regenerated.trim()) throw new Error('Empty regenerated response');

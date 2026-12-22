@@ -90,7 +90,7 @@
   function encodeMarker(info){
     var payload={q:(info&&info.queries||[]).slice(0,MAX_QUERIES),s:(info&&info.sources||[]).slice(0,MAX_SOURCES).map(function(s){return {t:s.title,u:s.uri};}),p:(info&&info.supports||[]).slice(0,MAX_SAVED_SUPPORTS).map(function(s){return {t:oneLine(s&&s.text,600),s:(s&&s.sources||[]).slice(0,MAX_SOURCES)};})};
     /* the marker goes through the text renderer, which rewrites ' and * ; escape them too */
-    var safe=encodeURIComponent(JSON.stringify(payload)).replace(/[!'()*~]/g,function(c){return '%'+c.charCodeAt(0).toString(16).toUpperCase();});
+    var safe=encodeURIComponent(JSON.stringify(payload)).replace(/[!'()*~.]/g,function(c){return '%'+c.charCodeAt(0).toString(16).toUpperCase();});
     return '[MARG_SOURCES:'+safe+']';
   }
 
