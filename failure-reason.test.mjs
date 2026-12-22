@@ -215,7 +215,7 @@ await (async () => {
     assert.equal(await image.refineReferenceIntent('ye kaisa banega', { hasImage: true }), true);
   });
   check('R10 both send paths ask the model before deciding on search, and the contract no longer scripts the not-found sentence', () => {
-    assert.equal((app.match(/await refineReferenceIntent\(/g) || []).length, 2);
+    assert.equal((app.match(/await refineReferenceIntent\(/g) || []).length, 3); // two send paths and Regenerate
     assert.ok(/refineReferenceIntent\(text, mentorAnalysis\.diagnosis\);\s*\n\s*const useWebGrounding/.test(app));
     assert.ok(/refineReferenceIntent\(userMessage, mentorAnalysis\.diagnosis\);\s*\n\s*var useWebGrounding/.test(app));
     assert.ok(!app.includes('I could not find an exact tutorial for this specific style'));
@@ -226,6 +226,26 @@ check('R11 a reference turn carries no research-report or file contract, and nev
   assert.ok(/if \(window\.MargCanvas && !diagnosis\.referenceWorkflow\) body \+= window\.MargCanvas\.promptContract\(/.test(app));
   assert.ok(app.indexOf('diagnosis.referenceWorkflow = true;') < app.indexOf('!diagnosis.referenceWorkflow) body +='));
   assert.ok(/a match you cannot link counts as not found/.test(ref.buildReferenceWorkflowContract(true, false)));
+});
+
+check('R12 the saved source marker carries no period, so the sentence splitter cannot break its links', () => {
+  const box = { URL };
+  box.window = box;
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-sources.js', import.meta.url), 'utf8'), box);
+  const S = box.MargSources || box.window.MargSources;
+  const marker = S.encodeMarker({ queries: ['a. b'], sources: [{ title: 'youtube.com', uri: 'https://www.youtube.com/watch?v=REAL123' }], supports: [] });
+  assert.ok(!marker.includes('.'));
+  const back = S.decodeMarker(marker.slice('[MARG_SOURCES:'.length, -1));
+  assert.equal(back.sources[0].uri, 'https://www.youtube.com/watch?v=REAL123');
+  assert.equal(back.sources[0].title, 'youtube.com');
+});
+check('R13 regenerating a reference answer searches again and never reuses the old source box', () => {
+  assert.ok(/var freshSearch = isReference && shouldUseWebGrounding\(userMessage, diagnosis\);/.test(app));
+  assert.ok(/surface:'regeneration', useWebGrounding:freshSearch/.test(app));
+  assert.ok(/enableWebGrounding\(request, freshSearch\);/.test(app));
+  assert.ok(/var previousSourceMarkers = isReference \? \[\] :/.test(app));
+  assert.ok(/guardUnverifiedLinks\(regenerated, referenceSourceUrls\(payload\), userMessage\)/.test(app));
 });
 
 await Promise.all(pending);
