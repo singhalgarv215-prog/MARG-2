@@ -586,7 +586,7 @@ const mutations=[
   {"id":"DEPLOY-image-script-not-shipped","file":"frontend-artifact.json","from":"    \"marg-image.js\",\n","to":"","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-canvas-version-stale","file":"index.html","from":"/marg-canvas.js?v=20261218-canvas5","to":"/marg-canvas.js?v=20261214-canvas1","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-files-version-stale","file":"index.html","from":"/marg-files.js?v=20261218-files2","to":"/marg-files.js?v=20261217-files1","test":"frontend-artifact.test.mjs"},
-  {"id":"DEPLOY-app-bundle-version-stale","file":"landing-bootstrap.js","from":"'/marg-app.js?v=20261222-ref6'","to":"'/marg-app.js?v=20261119-general1'","test":"frontend-artifact.test.mjs"},
+  {"id":"DEPLOY-app-bundle-version-stale","file":"landing-bootstrap.js","from":"'/marg-app.js?v=20261222-ref7'","to":"'/marg-app.js?v=20261119-general1'","test":"frontend-artifact.test.mjs"},
   {"id":"DEPLOY-worker-file-shipped","file":"frontend-artifact.json","from":"    \"marg-image.js\",\n","to":"    \"marg-image-worker.mjs\",\n    \"marg-image.js\",\n","test":"frontend-artifact.test.mjs"},
   {"id":"IMG-logo-free-wording-refused","file":"marg-canvas.js","from":"\\b(?:logo|trademark)-?free\\b|","to":"","test":"marg-canvas-imagebrief.test.mjs"},
   {"id":"IMG-logo-without-wording-refused","file":"marg-canvas.js","from":"|\\b(?:no|without|minus)\\s+(?:a\\s+|any\\s+|the\\s+)?(?:logos?|trademarks?)\\b","to":"","test":"marg-canvas-imagebrief.test.mjs"},
