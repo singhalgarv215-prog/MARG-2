@@ -293,5 +293,32 @@ check('R17 the Worker attaches the real YouTube title and channel', async () => 
   assert.equal(json.candidates[0].groundingMetadata.groundingChunks[0].web.author, 'The Channel');
 });
 
+const chip = { URL };
+vm.createContext(chip);
+if (/function referenceRefinementOptions\(/.test(app)) vm.runInContext('var REFERENCE_ANOTHER_LABEL = "Not this one, show another";\n' + ['referenceRefinementOptions', 'normalizeReferenceLinkKey', 'addReferenceLinks'].map((n) => functionSource(app, n)).join('\n'), chip);
+check('R18 refine chips fit the request, and "another" appears only when links were listed', () => {
+  const plain = JSON.parse(JSON.stringify(chip.referenceRefinementOptions('how do I make this reel', '3. Workflow: use CapCut')));
+  assert.deepEqual(plain, ['Free, no watermark', 'Phone only']);
+  const linked = JSON.parse(JSON.stringify(chip.referenceRefinementOptions('find that reel', 'Links found by this search:\n- [A](https://a.com/x)')));
+  assert.deepEqual(linked, ['Free, no watermark', 'Phone only', 'Not this one, show another']);
+  assert.equal(chip.referenceRefinementOptions('who said this quote', 'It is by an author.').length, 0);
+});
+check('R19 asking for another result never lists a link already shown, and says so when there is nothing new', () => {
+  const payload = { candidates: [{ groundingMetadata: { groundingChunks: [{ web: { uri: 'https://www.youtube.com/watch?v=OLD111', title: 'y', pageTitle: 'Old' } }, { web: { uri: 'https://example.com/new', title: 'New page' } }] } }] };
+  const shown = '- [Old](https://youtu.be/OLD111)';
+  const fresh = chip.addReferenceLinks('answer', payload, shown);
+  assert.ok(!fresh.includes('OLD111') && fresh.includes('https://example.com/new'));
+  const none = chip.addReferenceLinks('answer', payload, shown + ' https://example.com/new');
+  assert.ok(/no new link/i.test(none) && !none.includes('Links found by this search'));
+});
+check('R20 prompt blocks get a copy button whose label stays out of the copied reply, and guests get no chips', () => {
+  const render = functionSource(app, 'renderMentorStructuredText');
+  assert.ok(/class="mentor-copy"/.test(render) && /aria-label="/.test(render));
+  assert.ok(/<\/button>/.test(render) && /><\/button>/.test(render), 'button has no text of its own');
+  assert.ok(app.includes('content:attr(data-label)'));
+  assert.ok(/isGuestMode/.test(functionSource(app, 'offerReferenceRefinements')));
+  assert.ok(/```prompt/.test(functionSource(app, 'buildReferenceWorkflowContract')));
+});
+
 await Promise.all(pending);
-console.log('MARG_STANDALONE_RESULT ' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
+console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

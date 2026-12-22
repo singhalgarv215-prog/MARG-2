@@ -931,6 +931,11 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich em{color:var(--text-muted)}' +
     '.mentor-rich .mentor-code{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:12px 14px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-rich .mentor-code code{display:block;white-space:pre;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
+    '.mentor-rich .mentor-code-wrap{margin:8px 0 12px;min-width:0;max-width:100%}' +
+    '.mentor-rich .mentor-code-wrap .mentor-code{margin:0}' +
+    '.mentor-rich .mentor-copy{display:block;margin:0 0 4px auto;min-height:36px;padding:6px 14px;border-radius:8px;border:1px solid rgba(201,168,76,.4);background:rgba(201,168,76,.14);color:var(--gold-light);font:600 12px "DM Sans",sans-serif;cursor:pointer}' +
+    '.mentor-rich .mentor-copy::after{content:attr(data-label)}' +
+    '.mentor-rich .mentor-code-prompt code{white-space:pre-wrap;overflow-wrap:anywhere}' +
     '.marg-cite{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin:0 1px 0 3px;padding:0 5px;border-radius:9px;background:rgba(201,168,76,.16);border:1px solid rgba(201,168,76,.32);color:var(--gold-light);font:600 11px/1 "DM Sans",sans-serif;text-decoration:none;vertical-align:2px;transition:background .15s ease}' +
     '.marg-cite:hover,.marg-cite:focus-visible{background:rgba(201,168,76,.32)}' +
     '.marg-cites{white-space:nowrap}' +
@@ -1587,10 +1592,13 @@ function renderMentorStructuredText(text) {
       blocks.push(visualBlocks[Number(visualMatch[1])] || '');
     } else if (/^```/.test(line)) {
       flushParagraph();
+      var isPrompt = /^```\s*prompt\b/i.test(line);
+      var copyLabel = isPrompt ? 'Copy prompt' : 'Copy';
       var codeLines = [];
       lineIndex++;
       while (lineIndex < lines.length && !/^\s*```/.test(lines[lineIndex])) { codeLines.push(lines[lineIndex]); lineIndex++; }
-      blocks.push('<pre class="mentor-code"><code>' + escapeChatHtml(codeLines.join('\n')) + '</code></pre>');
+      // The label is drawn by CSS so it never ends up in a copied or read-aloud reply.
+      blocks.push('<div class="mentor-code-wrap"><button type="button" class="mentor-copy" data-label="' + copyLabel + '" aria-label="' + copyLabel + '"></button><pre class="mentor-code' + (isPrompt ? ' mentor-code-prompt' : '') + '"><code>' + escapeChatHtml(codeLines.join('\n')) + '</code></pre></div>');
     } else if (quote) {
       flushParagraph();
       blocks.push('<div class="mentor-quote">' + inline(quote[1]) + '</div>');
@@ -8003,7 +8011,7 @@ function buildReferenceWorkflowContract(grounded, hasImage) {
       ? 'say what the closest video, guide or tool found by the live search covers and why it fits, in one or two lines. Do not write any video title, channel or creator name, or video link yourself: the app lists the real titles and links right after this part. Link a tool website only if the search returned it. If the search found no exact match, say so plainly in your own words and give the closest honest workaround instead. Never invent a title, creator or link.'
       : 'live search is not available this turn, so say that plainly, give no links, titles or creators, and move on to the workaround.') + '\n' +
     '3. Workflow: numbered steps using one or two specific tools, free options first, including a free route with Claude or ChatGPT where it works. Never list more than two tools.\n' +
-    '4. Copy-paste prompts: ready-to-use prompts written for their exact idea, each in its own block.\n' +
+    '4. Copy-paste prompts: ready-to-use prompts written for their exact idea. Put each one alone inside its own ```prompt fenced block, so it gets a copy button.\n' +
     '5. Limits: what this will not do well, then at most one sharp follow-up question, only if its answer would materially improve the next step.\n' +
     'If they only want to identify something (a quote, product or video) and not make anything, keep parts 3 and 4 to one line each: how to check it and the exact search to run.';
 }
@@ -8047,15 +8055,19 @@ function guardUnverifiedLinks(reply, allowedUrls, userMessage) {
 
 // Titles and links written by the app from the search result itself, so they
 // cannot be misremembered. YouTube titles are looked up by the Worker.
-function addReferenceLinks(reply, payload) {
+// shownText: earlier replies, passed when the person asked for a different result.
+function addReferenceLinks(reply, payload, shownText) {
   var candidate = payload && payload.candidates && payload.candidates[0];
   var metadata = candidate && candidate.groundingMetadata || payload && payload.grounding_metadata;
   var seen = {}, videos = [], pages = [];
+  var alreadyShown = false;
+  (String(shownText || '').match(/https:\/\/[^\s<>"')\]]+/g) || []).forEach(function(url) { var key = normalizeReferenceLinkKey(url); if (key) seen[key] = 'shown'; });
   (metadata && metadata.groundingChunks || []).forEach(function(chunk) {
     var web = chunk && chunk.web;
     var url = String(web && web.uri || '');
     if (!/^https:\/\//i.test(url) || /vertexaisearch\.cloud\.google\.com/i.test(url)) return;
     var key = normalizeReferenceLinkKey(url);
+    if (seen[key] === 'shown') alreadyShown = true;
     if (!key || seen[key]) return;
     seen[key] = true;
     var title = String(web.pageTitle || web.title || 'Source').replace(/[\[\]\r\n]+/g, ' ').trim();
@@ -8064,10 +8076,32 @@ function addReferenceLinks(reply, payload) {
   });
   var list = videos.concat(pages).slice(0, 3);
   var text = String(reply || '');
-  if (!list.length) return text;
-  var block = 'Links found by this search:\n' + list.join('\n');
+  if (!list.length) return alreadyShown ? text.replace(/\s+$/, '') + '\n\nThis search found no new link beyond the ones already listed.' : text;
+  var block ='Links found by this search:\n' + list.join('\n');
   var at = text.search(/^[ \t]*(?:\*\*|#+[ \t]*)?3[.)][ \t]*(?:\*\*)?[ \t]*Workflow/mi);
   return at > 0 ? text.slice(0, at).replace(/\s+$/, '') + '\n\n' + block + '\n\n' + text.slice(at) : text.replace(/\s+$/, '') + '\n\n' + block;
+}
+
+// One-tap ways to narrow a find-and-recreate answer instead of retyping it.
+var REFERENCE_ANOTHER_LABEL = 'Not this one, show another';
+var REFERENCE_REFINEMENT_LABELS = ['Free, no watermark', 'Phone only', REFERENCE_ANOTHER_LABEL];
+
+function referenceRefinementOptions(userMessage, reply) {
+  var options = [];
+  if (/\b(?:videos?|reels?|shorts?|clips?|edit\w*|animat\w*|thumbnails?|posters?|logos?|images?|websites?|landing pages?|designs?)\b/i.test(String(userMessage || '') + ' ' + String(reply || ''))) options.push('Free, no watermark', 'Phone only');
+  if (/^Links found by this search:/m.test(String(reply || ''))) options.push(REFERENCE_ANOTHER_LABEL);
+  return options;
+}
+
+function offerReferenceRefinements(userMessage, reply) {
+  // Guests have a message limit that button taps do not count against.
+  if (typeof isGuestMode !== 'undefined' && isGuestMode) return null;
+  var options = referenceRefinementOptions(userMessage, reply);
+  return options.length ? showConversationalOptions(options, 'reference_refine') : null;
+}
+
+function assistantRepliesSoFar() {
+  return conversationHistory.filter(function(item) { return item && item.role === 'assistant'; }).map(function(item) { return item.content || ''; }).join('\n');
 }
 
 function referenceSourceUrls(payload) {
@@ -19330,6 +19364,22 @@ async function copyTextSafely(text) {
   document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove();
 }
 
+// One listener for every copy button on a prompt or code block, including
+// replies redrawn from a saved chat.
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('click', async function(event) {
+    var button = event.target && event.target.closest && event.target.closest('.mentor-copy');
+    if (!button) return;
+    var block = button.parentElement && button.parentElement.querySelector('pre');
+    if (!block) return;
+    var label = button.getAttribute('data-copy-label') || button.getAttribute('data-label');
+    button.setAttribute('data-copy-label', label);
+    try { await copyTextSafely(block.textContent); button.setAttribute('data-label', 'Copied'); }
+    catch (_error) { button.setAttribute('data-label', 'Could not copy: select the text'); }
+    setTimeout(function() { button.setAttribute('data-label', label); }, 1800);
+  });
+}
+
 var inlineFeedbackInFlight = {};
 async function recordInlineMessageFeedback(kind, text) {
   if (!currentUser || !SUPABASE_TOKEN) return false;
@@ -19554,10 +19604,17 @@ async function regenerateAssistantMessage(wrap) {
     var regenerationMaterial = replyWasFailure ? userMessage : 'ORIGINAL USER MESSAGE:\n' + userMessage + '\n\nEXISTING ANSWER TO REWRITE:\n' + previousContent;
     if (replyWasFailure) regenerationInstruction = '';
     // A find-and-recreate answer cannot be "rewritten": it needs a fresh search and its own links.
+    var isRefineTap = REFERENCE_REFINEMENT_LABELS.indexOf(userMessage) !== -1;
+    if (isRefineTap && diagnosis) diagnosis.referenceIntent = true;
     await refineReferenceIntent(userMessage, diagnosis);
     var isReference = isReferenceCreationRequest(userMessage, diagnosis);
     var freshSearch = isReference && shouldUseWebGrounding(userMessage, diagnosis);
     if (isReference) { regenerationInstruction = ''; regenerationMaterial = userMessage; }
+    if (isRefineTap) {
+      // Regenerating after a tap must still know what was being looked for.
+      var earlier = conversationHistory.slice(0, conversationHistory.indexOf(historyItem)).filter(function(item) { return item && item.role === 'user' && REFERENCE_REFINEMENT_LABELS.indexOf(item.content) === -1; }).pop();
+      if (earlier) regenerationMaterial = String(earlier.content || '') + '\n\nNow: ' + userMessage;
+    }
     var request = buildGeminiRequest(
       buildMargSystemPrompt(userMessage, diagnosis) + buildMargAdaptiveTurnContext(userMessage, mentorAnalysis, { scope:margTurnScope(), surface:'regeneration', useWebGrounding:freshSearch }) + regenerationInstruction,
       [{ role:'user', content:regenerationMaterial }],
@@ -19574,7 +19631,7 @@ async function regenerateAssistantMessage(wrap) {
     if (diagnosis) diagnosis.preserveFullReply = resolveStudyReply.preserveFullReply === true;
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
-    if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload), payload);
+    if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, userMessage === REFERENCE_ANOTHER_LABEL ? assistantRepliesSoFar() : ''), payload);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -27961,7 +28018,8 @@ async function sendMessage(fromQueue, submissionOptions) {
     const formatted = renderGroundingSourcesForChat(renderMentorStructuredText(reply));
     addMessage('marg', formatted);
     lastFailedOutgoingMessage = null;
-    if (!studyReply && (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(reply))) checkAndRenderMargOptions(reply, mentorAnalysis.diagnosis);
+    var refineShown = !studyReply && !mentorAnalysis.diagnosis.replyUnfinished && mentorAnalysis.diagnosis.referenceWorkflow && offerReferenceRefinements(text, reply);
+    if (!studyReply && !refineShown && (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(reply))) checkAndRenderMargOptions(reply, mentorAnalysis.diagnosis);
     if (!studyReply && !mentorAnalysis.diagnosis.replyUnfinished) {
       checkAndRenderTestPrompt(reply);
       checkAndLogPracticeVolume(reply);
@@ -32334,6 +32392,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     completePendingExternalQuestionTurn();
     return true;
   }
+  // A refine button is too short to be recognised on its own words.
+  if (context === 'reference_refine' && mentorAnalysis.diagnosis) mentorAnalysis.diagnosis.referenceIntent = true;
   await refineReferenceIntent(userMessage, mentorAnalysis.diagnosis);
   var useWebGrounding = shouldUseWebGrounding(userMessage, mentorAnalysis.diagnosis);
   showTyping(userMessage, mentorAnalysis.diagnosis, useWebGrounding);
@@ -32346,7 +32406,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     margWorkStage('context');
     await refreshMargPersistentContextForTurn(userMessage, mentorAnalysis.diagnosis);
     var conversationalRequestHistory = buildHistoryWithImageAttachment(conversationHistory, imageAttachments, userMessage, mentorAnalysis.diagnosis, { surface:'conversational', hasImage:Array.isArray(imageAttachments) && imageAttachments.length > 0 });
-    if (useWebGrounding) conversationalRequestHistory = trimHistoryForGroundedRequest(conversationalRequestHistory);
+    // A refine tap depends on the original description, so it keeps the whole chat.
+    if (useWebGrounding && context !== 'reference_refine') conversationalRequestHistory = trimHistoryForGroundedRequest(conversationalRequestHistory);
     var mentorRequest = buildGeminiRequest(
       buildMargSystemPrompt(userMessage, mentorAnalysis.diagnosis) + systemAddition,
       conversationalRequestHistory,
@@ -32373,7 +32434,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     if (response) {
       var followThroughProposal = extractMargFollowThroughProposal(response, userMessage, mentorAnalysis.diagnosis);
       response = stripInternalMentorTags(response);
-      if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data);
+      if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data, userMessage === REFERENCE_ANOTHER_LABEL ? assistantRepliesSoFar() : '');
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
 
@@ -32388,7 +32449,8 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       if (!isGuestMode) saveChatMessage('assistant', response);
 
 
-      if (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(response)) checkAndRenderMargOptions(response, mentorAnalysis.diagnosis);
+      var refineShown = !mentorAnalysis.diagnosis.replyUnfinished && mentorAnalysis.diagnosis.referenceWorkflow && offerReferenceRefinements(userMessage, response);
+      if (!refineShown && (!mentorAnalysis.diagnosis.replyUnfinished || /\[CONTEXT:\s*cut_short_reply\]/i.test(response))) checkAndRenderMargOptions(response, mentorAnalysis.diagnosis);
       if (!mentorAnalysis.diagnosis.replyUnfinished) {
         checkAndRenderTestPrompt(response);
         await maybeLaunchPromisedRCFromResponse(response);
