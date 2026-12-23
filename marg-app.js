@@ -5190,6 +5190,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
       : 'Live search is not available this turn, so say you have not checked any competitor') +
       ', then name the weakest assumption or blind spot and the next practical step. Ask at most one question, at the end, only if it would change the recommendation. Never invent a competitor, price or market number. Keep it as short and natural as the idea needs.';
   }
+  body += indiaAvailabilityRule();
   if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general'});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
@@ -5199,6 +5200,11 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   if (extras.useWebGrounding) body += '\n\nLIVE WEB VERIFICATION IS ENABLED FOR THIS TURN. Ground current claims in retrieved evidence, distinguish source statements from inference, and say when evidence is incomplete or conflicting.';
   body += '\n\nCONTEXT SCOPE: The request history contains the current conversation. Use only relevant context supplied for this conversation and active goal. Never import another goal, another conversation or another account. A topic change releases irrelevant earlier context.';
   return body;
+}
+
+// Search results are not India-specific, so the model has to be told.
+function indiaAvailabilityRule() {
+  return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.';
 }
 
 function buildMargFollowThroughPromptContract() {
@@ -8087,10 +8093,13 @@ function addReferenceLinks(reply, payload, shownText) {
   var seen = {}, videos = [], pages = [];
   var alreadyShown = false;
   (String(shownText || '').match(/https:\/\/[^\s<>"')\]]+/g) || []).forEach(function(url) { var key = normalizeReferenceLinkKey(url); if (key) seen[key] = 'shown'; });
+  var unavailable = /\b(?:cap\s?cut|tiktok)\b/i;
+  var askedForIt = typeof conversationHistory !== 'undefined' && conversationHistory.some(function(item) { return item && item.role === 'user' && unavailable.test(String(item.content || '')); });
   (metadata && metadata.groundingChunks || []).forEach(function(chunk) {
     var web = chunk && chunk.web;
     var url = String(web && web.uri || '');
     if (!/^https:\/\//i.test(url) || /vertexaisearch\.cloud\.google\.com/i.test(url)) return;
+    if (!askedForIt && unavailable.test(String(web.pageTitle || web.title || '') + ' ' + url)) return;
     var key = normalizeReferenceLinkKey(url);
     if (seen[key] === 'shown') alreadyShown = true;
     if (!key || seen[key]) return;

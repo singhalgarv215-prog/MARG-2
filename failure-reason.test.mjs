@@ -368,6 +368,25 @@ check('R26 found links never split a "run this:" line from its prompt', () => {
   assert.ok(out.indexOf('Links found by this search') < out.indexOf('Run this prompt:'));
   assert.ok(/Run this prompt:\s*```prompt/.test(out));
 });
+check('R27 every turn is told which apps are unavailable in India', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'indiaAvailabilityRule'), box);
+  const rule = box.indiaAvailabilityRule();
+  assert.ok(/in India unless they say otherwise/.test(rule) && /CapCut/.test(rule) && /TikTok/.test(rule));
+  assert.ok(/never recommend/i.test(rule) && /VN/.test(rule) && /Canva/.test(rule));
+  const context = functionSource(app, 'buildMargGeneralTurnContext');
+  assert.ok(/\n  body \+= indiaAvailabilityRule\(\);/.test(context), 'added unconditionally');
+});
+check('R28 tutorials for unavailable apps are left out of the link list unless the person asked about them', () => {
+  const chunk = (uri, pageTitle) => ({ web: { uri, title: 'y', pageTitle } });
+  const payload = { candidates: [{ groundingMetadata: { groundingChunks: [chunk('https://example.com/a', 'Glow text in CapCut'), chunk('https://example.com/b', 'Glow text in VN')] } }] };
+  const out = chip.addReferenceLinks('answer', payload);
+  assert.ok(!out.includes('CapCut') && out.includes('Glow text in VN'));
+  chip.conversationHistory = [{ role: 'user', content: 'find that capcut tutorial' }];
+  assert.ok(chip.addReferenceLinks('answer', payload).includes('Glow text in CapCut'));
+  delete chip.conversationHistory;
+});
 
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
