@@ -387,6 +387,19 @@ check('R28 tutorials for unavailable apps are left out of the link list unless t
   assert.ok(chip.addReferenceLinks('answer', payload).includes('Glow text in CapCut'));
   delete chip.conversationHistory;
 });
+check('R29 asking how to use an unavailable app gets the availability note from the app itself', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(['isFailureReplyText', 'addAvailabilityNote'].map((n) => functionSource(app, n)).join('\n'), box);
+  const capcut = box.addAvailabilityNote('Step 1.', 'How do I add word by word text in CapCut?');
+  assert.ok(capcut.startsWith('CapCut isn\'t officially available in India.') && /VN or Canva/.test(capcut) && capcut.endsWith('Step 1.'));
+  const tiktok = box.addAvailabilityNote('Step 1.', 'how to make a tik tok video');
+  assert.ok(tiktok.startsWith('TikTok isn\'t available in India.') && /Instagram Reels or YouTube Shorts/.test(tiktok) && !/CapCut|VN/.test(tiktok));
+  assert.equal(box.addAvailabilityNote('CapCut is not available in India, so use VN.', 'how do I use capcut'), 'CapCut is not available in India, so use VN.');
+  for (const ask of ['how do I edit a reel', 'why did the government act on TikTok?', 'explain this passage: how TikTok changed media', 'I am outside India, how do I use CapCut?', 'how to use capcut ' + 'x'.repeat(320)]) assert.equal(box.addAvailabilityNote('Answer.', ask), 'Answer.', ask.slice(0, 40));
+  assert.equal(box.addAvailabilityNote('I could not finish that response.', 'how do I use capcut'), 'I could not finish that response.');
+  for (const call of ['addAvailabilityNote(regenerated, userMessage)', 'addAvailabilityNote(reply, text)', 'addAvailabilityNote(response, userMessage)', 'addAvailabilityNote(reply, question)']) assert.ok(app.includes(call), call);
+});
 
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
