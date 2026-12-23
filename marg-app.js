@@ -5205,14 +5205,11 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
 // The model still quotes KIRAN, which was merged into Tele-MANAS in 2024. Anyone
 // reading a helpline may be in danger, so the number is corrected in the app.
 function correctCrisisHelplines(reply) {
-  var dead = /1800[-\s]?(?:599|500)[-\s]?0019/;
+  var dead = /1800[-\s]?(?:599|500)[-\s]?0019/g;
   var text = String(reply || '');
-  if (!dead.test(text)) return reply;
-  var alreadyListed = /\b14416\b/.test(text);
-  return text.split('\n').filter(function(line) {
-    // A line that only offers the old number is dropped when the new one is already there.
-    return !(alreadyListed && dead.test(line) && !/\b(?:112|14416)\b/.test(line));
-  }).join('\n').replace(/\bKIRAN\b/g, 'Tele-MANAS').replace(new RegExp(dead.source, 'g'), '14416');
+  // Only the number is swapped. Removing lines or renaming entries broke lists
+  // where the name, number and details sit on separate lines.
+  return dead.test(text) ? text.replace(dead, '14416 (KIRAN is now part of Tele-MANAS)') : reply;
 }
 
 // Search results are not India-specific, so the model has to be told.
