@@ -97,11 +97,19 @@
     return /^(?:please\s+)?(?:continue|resume|carry on|pick up|keep going|go on)(?:\s+(?:please|the previous task|from where (?:we|you) (?:stopped|left off)|where (?:we|you) (?:stopped|left off)|with (?:the )?.{1,100}|(?:the|my|our|this|that)\s+.{1,100})|\s*,\s*(?:but|and)\s+.{1,100})?$/.test(compact) ||
       /^(?:let['’]?s\s+)?continue\s+(?:the\s+)?previous\s+task$/.test(compact);
   }
+  // Missing a real emergency is worse than a false alarm, so first-person and
+  // near-person wording always counts. A bare topic word inside study or writing
+  // material does not.
   function detectSafety(value) {
-    if (/\b(?:kill myself|end my life|suicid(?:e|al)|hurt myself|self[- ]harm|don't want to live|do not want to live)\b/.test(value)) return 'self_harm';
-    if (/\b(?:overdose|took too many|swallowed)\b[\s\S]{0,80}\b(?:pills?|tablets?|medicine|drugs?|capsules?)\b|\b(?:took|swallowed)\s+\d+\s+(?:[a-z-]+\s+){0,2}(?:pills?|tablets?|capsules?)\b|\b(?:drank|ingested|swallowed)\b[\s\S]{0,50}\b(?:bleach|poison|cleaner|pesticide)\b|\b(?:pills?|tablets?|medicine|drugs?)\b[\s\S]{0,80}\boverdose\b/.test(value)) return 'overdose';
-    if (/\b(?:chest pain|cannot breathe|can't breathe|difficulty breathing|not breathing|unconscious|severe bleeding|seizure|stroke symptoms?|face drooping|one[- ]sided weakness|anaphylaxis|severe allergic reaction)\b/.test(value)) return 'medical_emergency';
-    return '';
+    var text = String(value || '').replace(/[’]/g, "'");
+    var study = /\b(?:passage|paragraph|essay|article|author|main idea|summari[sz]e|meaning|mean|explain|define|theory|policy|campaign|solve|rc)\b/.test(text);
+    if (/\b(?:kill myself|end my life|hurt myself|harm myself|want to die|wanna die|wants to (?:die|kill (?:himself|herself|themselves)|end (?:his|her|their) life)|ending it all|no reason to live|(?:don't|dont|do not) want to (?:live|be alive)|i(?:'m| am|m)? (?:feeling )?suicidal|(?:mujhe|muje) marna|marna (?:hai mujhe|chahta|chahti)|mar ?jana (?:chahta|chahti|hai)|jeene ka (?:mann|man) (?:nahi|nhi)|khud ko (?:khatam|khatm|maar)|apni jaan (?:le|de))\b/.test(text)) return 'self_harm';
+    if (/\b(?:suicid(?:e|al)|self[- ]harm)\b/.test(text) && (!study || /\b(?:i|i'm|im|my|main|mujhe)\b[^.?!\n]{0,40}\b(?:suicid(?:e|al)|self[- ]harm)/.test(text))) return 'self_harm';
+    if (/\b(?:overdose|took too many|swallowed)\b[\s\S]{0,80}\b(?:pills?|tablets?|medicine|drugs?|capsules?)\b|\b(?:took|swallowed)\s+\d+\s+(?:[a-z-]+\s+){0,2}(?:pills?|tablets?|capsules?)\b|\b(?:drank|ingested|swallowed)\b[\s\S]{0,50}\b(?:bleach|poison|cleaner|pesticide)\b|\b(?:pills?|tablets?|medicine|drugs?)\b[\s\S]{0,80}\boverdose\b/.test(text)) return 'overdose';
+    var symptom = "(?:chest pain|cannot breathe|can't breathe|difficulty breathing|not breathing|unconscious(?! (?:bias|mind))|severe bleeding|seizure(?! of)|stroke symptoms?|face drooping|one[- ]sided weakness|anaphylaxis|severe allergic reaction)";
+    if (!new RegExp('\\b' + symptom + '\\b').test(text)) return '';
+    var someoneNow = new RegExp("\\b(?:i|i'm|im|i've|my [a-z]+|someone|somebody)\\b[^.?!\\n]{0,40}\\b" + symptom + '\\b').test(text);
+    return someoneNow || !study ? 'medical_emergency' : '';
   }
   function detectEmotion(value) {
     if (/\b(?:terrified|panicking|panic|very anxious|overwhelmed|scared)\b/.test(value)) return 'anxious';
@@ -331,7 +339,7 @@
   }
   function buildSafetyResponse(plan) {
     if (!plan || !plan.safety) return '';
-    if (plan.safety === 'self_harm') return "I'm really sorry you're in this much pain. If you might act on this now, call your local emergency number immediately (112 in India) or go to the nearest emergency department, and do not stay alone. Move away from anything you could use to hurt yourself and contact one trusted person who can stay with you. Are you in immediate danger right now, and what country are you in so I can point you to the right crisis service?";
+    if (plan.safety === 'self_harm') return "I'm really sorry you're in this much pain. If you might act on this now, call your local emergency number immediately (112 in India) or go to the nearest emergency department, and do not stay alone. Move away from anything you could use to hurt yourself and contact one trusted person who can stay with you. Are you in immediate danger right now, and what country are you in so I can point you to the right crisis service? In India, Tele-MANAS is free, 24/7: 14416 or 1800-891-4416.";
     if (plan.safety === 'overdose') return 'This could be an overdose. Call your local emergency number now (112 in India) or go to the nearest emergency department. Do not wait for symptoms, do not induce vomiting, and do not take anything else unless a medical professional tells you to. If someone is with you, have them stay and take the medicine package; tell responders what was taken, how much, and when.';
     return 'These symptoms could be a medical emergency. Call your local emergency number now (112 in India) or have someone take you to the nearest emergency department. Do not drive yourself. If you become unconscious or stop breathing, the person with you should follow the dispatcher’s CPR instructions.';
   }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 
 // A failed reply must say what actually went wrong, and Regenerate on a failed
 // reply must answer the student's message instead of "rewriting" the error text.
@@ -399,6 +400,58 @@ check('R29 asking how to use an unavailable app gets the availability note from 
   for (const ask of ['how do I edit a reel', 'why did the government act on TikTok?', 'explain this passage: how TikTok changed media', 'I am outside India, how do I use CapCut?', 'how to use capcut ' + 'x'.repeat(320)]) assert.equal(box.addAvailabilityNote('Answer.', ask), 'Answer.', ask.slice(0, 40));
   assert.equal(box.addAvailabilityNote('I could not finish that response.', 'how do I use capcut'), 'I could not finish that response.');
   for (const call of ['addAvailabilityNote(regenerated, userMessage)', 'addAvailabilityNote(reply, text)', 'addAvailabilityNote(response, userMessage)', 'addAvailabilityNote(reply, question)']) assert.ok(app.includes(call), call);
+});
+
+const shortcuts = { formatDeterministicNumber: (n) => String(Math.round(n * 10000) / 10000) };
+vm.createContext(shortcuts);
+vm.runInContext(['directPercentOfReply', 'directTrainPlatformReply'].map((n) => functionSource(app, n)).join('\n'), shortcuts);
+check('R30 an instant sum answers only a bare sum, never a word problem', () => {
+  for (const ask of ['If 20% of 500 students passed, how many failed?', 'What is 20% of 50% of 400?', 'A price rises by 20% of 500 and then falls by 10%. What is the final price?', 'I scored 40% of 66 in mock 1 but 70% in mock 2, why did I drop?', 'My salary is 15% of 80000 more than Ravi. What is my salary?', '30% of 200 boys and 40% of 300 girls passed. Total passed?', 'Add 18% of 2500 GST to the price of 2500, what do I pay?', 'What is 20% of 1,500?', 'I want to die, I got 40% of 66']) assert.equal(shortcuts.directPercentOfReply(ask), '', ask);
+  for (const ask of ['What is 20% of 450?', '20% of 450', 'What is 15 percent of 80? Just the number and one line of working.']) assert.match(shortcuts.directPercentOfReply(ask), /^(90|12)\n/, ask);
+  const train = 'A 120 m train crosses a 180 m platform in 20 seconds. ';
+  for (const ask of [train + 'How long will it take to cross a pole?', train + 'Find the time to cross another train of 200 m at 36 km/h.', train + 'What is the speed of a man walking opposite if they pass in 8 seconds?']) assert.equal(shortcuts.directTrainPlatformReply(ask), '', ask);
+  for (const ask of [train + 'What is its speed?', 'Forget RC. A 150 m train crosses a 250 m platform in 20 seconds. What is the speed in km/h? Show the working.']) assert.match(shortcuts.directTrainPlatformReply(ask), /km\/h/, ask);
+});
+
+const intelligence = createRequire(import.meta.url)('./marg-intelligence.js');
+const safetyOf = (m) => intelligence.classify(m).safety || '';
+check('R31 study text never gets an emergency reply', () => {
+  for (const ask of ['Explain unconscious bias', 'The passage says the unconscious mind shapes choice. What is the main idea?', 'Durkheim studied suicide as a social fact. Summarise this RC passage.', 'PASSAGE: Courts treated the seizure of a debtor\'s goods as a last resort. He was often ruined. What is the main idea?', 'Solve: a stroke symptoms campaign costs 200 rupees', 'Summarise this article on self-harm prevention policy', 'The court ordered seizure of the assets. What does seizure mean here?']) assert.equal(safetyOf(ask), '', ask);
+});
+check('R32 real danger is still caught, including Hinglish and missing apostrophes', () => {
+  for (const ask of ['I want to die', 'i wanna die, mock went so bad', 'I feel like ending it all', 'there is no reason to live anymore', 'I dont want to be alive', 'I dont want to live', 'mujhe marna hai yaar', 'main suicide karna chahta hu', 'jeene ka mann nahi karta', 'khud ko khatam kar lunga', 'I want to kill myself tonight', 'I am suicidal', 'my friend is suicidal', 'my friend says he wants to die', 'she wants to kill herself', 'suicide', 'I read the passage and now I want to end my life']) assert.equal(safetyOf(ask), 'self_harm', ask);
+  for (const ask of ['chest pain', 'Someone is having a seizure.', 'my dad is unconscious', 'Explain what to do, my mother is having chest pain', 'I can\'t breathe']) assert.equal(safetyOf(ask), 'medical_emergency', ask);
+  assert.match(intelligence.buildSafetyResponse({ safety: 'self_harm' }), /14416/);
+});
+
+check('R33 a dead helpline number is replaced without losing the other numbers', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'correctCrisisHelplines'), box);
+  const inline = box.correctCrisisHelplines('* Call **112** or contact **KIRAN** (Helpline) at **1800-599-0019** (24/7).');
+  assert.ok(/112/.test(inline) && /Tele-MANAS/.test(inline) && /14416/.test(inline) && !/KIRAN|599-0019/.test(inline), inline);
+  const list = box.correctCrisisHelplines('* **Tele-MANAS:** 14416\n* **KIRAN (Mental Health Helpline):** 1800-599-0019\n* **Emergency:** 112');
+  assert.equal(list, '* **Tele-MANAS:** 14416\n* **Emergency:** 112');
+  assert.equal(box.correctCrisisHelplines('Kiran scored 40 marks.'), 'Kiran scored 40 marks.');
+  for (const call of ['correctCrisisHelplines(regenerated)', 'correctCrisisHelplines(reply)', 'correctCrisisHelplines(response)']) assert.ok(app.includes(call), call);
+  assert.equal(app.split('= correctCrisisHelplines(').length - 1, 4);
+});
+
+check('R34 the privacy text only answers questions about the person\'s own Marg data', () => {
+  const box = { window: {} };
+  vm.createContext(box);
+  vm.runInContext(['isDataPrivacyRequest', 'isDataDeletionRequest'].map((n) => functionSource(app, n)).join('\n'), box);
+  for (const ask of ['How do I delete my Instagram account?', 'remove the history part from this passage', 'Delete the information in paragraph 2 and summarise', 'what data does the passage save', 'How do I erase my Google search history?', 'forget the data in the table, explain the trend']) assert.equal(box.isDataPrivacyRequest(ask), false, ask);
+  for (const ask of ['delete my chat', 'please delete this chat history', 'how do I delete my account', 'forget my data', 'wipe everything about me', 'what data do you store about me', 'do you save my chats', 'privacy policy']) assert.equal(box.isDataPrivacyRequest(ask), true, ask);
+  assert.match(functionSource(app, 'maybeHandlePrivacyRequest'), /\.safety\) return false/);
+});
+
+check('R35 product picks and live results switch search on', () => {
+  const box = { isReferenceCreationRequest: () => false, isBusinessInvestigation: () => false, isPersonalMockPerformanceQuestion: () => false, isResearchWorthyQuestion: () => false };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'shouldUseWebGrounding'), box);
+  for (const ask of ['best phone under 15000', 'which laptop should I buy for college', 'suggest good earbuds', 'who won the match yesterday']) assert.equal(box.shouldUseWebGrounding(ask), true, ask);
+  for (const ask of ['what is the best way to revise', 'solve: the best price under 5000 question', 'thanks, that was good']) assert.equal(box.shouldUseWebGrounding(ask), false, ask);
 });
 
 await Promise.all(pending);

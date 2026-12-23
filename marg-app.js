@@ -5202,6 +5202,19 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   return body;
 }
 
+// The model still quotes KIRAN, which was merged into Tele-MANAS in 2024. Anyone
+// reading a helpline may be in danger, so the number is corrected in the app.
+function correctCrisisHelplines(reply) {
+  var dead = /1800[-\s]?(?:599|500)[-\s]?0019/;
+  var text = String(reply || '');
+  if (!dead.test(text)) return reply;
+  var alreadyListed = /\b14416\b/.test(text);
+  return text.split('\n').filter(function(line) {
+    // A line that only offers the old number is dropped when the new one is already there.
+    return !(alreadyListed && dead.test(line) && !/\b(?:112|14416)\b/.test(line));
+  }).join('\n').replace(/\bKIRAN\b/g, 'Tele-MANAS').replace(new RegExp(dead.source, 'g'), '14416');
+}
+
 // Search results are not India-specific, so the model has to be told.
 function indiaAvailabilityRule() {
   return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.';
@@ -8181,6 +8194,8 @@ function shouldUseWebGrounding(message, diagnosis) {
   if (isReferenceCreationRequest(message, diagnosis)) return true;
   if (isBusinessInvestigation(message, diagnosis)) return true;
   var text = String(message || '').toLowerCase();
+  // Which product to buy, or who won, changes too often to answer from memory.
+  if (!/\b(?:solve|question|passage)\b/.test(text) && (/\bwho won\b/.test(text) || /\b(?:best|top|cheapest|good|recommend|suggest|which|buy)\b[^.?!\n]{0,60}\b(?:phones?|smartphones?|mobiles?|laptops?|tablets?|earbuds|earphones|headphones|smartwatch|tv|camera|monitor|printer|bike|scooter|car|fridge|washing machine)\b/.test(text))) return true;
   if (!text || diagnosis && diagnosis.hasImage && text.length < 12) return false;
   var intelligencePlan = diagnosis && diagnosis.margIntelligence;
   if (!intelligencePlan && typeof MargIntelligence !== 'undefined' && MargIntelligence && typeof MargIntelligence.classify === 'function') {
@@ -19697,6 +19712,7 @@ async function regenerateAssistantMessage(wrap) {
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
     if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : ''), payload);
     regenerated = addAvailabilityNote(regenerated, userMessage);
+    regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -20323,6 +20339,7 @@ function deliverAskMargQuestion() {
             : verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
           reply = appendGroundingSources(reply, data);
           reply = addAvailabilityNote(reply, question);
+          reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
           if (!isGuestMode) saveChatMessage('assistant', reply);
@@ -21583,7 +21600,10 @@ function completePendingExternalQuestionTurn() {
 }
 
 function isDataPrivacyRequest(message) {
-  return /\b(?:delete|erase|remove|wipe|forget)\b[\s\S]{0,35}\b(?:my\s+)?(?:data|account|profile|history|chats?|information|records?|memory|everything\s+(?:about|on)\s+me)\b|\b(?:what|which)\s+(?:data|information)\b[\s\S]{0,30}\b(?:store|save|retain|keep|collect)\b|\b(?:do|does)\s+(?:marg|you)\s+(?:store|save|retain|keep)\s+(?:my\s+)?(?:data|information|history|chats?)\b|\bprivacy\s+(?:request|question|policy)\b/i.test(String(message || ''));
+  // This reply replaces the answer, so it must be about the person's own data in Marg.
+  var text = String(message || '');
+  if (text.length > 200) return false;
+  return /\b(?:delete|erase|remove|wipe|forget)\b[^.?!\n]{0,20}\b(?:(?:all\s+)?(?:of\s+)?my\s+(?:data|account|chats?|chat history|history|information|records|memory|profile)\b|this\s+(?:chat|conversation)\b|everything\s+(?:about|on)\s+me\b)|\b(?:what|which)\s+(?:data|information)\b[^.?!\n]{0,20}\b(?:do you|does marg|you)\b[^.?!\n]{0,20}\b(?:store|save|retain|keep|collect|have)\b|\b(?:do|does)\s+(?:marg|you)\s+(?:store|save|retain|keep)\s+(?:my\s+)?(?:data|information|history|chats?)\b|\b(?:your|marg'?s?)\s+privacy\b|^\s*privacy\s+(?:request|question|policy)\b/i.test(text);
 }
 
 function isSimpleGreeting(message) {
@@ -26342,7 +26362,7 @@ function maybeLeadWithProgression() {
 
 
 function isDataDeletionRequest(message) {
-  return /\b(?:delete|erase|remove|wipe|forget)\b[\s\S]{0,35}\b(?:my\s+)?(?:data|account|profile|history|chats?|information|records?|memory|everything\s+(?:about|on)\s+me)\b/i.test(String(message || ''));
+  return /\b(?:delete|erase|remove|wipe|forget)\b/i.test(String(message || ''));
 }
 
 function buildPrivacyRequestReply(message) {
@@ -26354,6 +26374,8 @@ function buildPrivacyRequestReply(message) {
 
 function maybeHandlePrivacyRequest(message) {
   if (!isDataPrivacyRequest(message)) return false;
+  // Someone in danger is never answered with the data policy.
+  if (typeof MargIntelligence !== 'undefined' && MargIntelligence.classify(message, {}).safety) return false;
   var reply = buildPrivacyRequestReply(message);
   addMessage('marg', escapeChatHtml(reply).replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>'));
   conversationHistory.push({ role:'assistant', content:reply });
@@ -27252,9 +27274,9 @@ function maybeHandleStopSummary(message) {
 
 
 function directPercentOfReply(message) {
-  var text = String(message || '');
-  if (/\b(?:questions?|practice|passage)\b/i.test(text)) return '';
-  var match = text.match(/\b(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(\d+(?:\.\d+)?)\b/i);
+  // This reply skips the model, so the whole message has to be the bare sum.
+  // Any other wording (a story, a second step) goes to the model.
+  var match = String(message || '').match(/^\s*(?:(?:what(?:'s| is)|calculate|find)\s+)?(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(\d+(?:\.\d+)?)\s*[?.=]*\s*(?:just the number(?: and one line of working)?[.!]?)?\s*$/i);
   if (!match) return '';
   var percent = Number(match[1]);
   var base = Number(match[2]);
@@ -27266,7 +27288,8 @@ function directPercentOfReply(message) {
 
 function directTrainPlatformReply(message) {
   var text = String(message || '');
-  var match = text.match(/\b(\d+(?:\.\d+)?)\s*m\s+train\b[\s\S]{0,120}\b(\d+(?:\.\d+)?)\s*m\s+platform\b[\s\S]{0,80}\b(\d+(?:\.\d+)?)\s*seconds?\b/i);
+  // Only the plain "what is its speed" question; anything else asks for something this cannot work out.
+  var match = text.match(/^\s*(?:forget \w+\.\s*)?(?:a\s+)?(\d+(?:\.\d+)?)\s*m\s+train\s+(?:crosses|passes)\s+(?:a\s+)?(\d+(?:\.\d+)?)\s*m\s+platform\s+in\s+(\d+(?:\.\d+)?)\s*seconds?[.,]?\s*(?:what is|find)\s+(?:the|its)\s+speed(?: of the train)?(?:\s+in\s+km\/?h(?:r)?)?\s*[?.]*\s*(?:show the working[.!]?)?\s*$/i);
   if (!match) return '';
   var train = Number(match[1]);
   var platform = Number(match[2]);
@@ -28074,6 +28097,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
     reply = addAvailabilityNote(reply, text);
+    reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
       reply = await refillBookQuestionList(reply, mentorRequest, mentorTimeout);
       reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
@@ -32507,6 +32531,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
       response = addAvailabilityNote(response, userMessage);
+      response = correctCrisisHelplines(response);
 
       var cleanResponse = response
         .replace(/\[OPTIONS:[^\n]*\]/g, '').replace(/\[START_TEST:[^\]]*\]/g, '').replace(/\[PRACTICE_LOG:[^\]]*\]/g, '')
