@@ -5207,6 +5207,20 @@ function indiaAvailabilityRule() {
   return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.';
 }
 
+// The model does not reliably say this itself when the person names the app,
+// so the app writes the fact above the answer.
+function addAvailabilityNote(reply, message) {
+  var text = String(reply || ''), ask = String(message || '');
+  if (!text || ask.length > 300 || isFailureReplyText(text)) return reply;
+  if (!/\b(?:how|which|use|add|make|edit|create|download|install|template|tutorial|kaise|banau|banaye)\b/i.test(ask)) return reply;
+  if (/\b(?:passage|essay|mock|rc|question|outside india|not in india)\b/i.test(ask)) return reply;
+  if (/(?:not (?:officially )?available|unavailable|banned|blocked)[^.\n]{0,60}\bIndia\b|\bIndia\b[^.\n]{0,80}(?:ban|block|unavailable)/i.test(text)) return reply;
+  var notes = [];
+  if (/\bcap\s?cut\b/i.test(ask)) notes.push('CapCut isn\'t officially available in India. VN or Canva can do the same job.');
+  if (/\btik\s?tok\b/i.test(ask)) notes.push('TikTok isn\'t available in India. Instagram Reels or YouTube Shorts are the usual alternatives.');
+  return notes.length ? notes.join('\n') + '\n\n' + text : reply;
+}
+
 function buildMargFollowThroughPromptContract() {
   return '\n\nOPTIONAL FOLLOW-THROUGH CONTRACT: Normal chat remains the main experience. Never create a commitment for a quick answer, ordinary advice, or without the user approving it. When this turn concerns an ongoing objective and you have proposed one specific executable action with an expected result, you may offer to save it. If and only if that is genuinely useful, end your otherwise complete answer with exactly one hidden block: [MARG_FOLLOW_THROUGH]{"problem":"the concrete objective or problem","action":"one specific action","expectedResult":"the bounded expected result","measure":"an observable measure, or empty string"}[/MARG_FOLLOW_THROUGH]. Do not claim it is saved, do not set a date yourself, and do not include sensitive disclosures. The interface will ask for explicit approval and optional timing. Do not emit this block for factual questions, calculations, one-off creation, safety crises, or when the action is still ambiguous.';
 }
@@ -19682,6 +19696,7 @@ async function regenerateAssistantMessage(wrap) {
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
     if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : ''), payload);
+    regenerated = addAvailabilityNote(regenerated, userMessage);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
     MARG_GROUNDING_SOURCE_PATTERN.lastIndex = 0;
@@ -20307,6 +20322,7 @@ function deliverAskMargQuestion() {
             ? finalizeMentorSavedText(preventStructuredOutputLeak(reply), askMargTurn.analysis.diagnosis)
             : verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
           reply = appendGroundingSources(reply, data);
+          reply = addAvailabilityNote(reply, question);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
           if (!isGuestMode) saveChatMessage('assistant', reply);
@@ -28057,6 +28073,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = addReferenceLinks(guardUnverifiedLinks(reply, referenceSourceUrls(data), text), data, wantsAnotherResult(text) ? assistantRepliesSoFar() : '');
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
+    reply = addAvailabilityNote(reply, text);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
       reply = await refillBookQuestionList(reply, mentorRequest, mentorTimeout);
       reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
@@ -32489,6 +32506,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : '');
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
+      response = addAvailabilityNote(response, userMessage);
 
       var cleanResponse = response
         .replace(/\[OPTIONS:[^\n]*\]/g, '').replace(/\[START_TEST:[^\]]*\]/g, '').replace(/\[PRACTICE_LOG:[^\]]*\]/g, '')
