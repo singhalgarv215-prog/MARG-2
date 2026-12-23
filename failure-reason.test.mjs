@@ -429,9 +429,14 @@ check('R33 a dead helpline number is replaced without losing the other numbers',
   vm.createContext(box);
   vm.runInContext(functionSource(app, 'correctCrisisHelplines'), box);
   const inline = box.correctCrisisHelplines('* Call **112** or contact **KIRAN** (Helpline) at **1800-599-0019** (24/7).');
-  assert.ok(/112/.test(inline) && /Tele-MANAS/.test(inline) && /14416/.test(inline) && !/KIRAN|599-0019/.test(inline), inline);
-  const list = box.correctCrisisHelplines('* **Tele-MANAS:** 14416\n* **KIRAN (Mental Health Helpline):** 1800-599-0019\n* **Emergency:** 112');
-  assert.equal(list, '* **Tele-MANAS:** 14416\n* **Emergency:** 112');
+  assert.ok(/112/.test(inline) && /KIRAN/.test(inline) && /14416 \(KIRAN is now part of Tele-MANAS\)/.test(inline) && !/599-0019/.test(inline), inline);
+  // Every line and name stays, so an entry written over several lines never loses its number.
+  const entry = '* **KIRAN (Ministry of Social Justice)**\n* **Number:** `1800-599-0019`\n* **Details:** 13 languages.\n* **Tele-MANAS:** 14416';
+  const fixed = box.correctCrisisHelplines(entry);
+  assert.equal(fixed.split('\n').length, 4, fixed);
+  assert.match(fixed.split('\n')[0], /KIRAN/);
+  assert.match(fixed.split('\n')[1], /14416 \(KIRAN is now part of Tele-MANAS\)/);
+  assert.ok(!/599-0019/.test(fixed), fixed);
   assert.equal(box.correctCrisisHelplines('Kiran scored 40 marks.'), 'Kiran scored 40 marks.');
   for (const call of ['correctCrisisHelplines(regenerated)', 'correctCrisisHelplines(reply)', 'correctCrisisHelplines(response)']) assert.ok(app.includes(call), call);
   assert.equal(app.split('= correctCrisisHelplines(').length - 1, 4);
