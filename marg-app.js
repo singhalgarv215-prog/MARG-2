@@ -927,6 +927,7 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich .mentor-paragraph:last-child{margin-bottom:0}' +
     '.mentor-rich .mentor-list-item{display:flex;align-items:flex-start;gap:10px;margin:8px 0;padding-left:2px}' +
     '.mentor-rich .mentor-list-mark{color:var(--gold-light);flex:0 0 auto;min-width:18px}' +
+    '.mentor-rich .mentor-check{cursor:pointer;min-height:32px}.mentor-rich .mentor-check input{width:18px;height:18px;margin-top:3px;flex:0 0 auto;accent-color:var(--gold-light)}.mentor-rich .mentor-check input:checked+span{opacity:.55;text-decoration:line-through}' +
     '.mentor-rich strong{font-weight:650;color:var(--text)}' +
     '.mentor-rich em{color:var(--text-muted)}' +
     '.mentor-rich .mentor-code{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:12px 14px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
@@ -1619,7 +1620,10 @@ function renderMentorStructuredText(text) {
       blocks.push('<div class="mentor-heading">' + inline(heading[1]) + '</div>');
     } else if (bullet) {
       flushParagraph();
-      blocks.push('<div class="mentor-list-item"><span class="mentor-list-mark">•</span><span>' + inline(bullet[1]) + '</span></div>');
+      var task = bullet[1].match(/^\[( |x|X)\]\s+(.+)$/);
+      blocks.push(task
+        ? '<label class="mentor-list-item mentor-check"><input type="checkbox"' + (task[1] === ' ' ? '' : ' checked') + '><span>' + inline(task[2]) + '</span></label>'
+        : '<div class="mentor-list-item"><span class="mentor-list-mark">•</span><span>' + inline(bullet[1]) + '</span></div>');
     } else if (/^(?:\*\*)?\d{1,2}[.)](?:\*\*)?\s*$/.test(line)) {
       flushParagraph();
     } else if (numbered) {
@@ -5191,6 +5195,8 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
       ', then name the weakest assumption or blind spot and the next practical step. Ask at most one question, at the end, only if it would change the recommendation. Never invent a competitor, price or market number. Keep it as short and natural as the idea needs.';
   }
   body += indiaAvailabilityRule();
+  body += namedBlockedAppRule(message);
+  body += buildMargShowContract(diagnosis, plan);
   if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general'});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
@@ -5213,6 +5219,25 @@ function correctCrisisHelplines(reply) {
 }
 
 // Search results are not India-specific, so the model has to be told.
+function namedBlockedAppRule(message) {
+  var ask = String(message || '');
+  if (ask.length > 300 || /\b(?:passage|essay|mock|rc|question|outside india|not in india)\b/i.test(ask)) return '';
+  var app = /\bcap\s?cut\b/i.test(ask) ? 'CapCut' : /\btik\s?tok\b/i.test(ask) ? 'TikTok' : '';
+  if (!app) return '';
+  return '\nTHIS TURN NAMES ' + app.toUpperCase() + ', which is not available in India. Say that in one sentence, then give the steps in an app that is available. Do not give ' + app + ' steps.';
+}
+
+// What to show depends on the situation, so the model chooses; no wording list decides.
+function buildMargShowContract(diagnosis, plan) {
+  if (plan && plan.safety) return '';
+  if (diagnosis && (diagnosis.deliverableType || diagnosis.responseShape === 'study')) return '';
+  return '\n\nSHOW IT THE CLEAREST WAY. Judge from the situation, not because of any particular word, and use at most one of these when it makes the answer easier to act on than plain text:\n' +
+    '- Choosing between 2 to 4 options: [[MARG_CARDS]][{"title":"Option","body":"Who it suits and its catch"}][[/MARG_CARDS]], with your pick named in the first line.\n' +
+    '- Steps or things to gather that the person will work through: a checklist, one "- [ ] step" per line, which they can tick.\n' +
+    '- Otherwise plain sentences. A simple fact or a short chat reply never gets cards or a checklist.\n' +
+    'WHEN THEY ASK WHAT TO PICK, USE, BUY OR DO: the first line is the recommendation itself, with no lead-in. Then a short bold heading worded around their goal, such as **What decides whether this works for you:**, with at most three points, each about their own situation and able to change the decision. Cut background and general advice.';
+}
+
 function indiaAvailabilityRule() {
   return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.';
 }
@@ -7803,7 +7828,7 @@ function describeFailureReason(error) {
 }
 
 function isFailureReplyText(text) {
-  return /^s*I could(?: not|n[’'']t) (?:finish|open) (?:that|this) (?:response|reply|answer|exercise)/i.test(String(text || ''));
+  return /^\s*(?:I could(?: not|n[’'']t) (?:finish|open) (?:that|this) (?:response|reply|answer|exercise)|The answer service is busy right now|Marg[’']s answer service has a connection problem)/i.test(String(text || ''));
 }
 
 function appendFailureReason(reply, error) {
@@ -8000,6 +8025,9 @@ function isReferenceCreationRequest(message, diagnosis) {
   var hasImage = !!(diagnosis && diagnosis.hasImage);
   if (text.length < 6 && !hasImage) return false;
   if (diagnosis && (diagnosis.deliverableType || diagnosis.intent === 'answer_review')) return false;
+  // Asking for a file is a writing task, even when it is about reels or video. Treating it
+  // as something to recreate switched file making off.
+  if (!hasImage && /\b(?:make|create|generate|write|give|prepare|export|build|send|download|need|want)\b(?:(?!\babout\b)[^.?!\n]){0,60}\b(?:pdf|docx|word (?:file|document)|excel|xlsx|csv|spreadsheet|pptx?|powerpoint)\b(?!\s+(?:tricks?|tips?|tutorials?|course|formulas?))/i.test(text)) return false;
   if (/\b(?:solve|answer key|which option|mcq|passage|equation|calculate|homework|marks?|score|percentile|syllabus)\b/.test(text)) return false;
   var strong = /\b(?:reels?|shorts?|tiktok|youtube|yt|videos?|vlogs?|clips?|tutorials?|thumbnails?|websites?|web ?sites?|landing pages?|logos?|posters?|animations?|animated|aesthetic|motion graphics?|voice ?over|ads?|adverts?|commercials?|templates?)\b/.test(text);
   var weak = /\b(?:style|look|vibe|design|page|app|site|filter|effect|edit|song|track|quote|channel|link|post|carousel|meme|format|product)\b/.test(text);
@@ -8017,6 +8045,7 @@ function referenceIntentWorthAsking(message, diagnosis) {
   var text = String(message || '').trim().toLowerCase();
   if (diagnosis && (diagnosis.deliverableType || diagnosis.responseShape === 'study' || diagnosis.intent === 'answer_review' || diagnosis.intent === 'greeting')) return false;
   if (diagnosis && diagnosis.hasImage) return true;
+  if (/\b(?:make|create|generate|write|give|prepare|export|build|send|download|need|want)\b(?:(?!\babout\b)[^.?!\n]){0,60}\b(?:pdf|docx|word (?:file|document)|excel|xlsx|csv|spreadsheet|pptx?|powerpoint)\b(?!\s+(?:tricks?|tips?|tutorials?|course|formulas?))/i.test(text)) return false;
   if (text.length < 20 || text.length > 700) return false;
   return /\b(?:saw|seen|watch\w*|remember\w*|forgot\w*|recreate|replicate|copy|clone|similar|same|like\s+(?:this|that|the)|jais\w*|waisa|waisi|dekh\w*|yaad\w*|reel|video|clip|website|site|design|style|look|aesthetic|ad|tutorial|channel|song|quote|product|tool|app)\b/.test(text);
 }
@@ -8301,7 +8330,8 @@ function mergeGroundingPayloadsForContinuation(target, next) {
 }
 
 function renderGroundingSourcesForChat(text) {
-  var value = String(text || '');
+  // Only [MARG_CITE:1,2] is ever turned into a number; any other shape is noise.
+  var value = String(text || '').replace(/\[MARG_CITE:(?![\d,\s]+\])[^\]\n]*\]/g, '');
   if (typeof MargSources !== 'undefined' && MargSources) {
     var found = null;
     var body = value.replace(MARG_GROUNDING_SOURCE_PATTERN, function(_marker, encoded) {
