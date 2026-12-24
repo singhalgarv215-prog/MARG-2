@@ -509,5 +509,57 @@ check('R42 a checklist in a reply becomes tickable boxes', () => {
   assert.match(render, /mentor-check"><input type="checkbox"/);
 });
 
+const recallBox = () => {
+  const intelligence = createRequire(import.meta.url)('./marg-intelligence.js');
+  const box = { MargIntelligence: intelligence };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'margRecallEarlierChats'), box);
+  return box;
+};
+const past = [
+  { threadId:'a', role:'user', content:'Which free app should I use to edit my bakery reels?', createdAt:'2026-12-20T10:00:00Z' },
+  { threadId:'a', role:'assistant', content:'Use VN Editor. [[MARG_NEXT]]{"kind":"stop"}[[/MARG_NEXT]]' },
+  { threadId:'b', role:'user', content:'mujhe marna hai, bakery reels sab bekaar', createdAt:'2026-12-21T10:00:00Z' },
+  { threadId:'g', role:'user', content:'bakery reels plan for my goal', createdAt:'2026-12-22T10:00:00Z' },
+  { threadId:'now', role:'user', content:'bakery reels again', createdAt:'2026-12-24T10:00:00Z' }
+];
+const on = { useEnabled:true, excludedConversationIds:[], excludedGoalIds:[] };
+check('R43 an earlier chat on the same subject is recalled', () => {
+  const out = recallBox().margRecallEarlierChats('make captions for my bakery reels', past, 'now', on, { g:'goal1' });
+  assert.match(out, /BEGIN_UNTRUSTED_EARLIER_CHATS[\s\S]*Which free app[\s\S]*Use VN Editor[\s\S]*END_UNTRUSTED_EARLIER_CHATS/);
+  assert.doesNotMatch(out, /MARG_NEXT|marna|for my goal|bakery reels again/, 'no markers, distress messages, other goals or the open chat');
+});
+check('R44 memory off, unread settings or an excluded chat means nothing is recalled', () => {
+  const box = recallBox(), ask = 'make captions for my bakery reels';
+  for (const settings of [null, { useEnabled:false }, { useEnabled:true, excludedConversationIds:['now'] }]) assert.equal(box.margRecallEarlierChats(ask, past, 'now', settings, {}), '');
+  assert.doesNotMatch(box.margRecallEarlierChats(ask, past, 'now', { useEnabled:true, excludedConversationIds:['a'] }, { g:'goal1' }), /Which free app/);
+});
+check('R45 "what did we talk about" gets the recent questions, and a request carries the block', () => {
+  assert.match(recallBox().margRecallEarlierChats('what did we talk about before', past, 'now', on, {}), /Which free app/);
+  assert.match(app, /margRecallEarlierChats\(userText, margAllChatMessages, margActiveThreadId, margMemorySettings, margGoalScopes\)/);
+  assert.match(functionSource(app, 'margResetGoalState'), /margMemorySettings=null/);
+  assert.match(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /quote short parts of your earlier chats/);
+});
+check('R46 a plain request for a picture is not treated as something to recreate', () => {
+  const canvas = createRequire(import.meta.url)('./marg-canvas.js');
+  canvas.configure({ makePicture: () => {} });
+  const box = { window: { MargCanvas: canvas } };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'isReferenceCreationRequest'), box);
+  for (const ask of ['Create a picture of a chai stall poster', 'make me a poster for my chai stall', 'generate a logo for my bakery']) { assert.equal(box.isReferenceCreationRequest(ask, {}), false, ask); assert.match(canvas.promptContract(ask, {}), /IMAGE BRIEF/, ask); }
+  assert.equal(box.isReferenceCreationRequest('I saw a poster with gold glow text, how do I make it', {}), true);
+  canvas.configure({ makePicture: undefined });
+});
+check('R47 cards can be chosen, ticks are kept and a timer can be started', () => {
+  const box = { window: {}, escapeChatHtml: (v) => String(v).replace(/</g, '&lt;').replace(/"/g, '&quot;') };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'renderMentorTimerBlock') + functionSource(app, 'margTickKey'), box);
+  assert.match(box.renderMentorTimerBlock({ minutes:25, label:'One RC set' }), /data-marg-timer="1500"[\s\S]*Start 25 min/);
+  for (const bad of [{ minutes:0 }, { minutes:600 }, { minutes:'x' }, null]) assert.equal(box.renderMentorTimerBlock(bad), '');
+  assert.equal(box.margTickKey('Buy <b>flour</b>'), box.margTickKey('Buy <b>flour</b>'));
+  assert.match(functionSource(app, 'renderMentorCardsBlock'), /data-marg-choose/);
+  assert.match(functionSource(app, 'buildMargShowContract'), /MARG_TIMER/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

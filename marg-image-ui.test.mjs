@@ -250,7 +250,7 @@ for (const [status, body, code, re] of [[429, { code: 'image_daily_limit', reset
 // ---------- the app's own glue code, run for real with stand-ins for the page ----------
 {
   const appText = fs.readFileSync(new URL('./marg-app.js', import.meta.url), 'utf8');
-  const start = appText.indexOf('var MARG_IMAGES_ENABLED = false;'), end = appText.indexOf('function renderMentorStructuredText(text) {');
+  const start = appText.indexOf('var MARG_IMAGES_ENABLED = true;'), end = appText.indexOf('function renderMentorStructuredText(text) {');
   check(start > 0 && end > start, 'the picture glue code is found in the app');
   const glue = appText.slice(start, end);
   function app(opts) {
@@ -288,13 +288,13 @@ const imageSource = fs.readFileSync(new URL('./marg-image.js', import.meta.url),
 check(!/innerHTML|insertAdjacentHTML|document\.write/.test(imageSource), 'the picture maker never builds HTML from text');
 const appSource = fs.readFileSync(new URL('./marg-app.js', import.meta.url), 'utf8');
 { // the canvas is configured when the app starts, not only after the first reply is drawn
-  const s0 = appSource.indexOf('var MARG_IMAGES_ENABLED = false;'), e0 = appSource.indexOf('function renderMentorStructuredText(text) {');
-  const run = (flag) => { const g = appSource.slice(s0, e0).replace('var MARG_IMAGES_ENABLED = false;', 'var MARG_IMAGES_ENABLED = ' + flag + ';'); C.configure({ makePicture: undefined }); new Function('window', 'document', 'WORKER_URL', 'SUPABASE_TOKEN', 'getAcquisitionVisitorId', 'margAdultAccessGranted', 'margEnsureAdultWorkerAssertion', 'showMargAdultGate', g)({ MargImage: I, MargCanvas: C, fetch: async () => ({}) }, doc, 'https://w.test/', 't', () => 'v', true, async () => '', () => {}); return C.promptContract('make an image prompt for my study deck cover', { conversationId: 'conv-start-' + flag }); };
+  const s0 = appSource.indexOf('var MARG_IMAGES_ENABLED = true;'), e0 = appSource.indexOf('function renderMentorStructuredText(text) {');
+  const run = (flag) => { const g = appSource.slice(s0, e0).replace('var MARG_IMAGES_ENABLED = true;', 'var MARG_IMAGES_ENABLED = ' + flag + ';'); C.configure({ makePicture: undefined }); new Function('window', 'document', 'WORKER_URL', 'SUPABASE_TOKEN', 'getAcquisitionVisitorId', 'margAdultAccessGranted', 'margEnsureAdultWorkerAssertion', 'showMargAdultGate', g)({ MargImage: I, MargCanvas: C, fetch: async () => ({}) }, doc, 'https://w.test/', 't', () => 'v', true, async () => '', () => {}); return C.promptContract('make an image prompt for my study deck cover', { conversationId: 'conv-start-' + flag }); };
   check(/Make picture/.test(run('true')), 'switched on, the very first image request already tells the model about the button, before any reply is drawn');
   check(!/Make picture/.test(run('false')), 'switched off, it does not');
   C.configure({ makePicture: undefined });
 }
-check(/^var MARG_IMAGES_ENABLED = false;$/m.test(appSource), 'picture making ships switched OFF in the app');
+check(/^var MARG_IMAGES_ENABLED = true;$/m.test(appSource), 'picture making ships switched ON in the app');
 check(/makePicture:MARG_IMAGES_ENABLED \? margMakePicture : undefined/.test(appSource), 'the card buttons only exist when the app switch is on');
 check(/new URL\('image', WORKER_URL\)/.test(appSource), 'the app calls the Worker’s /image address');
 

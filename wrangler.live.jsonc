@@ -9,7 +9,10 @@
   "vars": {
     "MARG_ENVIRONMENT": "production",
     "MARG_LOCAL_DEVELOPMENT": "off",
-    "MARG_ALLOWED_ORIGINS": "https://trymarg.com,https://www.trymarg.com"
+    "MARG_ALLOWED_ORIGINS": "https://trymarg.com,https://www.trymarg.com",
+    "MARG_IMAGE_PROVIDER": "gemini",
+    "MARG_IMAGE_MODEL": "gemini-3.1-flash-lite-image",
+    "MARG_IMAGE_DAILY_GLOBAL": "50"
   },
   "ratelimits": [
     { "name": "MARG_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
