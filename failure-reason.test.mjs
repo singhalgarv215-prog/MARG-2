@@ -459,5 +459,55 @@ check('R35 product picks and live results switch search on', () => {
   for (const ask of ['what is the best way to revise', 'solve: the best price under 5000 question', 'thanks, that was good']) assert.equal(box.shouldUseWebGrounding(ask), false, ask);
 });
 
+check('R36 asking for a file is never treated as a reel to recreate', () => {
+  const box = { window: {} };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'isReferenceCreationRequest'), box);
+  for (const ask of ['Make me a one page PDF resume for a fresher video editor.', 'Give me a CSV content calendar for 7 days of reels for a bakery', 'export my youtube plan as an excel sheet']) assert.equal(box.isReferenceCreationRequest(ask, {}), false, ask);
+  for (const ask of ['I saw a reel where text slides in, how do I make it', 'how do I make a video about excel tricks look like this one']) assert.equal(box.isReferenceCreationRequest(ask, {}), true, ask);
+});
+check('R37 "give me a CSV" switches file making on', () => {
+  const canvas = createRequire(import.meta.url)('./marg-canvas.js');
+  for (const ask of ['Give me a CSV content calendar for 7 days', 'I need an excel sheet of my expenses', 'send me a pdf of this']) assert.match(canvas.promptContract(ask, {}), /MARG_FILE/, ask);
+  for (const ask of ['give me a plan for tomorrow', 'I need a checklist']) assert.doesNotMatch(canvas.promptContract(ask, {}), /MARG_FILE/, ask);
+});
+check('R38 a citation marker in the wrong shape is never shown', () => {
+  const box = { MARG_GROUNDING_SOURCE_PATTERN: /\[MARG_SOURCES:([^\]]+)\]/g };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'renderGroundingSourcesForChat'), box);
+  assert.equal(box.renderGroundingSourcesForChat('Arms must be distinct[MARG_CITE:1.3.9].'), 'Arms must be distinct.');
+  assert.equal(box.renderGroundingSourcesForChat('Fine[MARG_CITE:1,2].'), 'Fine[MARG_CITE:1,2].');
+});
+check('R39 every failed-reply message is recognised, so Retry answers instead of rewriting the error', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'isFailureReplyText'), box);
+  for (const text of [' I could not finish that response.', 'The answer service is busy right now. Your message is still in this chat.', 'Marg’s answer service has a connection problem right now.']) assert.equal(box.isFailureReplyText(text), true, text);
+  assert.equal(box.isFailureReplyText('The bus was busy right now.'), false);
+});
+check('R40 naming CapCut or TikTok asks for the steps in an app India has', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'namedBlockedAppRule'), box);
+  assert.match(box.namedBlockedAppRule('How do I add word by word text in CapCut?'), /Do not give CapCut steps/);
+  for (const ask of ['how do I edit a reel', 'I am outside India, how do I use CapCut?', 'explain this passage about TikTok']) assert.equal(box.namedBlockedAppRule(ask), '', ask);
+  assert.match(functionSource(app, 'buildMargGeneralTurnContext'), /body \+= namedBlockedAppRule\(message\);/);
+});
+check('R41 the model picks how to show an answer from the situation, answer first', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'buildMargShowContract'), box);
+  const rule = box.buildMargShowContract({}, {});
+  for (const part of [/MARG_CARDS/, /- \[ \]/, /first line is the recommendation/i, /What decides whether this works for you/, /not because of any particular word/i]) assert.match(rule, part);
+  assert.equal(box.buildMargShowContract({}, { safety: 'self_harm' }), '');
+  assert.equal(box.buildMargShowContract({ deliverableType: 'email' }, {}), '');
+  assert.equal(box.buildMargShowContract({ responseShape: 'study' }, {}), '');
+  assert.match(functionSource(app, 'buildMargGeneralTurnContext'), /body \+= buildMargShowContract\(diagnosis, plan\);/);
+});
+check('R42 a checklist in a reply becomes tickable boxes', () => {
+  const render = functionSource(app, 'renderMentorStructuredText');
+  assert.match(render, /mentor-check"><input type="checkbox"/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
