@@ -561,5 +561,78 @@ check('R47 cards can be chosen, ticks are kept and a timer can be started', () =
   assert.match(functionSource(app, 'buildMargShowContract'), /MARG_TIMER/);
 });
 
+check('R48 asking for a checklist or a plan by name still gets the interactive pieces', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'buildMargShowContract'), box);
+  for (const kind of ['structured-list', 'plan', 'lesson']) assert.match(box.buildMargShowContract({ deliverableType: kind, responseShape: kind }, {}), /- \[ \][\s\S]*MARG_TIMER/, kind);
+  for (const kind of ['email', 'code', 'document', 'summary', 'visual', 'presentation', 'spreadsheet']) assert.equal(box.buildMargShowContract({ deliverableType: kind }, {}), '', kind);
+});
+check('R49 a CSV pasted as text still becomes a downloadable file', () => {
+  const canvas = createRequire(import.meta.url)('./marg-canvas.js');
+  const rows = '"Idea","Hook","Length"\n1,"Before, then after",25 sec\n2,Pacing trick,20 sec';
+  const made = (reply, id) => canvas.prepareResponse(reply, { conversationId: id });
+  for (const [id, reply] of [['r49a', 'Here is your list.\n\n```csv\n' + rows + '\n```'], ['r49b', 'Here is the CSV with 2 ideas:\n\n```\n' + rows + '\n```\nNote: use VN.']]) {
+    const out = made(reply, id);
+    assert.equal(out.cards.length, 1, id);
+    assert.match(out.cards[0], /CSV/, id);
+    assert.match(out.visibleText, /Pacing trick/, 'the pasted rows stay readable');
+  }
+  for (const [id, reply] of [['r49c', 'Run this:\n\n```\nnpm install a, b\nnpm run build\n```'], ['r49d', 'CSV means comma separated values.\n\n```\nname,age\n```'], ['r49e', 'Reading a CSV:\n\n```python\nimport csv, sys\nrows = list(csv.reader(sys.stdin)), 1\n```']]) assert.equal(made(reply, id).cards.length, 0, id);
+  assert.match(canvas.promptContract('give me a csv of 5 ideas', {}), /"kind":"sheet"/);
+});
+
+check('R50 the general rules answer first and ask afterwards', () => {
+  const core = createRequire(import.meta.url)('./marg-intelligence.js').GENERAL_CORE;
+  assert.match(core, /ASKING THE PERSON: Give your best useful answer first/);
+  assert.match(core, /MENTOR JUDGEMENT[^\n]*Open with your honest take[^\n]*then ask the one question/);
+  assert.match(functionSource(app, 'buildMargGeneralTurnContext'), /answer first: give the best answer or recommendation you can/);
+});
+check('R51 any stuck problem gets a labelled read with a check, not only study', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'buildMargReadContract'), box);
+  const rule = box.buildMargReadContract({}, {});
+  for (const part of [/MARG_READ/, /Business or selling/, /Job or career/, /Learning or exams/, /Habits and time/, /Content and creators/, /Money/, /Tech or app/, /Anything else/, /a guess/i, /supported, rejected or inconclusive/, /one result is not proof/i, /never invent/i]) assert.match(rule, part);
+  assert.doesNotMatch(rule, /VARC|DILR|\bQA\b|\bCAT\b/);
+  for (const [diagnosis, plan] of [[{}, { safety: 'self_harm' }], [{}, { riskDomain: 'medical' }], [{ deliverableType: 'email' }, {}], [{ responseShape: 'study' }, {}], [{ referenceWorkflow: true }, {}]]) assert.equal(box.buildMargReadContract(diagnosis, plan), '');
+  assert.match(functionSource(app, 'buildMargGeneralTurnContext'), /body \+= buildMargReadContract\(diagnosis, plan\);/);
+});
+check('R52 a read shows as a guess with buttons that answer it', () => {
+  const box = { escapeChatHtml: (v) => String(v).replace(/</g, '&lt;').replace(/"/g, '&quot;') };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'renderMentorReadBlock') + functionSource(app, 'stripUnclosedMentorMarkers'), box);
+  const card = box.renderMentorReadBlock({ read: 'People leave when they see the price', because: 'You said they ask and vanish', check: 'Count your last 5 chats', options: ['After the price', 'Before it'] });
+  for (const part of [/a guess until we check/, /People leave when they see the price/, /Why I think so/, /Quick check/, /data-marg-say="About your read \(People leave when they see the price\): After the price"/, /Before it<\/button>/]) assert.match(card, part);
+  assert.match(box.renderMentorReadBlock({ read: 'x y', check: 'z' }), /That&#39;s it|That's it/);
+  assert.doesNotMatch(box.renderMentorReadBlock({ read: '<img onerror=1>', check: 'z' }), /<img/);
+  for (const bad of [null, {}, { read: 'only a read' }, { check: 'only a check' }]) assert.equal(box.renderMentorReadBlock(bad), '');
+  assert.equal(box.stripUnclosedMentorMarkers('Answer.\n[[MARG_READ]]{"read":"half').trim(), 'Answer.');
+  assert.match(functionSource(app, 'renderMentorStructuredText'), /MARG_READ/);
+  assert.match(app, /closest\('\[data-marg-choose\],\[data-marg-say\],\[data-marg-timer\]'\)/);
+});
+check('R53 sources invite a check and say what kind of page each one is', () => {
+  const sources = createRequire(import.meta.url)('./marg-sources.js');
+  const info = { queries: ['q'], supports: [{ text: 'a', sources: [1] }], sources: [
+    { title: 'incometax.gov.in', uri: 'https://incometax.gov.in/a' }, { title: 'iitb.ac.in', uri: 'https://iitb.ac.in/a' },
+    { title: 'someone.netlify.app', uri: 'https://someone.netlify.app/a' }, { title: 'example.com', uri: 'https://example.com/a' }] };
+  const box = sources.renderResearchBox(info);
+  assert.match(box, /Want to see why\?/);
+  assert.equal((box.match(/>Official</g) || []).length, 1);
+  assert.equal((box.match(/>College or university</g) || []).length, 1);
+  assert.equal((box.match(/>Personal or community page</g) || []).length, 1);
+  assert.doesNotMatch(sources.renderResearchBox({ queries: ['q'], sources: info.sources, supports: [] }), /Want to see why/);
+  assert.match(functionSource(app, 'buildMargGeneralTurnContext'), /prefer official or well-known pages/);
+});
+check('R54 research and big decisions have their own shape, and India applies only when it matters', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'buildMargShowContract') + functionSource(app, 'indiaAvailabilityRule'), box);
+  const shape = box.buildMargShowContract({}, {});
+  for (const part of [/RESEARCH[^\n]*findings first[^\n]*not sure/i, /BIG DECISION[^\n]*recommendation[^\n]*risk[^\n]*change/i, /SIMPLE FACT[^\n]*answer/i]) assert.match(shape, part);
+  const india = box.indiaAvailabilityRule();
+  for (const part of [/CapCut and TikTok/, /only when it changes the answer/, /rupees/, /budget, city, device/, /do not ask again/i]) assert.match(india, part);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

@@ -237,6 +237,14 @@
     return '';
   }
 
+  // Judged from the address alone, so it only says what kind of page it is, never whether it is right.
+  function pageKind(host){
+    if(/\.(?:gov|nic)\.in$|\.gov$/.test(host))return 'Official';
+    if(/\.(?:ac|edu)\.in$|\.edu$/.test(host))return 'College or university';
+    if(/(?:^|\.)(?:netlify\.app|vercel\.app|web\.app|github\.io|blogspot\.com|wordpress\.com|wixsite\.com|medium\.com|reddit\.com|quora\.com)$/.test(host))return 'Personal or community page';
+    return '';
+  }
+
   function renderCitations(html,info){
     var sources=info&&info.sources||[];
     return String(html==null?'':html).replace(CITE_PATTERN,function(_m,list){
@@ -257,9 +265,10 @@
       html+='<div class="marg-research-label">Searched for</div><div class="marg-research-queries">'+queries.map(function(q){return '<span class="marg-research-q">'+escapeHtml(q)+'</span>';}).join('')+'</div>';
     }
     if(sources.length){
+      if(info.supports&&info.supports.length)html+='<div class="marg-research-why">Want to see why? Tap a small number beside a point to open the page behind it.</div>';
       html+='<div class="marg-research-label">Read</div><ol class="marg-research-sources">'+sources.map(function(s,i){
-        var host=hostOf(s),showTitle=!host||s.title.toLowerCase()!==host;
-        return '<li><a class="marg-research-source" href="'+escapeHtml(s.uri)+'" target="_blank" rel="noopener noreferrer"><span class="marg-research-num">'+(i+1)+'</span><span class="marg-research-text">'+(host?'<span class="marg-research-site">'+escapeHtml(host)+'</span>':'')+(showTitle?'<span class="marg-research-title">'+escapeHtml(s.title)+'</span>':'')+'</span></a></li>';
+        var host=hostOf(s),showTitle=!host||s.title.toLowerCase()!==host,kind=pageKind(host);
+        return '<li><a class="marg-research-source" href="'+escapeHtml(s.uri)+'" target="_blank" rel="noopener noreferrer"><span class="marg-research-num">'+(i+1)+'</span><span class="marg-research-text">'+(host?'<span class="marg-research-site">'+escapeHtml(host)+'</span>':'')+(showTitle?'<span class="marg-research-title">'+escapeHtml(s.title)+'</span>':'')+(kind?'<span class="marg-research-kind">'+kind+'</span>':'')+'</span></a></li>';
       }).join('')+'</ol>';
     }
     return html+'</div></details>';
