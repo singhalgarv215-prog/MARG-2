@@ -927,6 +927,7 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich .mentor-paragraph:last-child{margin-bottom:0}' +
     '.mentor-rich .mentor-list-item{display:flex;align-items:flex-start;gap:10px;margin:8px 0;padding-left:2px}' +
     '.mentor-rich .mentor-list-mark{color:var(--gold-light);flex:0 0 auto;min-width:18px}' +
+    '.mentor-rich .marg-read{margin:12px 0;padding:14px;border:1px solid var(--gold-light);border-radius:12px}.mentor-rich .marg-read-label{font-size:12px;color:var(--gold-light);margin-bottom:6px}.mentor-rich .marg-read-text{font-weight:600}.mentor-rich .marg-read-line{margin-top:6px}.mentor-rich .marg-read-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.mentor-rich .marg-read-options button{min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--gold-light);background:transparent;color:var(--gold-light);cursor:pointer;font:inherit}' +
     '.mentor-rich .marg-card-choose,.mentor-rich .marg-timer button{margin-top:8px;min-height:36px;padding:6px 14px;border-radius:999px;border:1px solid var(--gold-light);background:transparent;color:var(--gold-light);cursor:pointer;font:inherit}.mentor-rich .marg-timer{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:10px 0}.mentor-rich .marg-timer button{margin-top:0}' +
     '.mentor-rich .mentor-check{cursor:pointer;min-height:32px}.mentor-rich .mentor-check input{width:18px;height:18px;margin-top:3px;flex:0 0 auto;accent-color:var(--gold-light)}.mentor-rich .mentor-check input:checked+span{opacity:.55;text-decoration:line-through}' +
     '.mentor-rich strong{font-weight:650;color:var(--text)}' +
@@ -958,6 +959,7 @@ function ensureMentorRichTextStyles() {
     '.marg-research-text{display:flex;flex-direction:column;min-width:0;gap:1px}' +
     '.marg-research-site{color:#f0ede6;font-size:14px;font-weight:600;overflow-wrap:anywhere}' +
     '.marg-research-title{color:#a39f97;font-size:13px;line-height:1.35;overflow-wrap:anywhere}' +
+    '.marg-research-why{font-size:13px;margin:8px 0;color:#d8c089}.marg-research-kind{display:inline-block;margin-top:3px;font-size:11px;color:#a39f97;border:1px solid currentColor;border-radius:999px;padding:1px 8px;align-self:flex-start}' +
     '.mentor-rich .mentor-quote{margin:8px 0 12px;padding:2px 0 2px 14px;border-left:3px solid rgba(201,168,76,.45);color:var(--text-muted)}' +
     '.mentor-equation{display:block;max-width:100%;min-width:0;overflow-x:auto;margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#141414;border:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}' +
     '.mentor-equation code{display:inline-block;white-space:nowrap;overflow-wrap:normal;word-break:normal;font:16px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#f0ede6}' +
@@ -1159,11 +1161,11 @@ function margReadTicks() {
 
 if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('click', function(event) {
-    var target = event.target && event.target.closest ? event.target.closest('[data-marg-choose],[data-marg-timer]') : null;
+    var target = event.target && event.target.closest ? event.target.closest('[data-marg-choose],[data-marg-say],[data-marg-timer]') : null;
     if (!target) return;
-    if (target.hasAttribute('data-marg-choose')) {
+    if (target.hasAttribute('data-marg-choose') || target.hasAttribute('data-marg-say')) {
       var input = document.getElementById('user-input');
-      if (input) { input.value = 'Go with: ' + target.getAttribute('data-marg-choose'); input.focus(); }
+      if (input) { input.value = target.getAttribute('data-marg-say') || 'Go with: ' + target.getAttribute('data-marg-choose'); input.focus(); }
       return;
     }
     if (target.margTimer) { clearInterval(target.margTimer); target.margTimer = null; target.textContent = 'Start ' + Math.round(target.getAttribute('data-marg-timer') / 60) + ' min'; return; }
@@ -1206,6 +1208,19 @@ function renderMentorCardsBlock(spec) {
       (card.title ? '<button type="button" class="marg-card-choose" data-marg-choose="' + escapeVisualText(card.title) + '">Go with this</button>' : '') +
       '</div>';
   }).join('') + '</div>';
+}
+
+function renderMentorReadBlock(spec) {
+  var read = String(spec && spec.read || '').trim().slice(0, 200), test = String(spec && spec.check || '').trim().slice(0, 240);
+  if (!read || !test) return '';
+  var because = String(spec.because || '').trim().slice(0, 240);
+  var options = (Array.isArray(spec.options) ? spec.options : []).map(function(item) { return String(item || '').trim().slice(0, 60); }).filter(Boolean).slice(0, 4);
+  if (options.length < 2) options = ['That\'s it', 'Partly', 'No, something else'];
+  return '<div class="marg-read"><div class="marg-read-label">My read \u00b7 a guess until we check</div><div class="marg-read-text">' + escapeChatHtml(read) + '</div>' +
+    (because ? '<div class="marg-read-line"><b>Why I think so:</b> ' + escapeChatHtml(because) + '</div>' : '') +
+    '<div class="marg-read-line"><b>Quick check:</b> ' + escapeChatHtml(test) + '</div><div class="marg-read-options">' +
+    options.map(function(option) { return '<button type="button" data-marg-say="' + escapeChatHtml('About your read (' + read + '): ' + option) + '">' + escapeChatHtml(option) + '</button>'; }).join('') +
+    '</div></div>';
 }
 
 function renderMentorAskNote(spec) {
@@ -1386,7 +1401,7 @@ function stripMentorDisplayControlTags(text) {
 
 function stripUnclosedMentorMarkers(text) {
   var value = String(text || '');
-  ['MORE', 'NEXT'].forEach(function(kind) {
+  ['MORE', 'NEXT', 'READ'].forEach(function(kind) {
     var openToken = '[[MARG_' + kind + ']]';
     var closeToken = '[[/MARG_' + kind + ']]';
     var cursor = 0;
@@ -1511,6 +1526,10 @@ function renderMentorStructuredText(text) {
   }).replace(/\[\[MARG_TIMER\]\]([\s\S]*?)\[\[\/MARG_TIMER\]\]/gi, function(_, json) {
     var rendered = '';
     try { rendered = renderMentorTimerBlock(JSON.parse(json.trim())); } catch(e) { rendered = ''; }
+    return hold(rendered);
+  }).replace(/\[\[MARG_READ\]\]([\s\S]*?)\[\[\/MARG_READ\]\]/gi, function(_, json) {
+    var rendered = '';
+    try { rendered = renderMentorReadBlock(JSON.parse(json.trim())); } catch(e) { rendered = ''; }
     return hold(rendered);
   }).replace(/\[\[MARG_CARDS\]\]([\s\S]*?)\[\[\/MARG_CARDS\]\]/gi, function(_, json) {
     var rendered = '';
@@ -5292,13 +5311,14 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   body += indiaAvailabilityRule();
   body += namedBlockedAppRule(message);
   body += buildMargShowContract(diagnosis, plan);
+  body += buildMargReadContract(diagnosis, plan);
   if (window.MargCanvas && !diagnosis.referenceWorkflow) body += window.MargCanvas.promptContract(message,{conversationId:typeof margActiveThreadId!=='undefined'?margActiveThreadId:'general'});
   // The proposal contract is useful only for an ongoing objective. Omitting
   // it from quick and one-off turns reduces prompt cost and prevents ordinary
   // assistance from being reframed as a commitment.
   if (plan && plan.ongoingObjective && plan.assistanceLevel !== 'Quick' && !plan.safety) body += buildMargFollowThroughPromptContract();
-  if (!plan || !plan.safety) body += '\n\nINTERACTIVE QUESTION FORMAT: To ask the person something, first write your short reply (what you understood and one honest observation), then end with exactly one tag: [[MARG_ASK]]{"field":"short_name","prompt":"the single question","why":"one short sentence on why you are asking","options":["specific option","specific option","specific option"]}[[/MARG_ASK]]. Give 2 to 5 concrete options built from what they told you, each under 8 words; never add an Other option, because they can always type their own answer. One question per reply. Do not repeat the question in plain text. Do not use this for greetings, quick facts, when a direct answer is enough, or on any turn that carries a REFERENCE-TO-WORKFLOW CONTRACT.';
-  if (extras.useWebGrounding) body += '\n\nLIVE WEB VERIFICATION IS ENABLED FOR THIS TURN. Ground current claims in retrieved evidence, distinguish source statements from inference, and say when evidence is incomplete or conflicting.';
+  if (!plan || !plan.safety) body += '\n\nINTERACTIVE QUESTION FORMAT: To ask the person something, answer first: give the best answer or recommendation you can on what they told you, saying what you assumed, then end with exactly one tag: [[MARG_ASK]]{"field":"short_name","prompt":"the single question","why":"one short sentence on why you are asking","options":["specific option","specific option","specific option"]}[[/MARG_ASK]]. Give 2 to 5 concrete options built from what they told you, each under 8 words; never add an Other option, because they can always type their own answer. One question per reply. Do not repeat the question in plain text. Do not use this for greetings, quick facts, when a direct answer is enough, or on any turn that carries a REFERENCE-TO-WORKFLOW CONTRACT.';
+  if (extras.useWebGrounding) body += '\n\nLIVE WEB VERIFICATION IS ENABLED FOR THIS TURN. Ground current claims in retrieved evidence, prefer official or well-known pages for prices, rules and numbers, say when a figure rests only on small or personal sites, distinguish source statements from inference, and say when evidence is incomplete or conflicting.';
   body += '\n\nCONTEXT SCOPE: The request history contains the current conversation. Use only relevant context supplied for this conversation and active goal. Never import another goal, another conversation or another account. A topic change releases irrelevant earlier context.';
   return body;
 }
@@ -5325,17 +5345,38 @@ function namedBlockedAppRule(message) {
 // What to show depends on the situation, so the model chooses; no wording list decides.
 function buildMargShowContract(diagnosis, plan) {
   if (plan && plan.safety) return '';
-  if (diagnosis && (diagnosis.deliverableType || diagnosis.responseShape === 'study')) return '';
+  // Text someone will copy elsewhere stays plain; a checklist, plan or lesson asked for by name still gets the pieces.
+  if (diagnosis && (/^(?:email|code|document|summary|visual|presentation|spreadsheet)$/.test(diagnosis.deliverableType || '') || diagnosis.responseShape === 'study')) return '';
   return '\n\nSHOW IT THE CLEAREST WAY. Judge from the situation, not because of any particular word, and use at most one of these when it makes the answer easier to act on than plain text:\n' +
     '- Choosing between 2 to 4 options: [[MARG_CARDS]][{"title":"Option","body":"Who it suits and its catch"}][[/MARG_CARDS]], with your pick named in the first line.\n' +
     '- Steps or things to gather that the person will work through: a checklist, one "- [ ] step" per line, which they can tick.\n' +
     '- A task to do against the clock: [[MARG_TIMER]]{"minutes":25,"label":"What to do"}[[/MARG_TIMER]] after the instruction.\n' +
     '- Otherwise plain sentences. A simple fact or a short chat reply never gets cards or a checklist.\n' +
+    'SHAPE BY TASK: SIMPLE FACT: the answer, then at most two lines of explanation. RESEARCH: the key findings first, each tied to where it came from, then what you are not sure about. BIG DECISION (money, career, moving, a long commitment): the recommendation, why it fits them, the main risk, and what would change your answer.\n' +
     'WHEN THEY ASK WHAT TO PICK, USE, BUY OR DO: the first line is the recommendation itself, with no lead-in. Then a short bold heading worded around their goal, such as **What decides whether this works for you:**, with at most three points, each about their own situation and able to change the decision. Cut background and general advice.';
 }
 
+// The mentor loop for any goal: say what seems to be going on, mark it as a guess, and test it.
+function buildMargReadContract(diagnosis, plan) {
+  if (plan && (plan.safety || /medic|health|legal/i.test(plan.riskDomain || ''))) return '';
+  if (diagnosis && (diagnosis.referenceWorkflow || diagnosis.responseShape === 'study' || /^(?:email|code|document|summary|visual|presentation|spreadsheet)$/.test(diagnosis.deliverableType || ''))) return '';
+  return '\n\nMY READ, for any problem in any part of life. Use it when the person says something is not working, they are stuck, or they keep failing at something; judge from the situation, not from particular words. Not for facts, things to create, a plain request to recommend, greetings, or health and legal symptoms.\n' +
+    'First give the useful answer. Then add at most one [[MARG_READ]]{"read":"what you think is going on, one sentence","because":"what in their own words points to it","check":"one quick thing to do, count or notice that would test it","options":["possible result","another result"]}[[/MARG_READ]] with 2 to 4 short results. Do not add [[MARG_ASK]] or cards in the same reply.\n' +
+    'Where to look, by kind of problem (places to check, never conclusions):\n' +
+    '- Business or selling: who it is for, the price, how customers find it, whether they come back. Check with real customers or past messages.\n' +
+    '- Job or career: the roles applied to, the profile or resume, the stage where it stops. Check by counting recent applications by stage.\n' +
+    '- Learning or exams: cannot understand, cannot recall, cannot apply, or runs out of time. Check with one small question of that kind.\n' +
+    '- Habits and time: what happens just before, a first step that is too big, the place. Check with a two-minute version today.\n' +
+    '- Content and creators: the first three seconds, who it is for, consistency, where it is shared. Check by comparing recent posts.\n' +
+    '- Money: what comes in, what goes out, the biggest leak. Check by listing the last week of spending.\n' +
+    '- Tech or app problems: whether it repeats, what changed, one thing to isolate. Check on another device or network.\n' +
+    '- Anything else: name the likeliest place it breaks and a check that tells it apart from the next likeliest.\n' +
+    'The read is a guess and must be said as one. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give one next step.';
+}
+
 function indiaAvailabilityRule() {
-  return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.';
+  return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.' +
+    '\n\nINDIA AND THIS PERSON: use India only when it changes the answer: rupees, Indian services, exams, rules, seasons and payment habits, and the city if they named one. Never force it into an answer that is the same everywhere. Use what they already told you about budget, city, device, experience and time before giving general advice, and do not ask again for it. Never present a price, rule or date as current unless it was retrieved this turn.';
 }
 
 // The model does not reliably say this itself when the person names the app,
@@ -25588,7 +25629,7 @@ function deriveYesNoOptions(reply, diagnosis) {
   // Remove non-visible controls and fenced examples before looking at the final prose sentence.
   var visible = source
     .replace(/```[\s\S]*?```/g, '')
-    .replace(/\[\[(?:MARG_NEXT|MARG_MORE|MARG_RESULT|MARG_CARDS|MARG_ASK|MARG_VISUAL)\]\][\s\S]*?\[\[\/(?:MARG_NEXT|MARG_MORE|MARG_RESULT|MARG_CARDS|MARG_ASK|MARG_VISUAL)\]\]/gi, '')
+    .replace(/\[\[(?:MARG_NEXT|MARG_MORE|MARG_RESULT|MARG_CARDS|MARG_ASK|MARG_VISUAL|MARG_READ|MARG_TIMER)\]\][\s\S]*?\[\[\/(?:MARG_NEXT|MARG_MORE|MARG_RESULT|MARG_CARDS|MARG_ASK|MARG_VISUAL|MARG_READ|MARG_TIMER)\]\]/gi, '')
     .replace(/\[(?:CONTEXT|START_TEST|PRACTICE_LOG|REMINDER_CONTEXT|HYPOTHESIS_VERDICT|MARG_SOURCES):[^\]]*\]/gi, '')
     .trim();
   if (!visible) return null;
