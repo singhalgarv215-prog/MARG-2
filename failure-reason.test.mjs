@@ -675,5 +675,53 @@ check('R57 a slow or failed app download says so and offers a retry', () => {
   assert.match(loader, /clearTimeout\(slowTimer\)/);
 });
 
+check('R58 changed India rules reach the model when the question is about them', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'indiaRuleChanges'), box);
+  const rule = box.indiaRuleChanges('Do I need FSSAI and GST to sell pickle from home?');
+  for (const part of [/1 April 2026/, /no expiry/, /1\.5 crore/, /annual fee/i, /enrolment number/, /1 October 2023/, /official/i]) assert.match(rule, part);
+  assert.equal(box.indiaRuleChanges('How do I learn guitar?'), '');
+  assert.match(functionSource(app, 'buildMargGeneralTurnContext'), /body \+= indiaRuleChanges\(message\);/);
+});
+check('R59 a lost person gets a first guess and a small try, not a menu', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'buildMargReadContract') + functionSource(app, 'buildMargShowContract'), box);
+  const rule = box.buildMargReadContract({}, {});
+  for (const part of [/do not know what to do/i, /this week/i, /never ask them to list/i, /no menu of standard paths/i]) assert.match(rule, part);
+  assert.match(box.buildMargShowContract({}, {}), /not for someone who is lost/i);
+  assert.match(app, /const suggestions = \['Help me find my direction'/);
+});
+check('R60 tapping an answer button fills the box and wakes the send button', () => {
+  const box = { Event: class { constructor(type, init) { this.type = type; this.bubbles = init && init.bubbles; } } };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'fillComposer'), box);
+  const events = [];
+  const input = { value: '', focus() {}, dispatchEvent(event) { events.push(event.type + ':' + event.bubbles + ':' + this.value); } };
+  box.fillComposer(input, 'Go with: A');
+  assert.deepEqual(events, ['input:true:Go with: A']);
+  assert.match(app, /if \(input\) fillComposer\(input, target\.getAttribute\('data-marg-say'\)/);
+});
+check('R61 the answer to a reported check always says one check is not proof', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'addReadEvidenceNote'), box);
+  const out = box.addReadEvidenceNote('The main reason is reminders.', 'About your read (no reminders): yes');
+  assert.match(out, /^The main reason is reminders\.\n\n.*not proof/);
+  assert.equal(box.addReadEvidenceNote('Done.', 'write a reply'), 'Done.');
+  assert.equal(box.addReadEvidenceNote('', 'About your read (x): y'), '');
+  assert.equal((app.match(/addReadEvidenceNote\((?:regenerated, userMessage|reply, text|response, userMessage|reply, question)\)/g) || []).length, 4);
+});
+check('R62 asking for a link to a talk does not offer video-making chips', () => {
+  const chips = (message) => JSON.parse(JSON.stringify(chip.referenceRefinementOptions(message, 'Links found by this search:\n- [A](https://a.com/x)')));
+  assert.deepEqual(chips('yaar ek video dekha tha, shayad TED talk tha. uska link do'), ['Not this one, show another']);
+  assert.deepEqual(chips('send me the link to that speech video'), ['Not this one, show another']);
+  assert.equal(chips('how do I edit my speech video').length, 3);
+});
+check('R63 links in an answer are readable on the dark screen', () => {
+  assert.match(app, /\.mentor-rich a:not\(\.marg-source-dot\)\{color:var\(--gold-light\)/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

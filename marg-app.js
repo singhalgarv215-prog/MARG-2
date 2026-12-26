@@ -924,6 +924,7 @@ function ensureMentorRichTextStyles() {
     '.mentor-rich .mentor-heading{font-weight:650;color:var(--text);font-size:1.08em;margin:14px 0 6px}' +
     '.mentor-rich .mentor-heading:first-child{margin-top:0}' +
     '.mentor-rich .mentor-paragraph{margin:0 0 12px}' +
+    '.mentor-rich a:not(.marg-source-dot){color:var(--gold-light);text-decoration:underline}' +
     '.mentor-rich .mentor-paragraph:last-child{margin-bottom:0}' +
     '.mentor-rich .mentor-list-item{display:flex;align-items:flex-start;gap:10px;margin:8px 0;padding-left:2px}' +
     '.mentor-rich .mentor-list-mark{color:var(--gold-light);flex:0 0 auto;min-width:18px}' +
@@ -1155,6 +1156,13 @@ function margTickKey(text) {
   return hash.toString(36);
 }
 function margTickStore() { return 'marg_ticks_' + (typeof currentUser !== 'undefined' && currentUser && currentUser.id || 'guest'); }
+// Setting a value by script fires no input event, which left the send button greyed out.
+function fillComposer(input, text) {
+  input.value = text;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+}
+
 function margReadTicks() {
   try { var saved = JSON.parse(localStorage.getItem(margTickStore()) || '[]'); return Array.isArray(saved) ? saved : []; } catch (_error) { return []; }
 }
@@ -1165,7 +1173,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     if (!target) return;
     if (target.hasAttribute('data-marg-choose') || target.hasAttribute('data-marg-say')) {
       var input = document.getElementById('user-input');
-      if (input) { input.value = target.getAttribute('data-marg-say') || 'Go with: ' + target.getAttribute('data-marg-choose'); input.focus(); }
+      if (input) fillComposer(input, target.getAttribute('data-marg-say') || 'Go with: ' + target.getAttribute('data-marg-choose'));
       return;
     }
     if (target.margTimer) { clearInterval(target.margTimer); target.margTimer = null; target.textContent = 'Start ' + Math.round(target.getAttribute('data-marg-timer') / 60) + ' min'; return; }
@@ -5309,6 +5317,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
       ', then name the weakest assumption or blind spot and the next practical step. Ask at most one question, at the end, only if it would change the recommendation. Never invent a competitor, price or market number. Keep it as short and natural as the idea needs.';
   }
   body += indiaAvailabilityRule();
+  body += indiaRuleChanges(message);
   body += namedBlockedAppRule(message);
   body += buildMargShowContract(diagnosis, plan);
   body += buildMargReadContract(diagnosis, plan);
@@ -5348,7 +5357,7 @@ function buildMargShowContract(diagnosis, plan) {
   // Text someone will copy elsewhere stays plain; a checklist, plan or lesson asked for by name still gets the pieces.
   if (diagnosis && (/^(?:email|code|document|summary|visual|presentation|spreadsheet)$/.test(diagnosis.deliverableType || '') || diagnosis.responseShape === 'study')) return '';
   return '\n\nSHOW IT THE CLEAREST WAY. Judge from the situation, not because of any particular word, and use at most one of these when it makes the answer easier to act on than plain text:\n' +
-    '- Choosing between 2 to 4 options: [[MARG_CARDS]][{"title":"Option","body":"Who it suits and its catch"}][[/MARG_CARDS]], with your pick named in the first line.\n' +
+    '- Choosing between 2 to 4 options (not for someone who is lost about what to do): [[MARG_CARDS]][{"title":"Option","body":"Who it suits and its catch"}][[/MARG_CARDS]], with your pick named in the first line.\n' +
     '- Steps or things to gather that the person will work through: a checklist, one "- [ ] step" per line, which they can tick.\n' +
     '- A task to do against the clock: [[MARG_TIMER]]{"minutes":25,"label":"What to do"}[[/MARG_TIMER]] after the instruction.\n' +
     '- Otherwise plain sentences. A simple fact or a short chat reply never gets cards or a checklist.\n' +
@@ -5371,7 +5380,14 @@ function buildMargReadContract(diagnosis, plan) {
     '- Money: what comes in, what goes out, the biggest leak. Check by listing the last week of spending.\n' +
     '- Tech or app problems: whether it repeats, what changed, one thing to isolate. Check on another device or network.\n' +
     '- Anything else: name the likeliest place it breaks and a check that tells it apart from the next likeliest.\n' +
-    'The read is a guess and must be said as one. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give one next step. Never write "confirms", "confirmed" or "proves" about a read.';
+    '- Direction in life: when they do not know what to do or feel lost, give no menu of standard paths. Make a first guess from anything they said about what they enjoy, avoid or are good at (if nothing, say so), and give one small thing to try this week whose result narrows it. Put it in MARG_READ. If they are still unsure, never ask them to list options; give the small thing to try.\n' +
+    'The read is a guess and must be said as one. Never call it the main reason. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give one next step. Never write "confirms", "confirmed" or "proves" about a read.';
+}
+
+function indiaRuleChanges(message) {
+  // Rules that changed and that the model, and many pages it finds, still get wrong. Checked 26 Dec 2026.
+  var updates = /\b(?:fssai|gst)\b/i.test(String(message || '')) ? '\n\nINDIA RULE CHANGES, newer than many pages: since 1 April 2026 a new FSSAI registration has no expiry date (do not offer 1 to 5 year terms; an annual fee is still payable) and basic registration covers turnover up to Rs 1.5 crore. Since 1 October 2023 someone selling goods within one state can sell through e-commerce platforms without GST registration by taking an enrolment number (needs PAN, no inter-state sales). Tell them to confirm on the official portal.' : '';
+  return updates;
 }
 
 function indiaAvailabilityRule() {
@@ -5399,6 +5415,12 @@ function buildMargFollowThroughPromptContract() {
 
 // The model still calls a guess "confirmed" after one reported check. Only the
 // verdict (the first paragraph) of a reply to that check is softened.
+function addReadEvidenceNote(reply, message) {
+  var text = String(reply || '');
+  if (!text || String(message || '').indexOf('About your read (') !== 0) return text;
+  return text + '\n\nThis rests on one check you reported, so it is a lead, not proof. If the fix changes nothing, look for another cause.';
+}
+
 function softenReadVerdict(reply, message) {
   if (String(message || '').indexOf('About your read (') !== 0) return reply;
   var parts = String(reply || '').split('\n\n');
@@ -8329,7 +8351,10 @@ var REFERENCE_REFINEMENT_LABELS = ['Free, no watermark', 'Phone only', REFERENCE
 
 function referenceRefinementOptions(userMessage, reply) {
   var options = [];
-  if (/\b(?:videos?|reels?|shorts?|clips?|edit\w*|animat\w*|thumbnails?|posters?|logos?|images?|websites?|landing pages?|designs?)\b/i.test(String(userMessage || '') + ' ' + String(reply || ''))) options.push('Free, no watermark', 'Phone only');
+  var ask = String(userMessage || '');
+  // Someone who only wants to watch a talk is not making a video.
+  var onlyWatching = /\b(?:talk|speech|interview|lecture|podcast)\b/i.test(ask) && !/\b(?:make|making|create|recreate|edit\w*|design|banan\w*|banau\w*)\b/i.test(ask);
+  if (!onlyWatching && /\b(?:videos?|reels?|shorts?|clips?|edit\w*|animat\w*|thumbnails?|posters?|logos?|images?|websites?|landing pages?|designs?)\b/i.test(ask + ' ' + String(reply || ''))) options.push('Free, no watermark', 'Phone only');
   if (/^Links found by this search:/m.test(String(reply || ''))) options.push(REFERENCE_ANOTHER_LABEL);
   return options;
 }
@@ -19900,6 +19925,7 @@ async function regenerateAssistantMessage(wrap) {
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
     if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : ''), payload);
     regenerated = softenReadVerdict(regenerated, userMessage);
+    regenerated = addReadEvidenceNote(regenerated, userMessage);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
@@ -20528,6 +20554,7 @@ function deliverAskMargQuestion() {
             : verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
           reply = appendGroundingSources(reply, data);
           reply = softenReadVerdict(reply, question);
+          reply = addReadEvidenceNote(reply, question);
           reply = addAvailabilityNote(reply, question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
@@ -26214,7 +26241,7 @@ function addSuggestionChips() {
   const chipsDiv = document.createElement('div');
   chipsDiv.style.marginLeft = '38px'; chipsDiv.className = 'fade-in';
   // Goal-neutral starters: no exam, section or mock-test names in shared chat.
-  const suggestions = ['Make my study plan', 'What should I work on next?', 'Explain something I am stuck on'];
+  const suggestions = ['Help me find my direction', 'Make my study plan', 'What should I work on next?', 'Explain something I am stuck on'];
   chipsDiv.innerHTML = '<div class="chips">' + suggestions.map(function(s) { return '<button class="chip" onclick="sendQuick(\'' + s + '\')">' + s + '</button>'; }).join('') + '</div>';
   container.appendChild(chipsDiv);
   container.scrollTop = container.scrollHeight;
@@ -28287,6 +28314,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
     reply = softenReadVerdict(reply, text);
+    reply = addReadEvidenceNote(reply, text);
     reply = addAvailabilityNote(reply, text);
     reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -32722,6 +32750,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
       response = softenReadVerdict(response, userMessage);
+      response = addReadEvidenceNote(response, userMessage);
       response = addAvailabilityNote(response, userMessage);
       response = correctCrisisHelplines(response);
 
