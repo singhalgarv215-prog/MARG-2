@@ -634,5 +634,46 @@ check('R54 research and big decisions have their own shape, and India applies on
   for (const part of [/CapCut and TikTok/, /only when it changes the answer/, /rupees/, /budget, city, device/, /do not ask again/i]) assert.match(india, part);
 });
 
+check('R55 a reported check result never becomes a confirmed diagnosis', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'softenReadVerdict') + functionSource(app, 'buildMargReadContract'), box);
+  const mine = 'About your read (buyers cannot see how to order): 0 to 1 reels mention it';
+  assert.equal(box.softenReadVerdict('This confirms the diagnosis.\n\nFix your bio.', mine), 'This supports the diagnosis.\n\nFix your bio.');
+  assert.equal(box.softenReadVerdict('That proves it. My read is confirmed.', mine), 'That supports it. My read is supported.');
+  assert.equal(box.softenReadVerdict('Supported.\n\nAsk buyers to reply once their order is confirmed.', mine), 'Supported.\n\nAsk buyers to reply once their order is confirmed.');
+  assert.equal(box.softenReadVerdict('This confirms your booking.', 'write a booking reply'), 'This confirms your booking.');
+  assert.match(box.buildMargReadContract({}, {}), /Never write "confirms"/);
+  assert.equal((app.match(/softenReadVerdict\((?:regenerated, userMessage|reply, text|response, userMessage|reply, question)\)/g) || []).length, 4);
+});
+check('R56 the sources box starts closed so the answer is first, with the invitation still visible', () => {
+  const sources = createRequire(import.meta.url)('./marg-sources.js');
+  const info = { queries: ['q'], supports: [{ text: 'a', sources: [1] }], sources: [{ title: 'example.com', uri: 'https://example.com/a' }] };
+  const box = sources.renderResearchBox(info);
+  assert.match(box, /^<details class="marg-research">/);
+  assert.match(box, /<\/details><div class="marg-research-why">Want to see why\?/);
+});
+check('R57 a slow or failed app download says so and offers a retry', () => {
+  const landing = fs.readFileSync(new URL('./landing-bootstrap.js', import.meta.url), 'utf8');
+  const made = [];
+  const element = () => ({ children: [], style: {}, appendChild(child) { this.children.push(child); }, setAttribute() {}, addEventListener(name, fn) { this[name] = fn; } });
+  const screen = element();
+  let reloads = 0;
+  const box = { document: { getElementById: (id) => made.find((node) => node.id === id) || null, createElement: () => { const node = element(); made.push(node); return node; } }, window: { location: { reload: () => { reloads += 1; } } } };
+  vm.createContext(box);
+  vm.runInContext(functionSource(landing, 'showLoadNotice'), box);
+  box.showLoadNotice(screen, 'Still loading.');
+  box.showLoadNotice(screen, 'Could not load.');
+  assert.equal(screen.children.length, 1, 'one notice, updated in place');
+  const [text, button] = screen.children[0].children;
+  assert.equal(text.textContent, 'Could not load.');
+  assert.equal(button.textContent, 'Retry');
+  button.click();
+  assert.equal(reloads, 1);
+  const loader = functionSource(landing, 'loadAuthenticatedApp');
+  assert.match(loader, /setTimeout\(function\(\) \{ showLoadNotice\(loading,[\s\S]*?\}, 12000\)/);
+  assert.match(loader, /clearTimeout\(slowTimer\)/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
