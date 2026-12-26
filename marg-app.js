@@ -5371,7 +5371,7 @@ function buildMargReadContract(diagnosis, plan) {
     '- Money: what comes in, what goes out, the biggest leak. Check by listing the last week of spending.\n' +
     '- Tech or app problems: whether it repeats, what changed, one thing to isolate. Check on another device or network.\n' +
     '- Anything else: name the likeliest place it breaks and a check that tells it apart from the next likeliest.\n' +
-    'The read is a guess and must be said as one. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give one next step.';
+    'The read is a guess and must be said as one. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give one next step. Never write "confirms", "confirmed" or "proves" about a read.';
 }
 
 function indiaAvailabilityRule() {
@@ -5395,6 +5395,15 @@ function addAvailabilityNote(reply, message) {
 
 function buildMargFollowThroughPromptContract() {
   return '\n\nOPTIONAL FOLLOW-THROUGH CONTRACT: Normal chat remains the main experience. Never create a commitment for a quick answer, ordinary advice, or without the user approving it. When this turn concerns an ongoing objective and you have proposed one specific executable action with an expected result, you may offer to save it. If and only if that is genuinely useful, end your otherwise complete answer with exactly one hidden block: [MARG_FOLLOW_THROUGH]{"problem":"the concrete objective or problem","action":"one specific action","expectedResult":"the bounded expected result","measure":"an observable measure, or empty string"}[/MARG_FOLLOW_THROUGH]. Do not claim it is saved, do not set a date yourself, and do not include sensitive disclosures. The interface will ask for explicit approval and optional timing. Do not emit this block for factual questions, calculations, one-off creation, safety crises, or when the action is still ambiguous.';
+}
+
+// The model still calls a guess "confirmed" after one reported check. Only the
+// verdict (the first paragraph) of a reply to that check is softened.
+function softenReadVerdict(reply, message) {
+  if (String(message || '').indexOf('About your read (') !== 0) return reply;
+  var parts = String(reply || '').split('\n\n');
+  parts[0] = parts[0].replace(/\bconfirms\b/gi, 'supports').replace(/\bproves\b/gi, 'supports').replace(/\b(?:confirmed|proven)\b/gi, 'supported');
+  return parts.join('\n\n');
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
@@ -19890,6 +19899,7 @@ async function regenerateAssistantMessage(wrap) {
     var regenerated = applyRegeneratedReplyGuard(preventStructuredOutputLeak(regeneratedSource), diagnosis);
     if (typeof MargSources !== 'undefined' && MargSources && typeof MargSources.finalizeReports === 'function') regenerated = MargSources.finalizeReports(regenerated, groundingInfoFromSavedMarkers(previousContent), { now:function(){ return new Date(); } });
     if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : ''), payload);
+    regenerated = softenReadVerdict(regenerated, userMessage);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
@@ -20517,6 +20527,7 @@ function deliverAskMargQuestion() {
             ? finalizeMentorSavedText(preventStructuredOutputLeak(reply), askMargTurn.analysis.diagnosis)
             : verifyMargFinalResponse(applyMargAdaptiveResponseGuard(prepareMargModelResponse(reply, question, askMargTurn.analysis.diagnosis), askMargTurn.analysis.diagnosis), question, askMargTurn.analysis.diagnosis,{verifiedCapabilities:askSources.length?['web_search']:[],sources:askSources});
           reply = appendGroundingSources(reply, data);
+          reply = softenReadVerdict(reply, question);
           reply = addAvailabilityNote(reply, question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
@@ -28275,6 +28286,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) reply = addReferenceLinks(guardUnverifiedLinks(reply, referenceSourceUrls(data), text), data, wantsAnotherResult(text) ? assistantRepliesSoFar() : '');
     reply = appendGroundingSources(reply, data);
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
+    reply = softenReadVerdict(reply, text);
     reply = addAvailabilityNote(reply, text);
     reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -32709,6 +32721,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       if (mentorAnalysis.diagnosis && mentorAnalysis.diagnosis.referenceWorkflow) response = addReferenceLinks(guardUnverifiedLinks(response, referenceSourceUrls(data), userMessage), data, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : '');
       response = appendGroundingSources(response, data);
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
+      response = softenReadVerdict(response, userMessage);
       response = addAvailabilityNote(response, userMessage);
       response = correctCrisisHelplines(response);
 

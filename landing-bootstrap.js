@@ -12,7 +12,7 @@
   var MARG_IS_STAGING = typeof window !== 'undefined' && !!window.MARG_ENV && window.MARG_ENV.name === 'staging';
   var SUPABASE_URL = MARG_IS_STAGING ? window.MARG_ENV.supabaseUrl : 'https://kduqtrumhveteyjkyltf.supabase.co';
   var SUPABASE_ANON_KEY = MARG_IS_STAGING ? window.MARG_ENV.anonKey : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYXNlIiwicmVmIjoia2R1cXRydW1odmV0ZXlqa3lsdGYiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc3OTE2NzQzMywiZXhwIjoyMDk0NzQzNDMzfQ.iUmZLf_GaeTyv2xD0VYY7sYEiTgavQVbITmc-KC6ZPo';
-  var APP_BUNDLE_URL = '/marg-app.js?v=20261224-ref16';
+  var APP_BUNDLE_URL = '/marg-app.js?v=20261226-ref17';
   var INTELLIGENCE_URL = '/marg-intelligence.js?v=20261224-answer1';
   var THREAD_CONTEXT_URL = '/marg-thread-context.js?v=20261129-context1';
   var MODEL_ROUTER_URL = '/marg-model-router.js?v=20261201-routing1';
@@ -754,6 +754,29 @@
     window.scrollTo(0, 0);
   }
 
+  // The app file is large. On a weak connection say that it is still coming,
+  // and give a way to try again instead of a silent loading screen.
+  function showLoadNotice(screen, message) {
+    if (!screen) return;
+    var notice = document.getElementById('marg-load-notice');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'marg-load-notice';
+      notice.setAttribute('role', 'status');
+      notice.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px;max-width:300px;padding:0 16px;text-align:center;font:400 14px/1.5 DM Sans,sans-serif;color:#d8d4cc;';
+      var text = document.createElement('div');
+      var retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry';
+      retry.style.cssText = 'min-height:44px;padding:10px 24px;border:1px solid rgba(201,168,76,.45);border-radius:10px;background:rgba(201,168,76,.1);color:#E8C96A;font:600 14px DM Sans,sans-serif;cursor:pointer;';
+      retry.addEventListener('click', function() { window.location.reload(); });
+      notice.appendChild(text);
+      notice.appendChild(retry);
+      screen.appendChild(notice);
+    }
+    notice.children[0].textContent = message;
+  }
+
   function loadAuthenticatedApp() {
     if (appLoadPromise) return appLoadPromise;
     appLoadPromise = new Promise(function(resolve, reject) {
@@ -761,6 +784,7 @@
       var landing = document.getElementById('landing-page');
       if (loading) loading.style.display = 'flex';
       if (landing) landing.style.display = 'none';
+      var slowTimer = setTimeout(function() { showLoadNotice(loading, 'Still loading. Your connection looks slow.'); }, 12000);
       function loadScript(src, asynchronous) {
         return new Promise(function(resolveScript, rejectScript) {
           var script = document.createElement('script');
@@ -799,8 +823,12 @@
           reject(new Error('Authenticated app did not expose its initializer'));
           return;
         }
+        clearTimeout(slowTimer);
+        var notice = document.getElementById('marg-load-notice');
+        if (notice && notice.remove) notice.remove();
         return Promise.resolve(window.__MARG_AUTH_APP_INIT__());
       }).then(resolve, function(error) {
+        clearTimeout(slowTimer);
         if (loading) loading.style.display = 'none';
         if (landing) landing.style.display = 'flex';
         setEntryStatus('Marg could not finish loading. Check your connection and try again.', 'error');

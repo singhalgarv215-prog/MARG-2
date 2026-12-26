@@ -260,18 +260,19 @@
     var queries=info&&info.queries||[],sources=info&&info.sources||[];
     if(!queries.length&&!sources.length)return '';
     var summary='Searched the web'+(sources.length?' · '+sources.length+' source'+(sources.length===1?'':'s'):'');
-    var html='<details class="marg-research" open><summary><span class="marg-research-icon" aria-hidden="true">⌕</span>'+escapeHtml(summary)+'</summary><div class="marg-research-body">';
+    var html='<details class="marg-research"><summary><span class="marg-research-icon" aria-hidden="true">⌕</span>'+escapeHtml(summary)+'</summary><div class="marg-research-body">';
     if(queries.length){
       html+='<div class="marg-research-label">Searched for</div><div class="marg-research-queries">'+queries.map(function(q){return '<span class="marg-research-q">'+escapeHtml(q)+'</span>';}).join('')+'</div>';
     }
     if(sources.length){
-      if(info.supports&&info.supports.length)html+='<div class="marg-research-why">Want to see why? Tap a small number beside a point to open the page behind it.</div>';
       html+='<div class="marg-research-label">Read</div><ol class="marg-research-sources">'+sources.map(function(s,i){
         var host=hostOf(s),showTitle=!host||s.title.toLowerCase()!==host,kind=pageKind(host);
         return '<li><a class="marg-research-source" href="'+escapeHtml(s.uri)+'" target="_blank" rel="noopener noreferrer"><span class="marg-research-num">'+(i+1)+'</span><span class="marg-research-text">'+(host?'<span class="marg-research-site">'+escapeHtml(host)+'</span>':'')+(showTitle?'<span class="marg-research-title">'+escapeHtml(s.title)+'</span>':'')+(kind?'<span class="marg-research-kind">'+kind+'</span>':'')+'</span></a></li>';
       }).join('')+'</ol>';
     }
-    return html+'</div></details>';
+    html+='</div></details>';
+    if(sources.length&&info.supports&&info.supports.length)html+='<div class="marg-research-why">Want to see why? Tap a small number beside a point to open the page behind it.</div>';
+    return html;
   }
 
   var api={parse:parse,annotate:annotate,encodeMarker:encodeMarker,decodeMarker:decodeMarker,mergeInfos:mergeInfos,mergePayloads:mergePayloads,supportIdsFor:supportIdsFor,supportMatchesFor:supportMatchesFor,normaliseReport:normaliseReport,finalizeReports:finalizeReports,renderCitations:renderCitations,renderResearchBox:renderResearchBox,hostOf:hostOf};
