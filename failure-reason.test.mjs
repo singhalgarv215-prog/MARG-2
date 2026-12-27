@@ -723,5 +723,31 @@ check('R63 links in an answer are readable on the dark screen', () => {
   assert.match(app, /\.mentor-rich a:not\(\.marg-source-dot\)\{color:var\(--gold-light\)/);
 });
 
+check('R64 a reply with a read does not also push a menu of option cards', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'dropCardsBesideRead'), box);
+  const cards = '[[MARG_CARDS]][{"title":"Path 1","body":"a"},{"title":"Path 2","body":"b"}][[/MARG_CARDS]]';
+  const read = '[[MARG_READ]]{"read":"r","check":"c"}[[/MARG_READ]]';
+  assert.equal(box.dropCardsBesideRead('Test one thing.\n\nHere are four realistic paths you can test right now:\n' + cards + '\n\n' + read), 'Test one thing.\n\n' + read);
+  assert.equal(box.dropCardsBesideRead('Pick the first.\n' + cards), 'Pick the first.\n' + cards);
+  assert.equal((app.match(/dropCardsBesideRead\((?:regenerated|reply|response)\);/g) || []).length, 4);
+});
+check('R65 a reported check never "proves" anything, in any paragraph', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'softenReadVerdict'), box);
+  const mine = 'About your read (paralysis): Action gave clarity';
+  assert.equal(box.softenReadVerdict('Supported.\n\nFinishing one concrete task proved that you do not need clarity.', mine), 'Supported.\n\nFinishing one concrete task suggests that you do not need clarity.');
+  assert.equal(box.softenReadVerdict('Supported.\n\nOnce they have confirmed that order, pack it.', mine), 'Supported.\n\nOnce they have confirmed that order, pack it.');
+});
+check('R66 asking for a link to watch something offers no video-making chips', () => {
+  const chips = (message) => JSON.parse(JSON.stringify(chip.referenceRefinementOptions(message, 'Links found by this search:\n- [A](https://a.com/x)')));
+  assert.deepEqual(chips('yaar ek video dekha tha, ek Indian aadmi sasta sanitary pad banane ki machine banata hai, shayad TED talk tha. uska link do'), ['Not this one, show another']);
+  assert.deepEqual(chips('woh video ka link do jisme aadmi ghar banata hai'), ['Not this one, show another']);
+  assert.equal(chips('yeh reel kaise banau, link do').length, 3);
+  assert.equal(chips('give me a link to make this video').length, 3);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
