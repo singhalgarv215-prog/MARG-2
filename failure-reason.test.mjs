@@ -879,5 +879,89 @@ check('R75 someone planning to sell food is told about FSSAI, once', () => {
   assert.equal((app.match(/= addFoodLicenceNote\(/g) || []).length, 4);
 });
 
+// Loads a function and everything top-level that it calls, so the real code runs.
+function loadWithCallees(box, name) {
+  const loaded = new Set();
+  const load = (n) => {
+    if (loaded.has(n)) return;
+    loaded.add(n);
+    const code = functionSource(app, n);
+    for (const [, callee] of code.matchAll(/\b([A-Za-z_]\w*)\b/g)) if (app.includes('\nfunction ' + callee + '(')) load(callee);
+    vm.runInContext(code, box);
+  };
+  load(name);
+}
+check('R76 the maths checker never turns a right answer into a wrong one', () => {
+  const box = {};
+  vm.createContext(box);
+  loadWithCallees(box, 'guardDeterministicArithmeticEqualities');
+  const fix = (text) => box.guardDeterministicArithmeticEqualities(text, '');
+  for (const right of ['Failed = 100% − 20% = 80%', 'Total = 50% + 50% = 100%', 'CP = 100% + 20% = 120%', 'Price = 100% − 25% = 75% of MRP', 'Ratio = 3 ÷ 4 = 75%', 'Speed = 150 ÷ 9 = 50 ÷ 3 m/s', '10% of 200 = 20']) assert.equal(fix(right), right);
+  assert.equal(fix('Total = 50% + 50% = 90%'), 'Total = 50% + 50% = 100%');
+  assert.equal(fix('Ratio = 3 ÷ 4 = 70%'), 'Ratio = 3 ÷ 4 = 75%');
+  assert.equal(fix('Sum = 12 + 13 = 26'), 'Sum = 12 + 13 = 25');
+});
+check('R77 a CV never carries contacts or sections the person did not give', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'guardInventedCvDetails'), box);
+  const h = (text) => ({ type: 'heading', level: 2, text });
+  const p = (text) => ({ type: 'paragraph', text });
+  const file = (blocks) => 'Here.\n\n[[MARG_FILE]]' + JSON.stringify({ format: 'pdf', title: 'Test Person CV', content: { kind: 'document', blocks } }) + '[[/MARG_FILE]]';
+  const blocksOf = (reply) => JSON.parse(reply.split('[[MARG_FILE]]')[1].split('[[/MARG_FILE]]')[0]).content.blocks.map((b) => b.text);
+  const made = file([p('Email: test.person@email.com | Phone: +91 98765 43210 | LinkedIn: linkedin.com/in/testperson'), h('EDUCATION'), p('B.Com 2025'), h('ACADEMIC PROJECTS & PRACTICAL TRAINING'), p('Prepared balance sheets with 100% accuracy.'), h('CERTIFICATIONS & ACHIEVEMENTS'), p('Certificate in Tally (2024)'), h('SKILLS'), p('Excel, Tally')]);
+  const user = (content) => [{ role: 'user', content }];
+  const out = box.guardInventedCvDetails(made, user('Make me a CV. B.Com 2025, Excel, Tally'));
+  assert.deepEqual(blocksOf(out), ['Email: [Your email] | Phone: [Your phone] | LinkedIn: [Your LinkedIn]', 'EDUCATION', 'B.Com 2025', 'SKILLS', 'Excel, Tally']);
+  assert.match(out, /left out/i);
+  const given = user('CV please. test.person@email.com, +91 98765 43210, linkedin.com/in/testperson. I did a project and have a certificate.');
+  assert.equal(box.guardInventedCvDetails(made, given), made);
+  assert.equal(box.guardInventedCvDetails(made, [{ role: 'user', content: 'use my old cv', attachments: [{}] }]), made);
+  assert.equal(box.guardInventedCvDetails('No file here.', user('cv')), 'No file here.');
+  assert.equal((app.match(/= guardInventedCvDetails\(/g) || []).length, 4);
+});
+check('R78 a rejected request is tried once more before the person sees a failure', async () => {
+  const run = async (errors) => {
+    let calls = 0;
+    const box = { window: {}, WORKER_URL: 'w', setTimeout: (fn) => fn(), fetchWithTimeout: async () => { const e = errors[calls]; calls += 1; if (e) throw e; return { json: async () => 'ok' }; } };
+    vm.createContext(box);
+    vm.runInContext(functionSource(app, 'fetchMargModelJson'), box);
+    let out; try { out = await box.fetchMargModelJson({}, 1000); } catch (e) { out = e.code; }
+    return [out, calls];
+  };
+  const bad = () => Object.assign(new Error('x'), { code: 'FAILED_PRECONDITION' });
+  assert.deepEqual(await run([bad()]), ['ok', 2]);
+  assert.deepEqual(await run([bad(), bad()]), ['FAILED_PRECONDITION', 2]);
+  assert.deepEqual(await run([Object.assign(new Error('x'), { code: 'QUOTA_EXCEEDED' })]), ['QUOTA_EXCEEDED', 1]);
+});
+check('R79 naming CapCut or asking for a CV gets a firm instruction for that turn', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'turnSpecificGuidance'), box);
+  assert.match(box.turnSpecificGuidance('How do I add word by word text in CapCut?'), /Do not write any CapCut steps/);
+  assert.match(box.turnSpecificGuidance('Make me a one page CV as a PDF'), /only what they told you/);
+  assert.equal(box.turnSpecificGuidance('How do I cook rice?'), '');
+  assert.match(functionSource(app, 'buildMargAdaptiveTurnContext'), /turnSpecificGuidance\(message\)/);
+});
+check('R80 a reply with a read shows one set of choices, keeping the question', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'dropCardsBesideRead'), box);
+  const read = '[[MARG_READ]]{"read":"r","check":"c"}[[/MARG_READ]]';
+  const ask = '[[MARG_ASK]]{"field":"w","prompt":"Which work sounds least tiring?","options":["a","b"]}[[/MARG_ASK]]';
+  assert.equal(box.dropCardsBesideRead(read + '\n\n' + ask), read + '\n\nWhich work sounds least tiring?');
+  assert.equal(box.dropCardsBesideRead('Hi.\n\n' + ask), 'Hi.\n\n' + ask);
+});
+check('R81 starter suggestions leave once the person speaks', () => {
+  assert.match(functionSource(app, 'addSuggestionChips'), /marg-starters/);
+  assert.match(functionSource(app, 'addMessage'), /role === 'user'[^\n]*\.marg-starters/);
+});
+check('R82 asking what was said earlier does not repeat the licence line', () => {
+  const box = { isFailureReplyText: () => false };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'isOwnFoodBusiness') + functionSource(app, 'addFoodLicenceNote'), box);
+  assert.equal(box.addFoodLicenceNote('You said Pune.', 'What did I tell you earlier about a tiffin service?', []), 'You said Pune.');
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
