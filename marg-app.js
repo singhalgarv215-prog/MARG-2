@@ -5380,8 +5380,8 @@ function buildMargReadContract(diagnosis, plan) {
     '- Money: what comes in, what goes out, the biggest leak. Check by listing the last week of spending.\n' +
     '- Tech or app problems: whether it repeats, what changed, one thing to isolate. Check on another device or network.\n' +
     '- Anything else: name the likeliest place it breaks and a check that tells it apart from the next likeliest.\n' +
-    '- Direction in life: when they do not know what to do or feel lost, give no menu of standard paths. Make a first guess from anything they said about what they enjoy, avoid or are good at (if nothing, say so), and give one small thing to try this week whose result narrows it. Put it in MARG_READ. If they are still unsure, never ask them to list options; give the small thing to try.\n' +
-    'The read is a guess and must be said as one. Never call it the main reason. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give one next step. Never write "confirms", "confirmed" or "proves" about a read.';
+    '- Direction in life: when they do not know what to do or feel lost, give no menu of standard paths. Make a first guess from anything they said about what they enjoy, avoid or are good at (if nothing, say so), and give one small thing to try this week whose result narrows it. Put it in MARG_READ. After it, ask one short question about them (what they enjoy, how much time they have or what they need to earn): the one they have not told you that would most change your guess. If they are still unsure, never ask them to list options; give the small thing to try.\n' +
+    'The read is a guess and must be said as one. Never call it the main reason. Their own explanation is a clue, not proof. Never invent numbers or history. When they report the check, say whether the read is supported, rejected or inconclusive, that one result is not proof, and give the next step as a new [[MARG_READ]]. Never write "confirms", "confirmed" or "proves" about a read.';
 }
 
 function indiaRuleChanges(message) {
@@ -5391,8 +5391,25 @@ function indiaRuleChanges(message) {
 }
 
 function indiaAvailabilityRule() {
-  return '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.' +
+  return '\n\nIf they plan to sell something or start a business, name in one line the licence or registration needed before selling; if unsure, say what to confirm.' +
+    '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.' +
     '\n\nINDIA AND THIS PERSON: use India only when it changes the answer: rupees, Indian services, exams, rules, seasons and payment habits, and the city if they named one. Never force it into an answer that is the same everywhere. Use what they already told you about budget, city, device, experience and time before giving general advice, and do not ask again for it. Never present a price, rule or date as current unless it was retrieved this turn.';
+}
+
+function isOwnFoodBusiness(message) {
+  var text = String(message || '');
+  if (/\b(?:passage|essay|mock|rc|question)\b/i.test(text)) return false;
+  return /\b(?:tiffin|food|bakery|baking|cakes?|pickles?|achar|papad|snacks?|sweets|mithai|cloud kitchen|restaurant|catering|dhaba|canteen)\b/i.test(text) &&
+    /\b(?:tiffin (?:service|business)|cloud kitchen|catering|sell(?:ing)?|business|customers?|bech\w*)\b/i.test(text) &&
+    /\b(?:i|my|we|our|mujhe|main|mera|apna|hum)\b/i.test(text);
+}
+
+// Selling food without registration can hurt them, and the model leaves it out.
+function addFoodLicenceNote(reply, message, earlier) {
+  var text = String(reply || '');
+  if (!text || !isOwnFoodBusiness(message) || isFailureReplyText(text) || /fssai/i.test(text)) return reply;
+  if ((earlier || []).some(function(turn) { return turn.role === 'assistant' && /fssai/i.test(String(turn.content || '')); })) return reply;
+  return text + '\n\nBefore you sell any food, get FSSAI registration on the official FoSCoS portal. Basic registration covers turnover up to Rs 1.5 crore a year.';
 }
 
 // The model does not reliably say this itself when the person names the app,
@@ -5450,11 +5467,14 @@ async function retryBlockedDraft(draft, data, request, timeout, message, diagnos
     var sources = getGeminiGroundingSources(source);
     return window.MargResponseVerifier.verify({ draft:text, userMessage:message, verifiedCapabilities:sources.length ? ['web_search'] : [], sources:sources }).ok;
   }
-  if (passes(draft, data)) return kept;
+  // A reply to a check must carry the next thing to try.
+  function complete(text) { return String(message || '').indexOf('About your read (') !== 0 || text.indexOf('[[MARG_READ]]') !== -1; }
+  var usable = passes(draft, data);
+  if (usable && complete(draft)) return kept;
   try {
     var again = await fetchMargModelJson(request, timeout, { webGrounded:grounded });
     var text = await resolveStudyReply(again, request, timeout, { maxContinuationRounds:continuationRoundsFor(diagnosis) });
-    return text && passes(text, again) ? { text:text, data:again } : kept;
+    return text && passes(text, again) && (complete(text) || !usable) ? { text:text, data:again } : kept;
   } catch (error) { return kept; }
 }
 
@@ -5471,8 +5491,14 @@ function softenReadVerdict(reply, message) {
   return parts.join('\n\n').replace(/\b(task|result|check|test|experiment|this|that|it) (?:has )?(?:proves|proved|confirms|confirmed) that\b/gi, '$1 suggests that');
 }
 
+// Without this the reply to a check is a list, and the person is left there.
+function checkReportGuidance(message) {
+  if (String(message || '').indexOf('About your read (') !== 0) return '';
+  return '\n\nTHEY ARE REPORTING A CHECK. In one or two sentences say what this result tells you. Then give the next small thing to try, one step further than the last, as a new [[MARG_READ]] block with its own check and results. Never end with a tick-box list, a menu or "something else".';
+}
+
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -19973,6 +19999,7 @@ async function regenerateAssistantMessage(wrap) {
     regenerated = dropCardsBesideRead(regenerated);
     regenerated = foldPathsBesideRead(regenerated);
     regenerated = addAvailabilityNote(regenerated, userMessage);
+    regenerated = addFoodLicenceNote(regenerated, userMessage, conversationHistory.filter(function(turn) { return turn !== historyItem; }));
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
@@ -20604,6 +20631,7 @@ function deliverAskMargQuestion() {
           reply = dropCardsBesideRead(reply);
           reply = foldPathsBesideRead(reply);
           reply = addAvailabilityNote(reply, question);
+          reply = addFoodLicenceNote(reply, question, conversationHistory);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
@@ -28376,6 +28404,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = dropCardsBesideRead(reply);
     reply = foldPathsBesideRead(reply);
     reply = addAvailabilityNote(reply, text);
+    reply = addFoodLicenceNote(reply, text, conversationHistory);
     reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
       reply = await refillBookQuestionList(reply, mentorRequest, mentorTimeout);
@@ -32815,6 +32844,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = dropCardsBesideRead(response);
       response = foldPathsBesideRead(response);
       response = addAvailabilityNote(response, userMessage);
+      response = addFoodLicenceNote(response, userMessage, conversationHistory);
       response = correctCrisisHelplines(response);
 
       var cleanResponse = response

@@ -828,5 +828,56 @@ check('R72 a sentence that carries on after a title is not broken there', () => 
   assert.deepEqual(split('He said "Go." Then he left.'), ['He said "Go."', 'Then he left.']);
 });
 
+check('R73 a reported check asks for the next step, and a first guess asks one thing about them', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'checkReportGuidance') + functionSource(app, 'buildMargReadContract'), box);
+  const turn = box.checkReportGuidance('About your read (stuck): Task felt neutral but doable');
+  assert.match(turn, /next small thing to try/);
+  assert.match(turn, /\[\[MARG_READ\]\]/);
+  assert.match(turn, /tick-box/);
+  assert.equal(box.checkReportGuidance('I am stuck'), '');
+  assert.match(box.buildMargReadContract({}, {}), /ask one short question about them/);
+  assert.match(functionSource(app, 'buildMargAdaptiveTurnContext'), /checkReportGuidance\(message\)/);
+});
+check('R74 a reply to a check that gives no next thing to try is asked for once more', async () => {
+  const run = async (first, second) => {
+    let calls = 0;
+    const box = {
+      window: { MargResponseVerifier: createRequire(import.meta.url)('./marg-response-verifier.js') },
+      fetchMargModelJson: async () => { calls += 1; return { reply: second }; },
+      resolveStudyReply: async (data) => data.reply,
+      continuationRoundsFor: () => 1,
+      getGeminiGroundingSources: () => []
+    };
+    vm.createContext(box);
+    vm.runInContext(functionSource(app, 'retryBlockedDraft'), box);
+    const out = await box.retryBlockedDraft(first, { reply: first }, {}, 1000, 'About your read (stuck): Partly', {}, false);
+    return [out.text, calls];
+  };
+  const read = 'So far so good. [[MARG_READ]]{"read":"r","check":"c"}[[/MARG_READ]]';
+  assert.deepEqual(await run(read, 'unused'), [read, 0]);
+  assert.deepEqual(await run('- [ ] a list', read), [read, 1]);
+  assert.deepEqual(await run('- [ ] a list', 'another list'), ['- [ ] a list', 1]);
+  assert.deepEqual(await run('This is guaranteed to work.', 'A plain answer.'), ['A plain answer.', 1]);
+});
+check('R75 someone planning to sell food is told about FSSAI, once', () => {
+  const box = { isFailureReplyText: (text) => /could not finish/.test(text) };
+  vm.createContext(box);
+  vm.runInContext(['isOwnFoodBusiness', 'addFoodLicenceNote', 'indiaAvailabilityRule'].map((n) => functionSource(app, n)).join('\n'), box);
+  const ask = 'I want to start a tiffin service from my home in Pune. How do I get my first 10 customers?';
+  assert.match(box.addFoodLicenceNote('Start small.', ask, []), /^Start small\.\n\n.*FSSAI registration/);
+  assert.match(box.addFoodLicenceNote('Start small.', 'mujhe ghar se achar bechna hai', []), /FSSAI/);
+  assert.equal(box.addFoodLicenceNote('Get FSSAI first.', ask, []), 'Get FSSAI first.');
+  assert.equal(box.addFoodLicenceNote('Next.', ask, [{ role: 'assistant', content: 'FSSAI first.' }]), 'Next.');
+  assert.equal(box.addFoodLicenceNote('I could not finish that response.', ask, []), 'I could not finish that response.');
+  assert.match(app, /addFoodLicenceNote\(regenerated, userMessage, conversationHistory\.filter\(/);
+  for (const other of ['I want to start eating healthy food', 'How do I sell my old phone?', 'Explain this passage about my food business', 'How do food companies sell snacks?']) {
+    assert.equal(box.addFoodLicenceNote('Ok.', other, []), 'Ok.', other);
+  }
+  assert.match(box.indiaAvailabilityRule(), /licence or registration/);
+  assert.equal((app.match(/= addFoodLicenceNote\(/g) || []).length, 4);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
