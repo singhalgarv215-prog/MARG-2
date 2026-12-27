@@ -2021,7 +2021,8 @@ function repairInconsistentEqualityChains(text, corrections) {
       if (isReportedOrHypotheticalClaim(line, offset) || insideMarkupTag(line, offset)) return chain;
       // A result written as a fraction or ratio ("= 5/6", "= 3:5") is a pair of
       // numbers, not one value, so its first number is never compared alone.
-      if (/^\s*[\/:]\s*\d/.test(line.slice(offset + chain.length))) return chain;
+      // The same when the sum carries on ("= 50 ÷ 3") or the result is a percentage.
+      if (/^\s*(?:[\/:×÷*+^]\s*[\d(]|[-−–—]\s*\d|%)/.test(line.slice(offset + chain.length))) return chain;
       var parts = chain.split(/\s*=\s*/).map(function(part) { return part.trim(); }).filter(Boolean);
       if (parts.length < 2) return chain;
       var values = parts.map(deterministicExpressionValue);
@@ -2075,6 +2076,11 @@ function guardDeterministicArithmeticEqualities(text, studentText) {
     try { computed = evaluateDeterministicArithmetic(expression); } catch(e) { return match; }
     var shownNumber = Number(String(shown).replace(/(?:₹|Rs\.?)/gi, '').replace(/,/g, '').trim());
     if (computed === null || !Number.isFinite(shownNumber)) return match;
+    // "100% − 20% = 80%" works out to 0.8, which is 80%. Compare like with like.
+    if (/^\s*%/.test(trailing)) {
+      if (Math.abs(computed - shownNumber) <= 0.05 || Math.abs(computed * 100 - shownNumber) <= 0.05) return match;
+      if (expression.indexOf('%') !== -1 || Math.abs(computed) <= 1) computed = Math.round(computed * 1e10) / 1e8;
+    }
     var tolerance = Math.max(1e-9, Math.abs(computed) * 1e-8);
     var parts = deterministicNumberParts(computed);
     if (!parts) return match;
@@ -5398,7 +5404,7 @@ function indiaAvailabilityRule() {
 
 function isOwnFoodBusiness(message) {
   var text = String(message || '');
-  if (/\b(?:passage|essay|mock|rc|question)\b/i.test(text)) return false;
+  if (/\b(?:passage|essay|mock|rc|question)\b/i.test(text) || /\b(?:did i|i (?:told|said|asked)|earlier|remember)\b/i.test(text)) return false;
   return /\b(?:tiffin|food|bakery|baking|cakes?|pickles?|achar|papad|snacks?|sweets|mithai|cloud kitchen|restaurant|catering|dhaba|canteen)\b/i.test(text) &&
     /\b(?:tiffin (?:service|business)|cloud kitchen|catering|sell(?:ing)?|business|customers?|bech\w*)\b/i.test(text) &&
     /\b(?:i|my|we|our|mujhe|main|mera|apna|hum)\b/i.test(text);
@@ -5437,7 +5443,9 @@ function buildMargFollowThroughPromptContract() {
 function dropCardsBesideRead(reply) {
   var text = String(reply || '');
   if (text.indexOf('[[MARG_READ]]') === -1) return text;
-  return text.replace(/(?:^[^\n]*:\**[ \t]*\n+)?\[\[MARG_CARDS\]\][\s\S]*?\[\[\/MARG_CARDS\]\][ \t]*\n*/gm, '');
+  return text.replace(/(?:^[^\n]*:\**[ \t]*\n+)?\[\[MARG_CARDS\]\][\s\S]*?\[\[\/MARG_CARDS\]\][ \t]*\n*/gm, '')
+    // The read already has buttons, so a second question keeps only its words.
+    .replace(/\[\[MARG_ASK\]\]([\s\S]*?)\[\[\/MARG_ASK\]\]/g, function(match, json) { try { return String(JSON.parse(json.trim()).prompt || '').trim(); } catch (error) { return ''; } });
 }
 
 // Paths listed beside a read bury the one thing to try. They stay, folded.
@@ -5457,6 +5465,53 @@ function foldPathsBesideRead(reply) {
   var greeting = (others.match(/^(?:good (?:morning|afternoon|evening)|hi|hello|hey|namaste)\b[^\n]{0,40}(?:\n+|$)/i) || [''])[0];
   others = others.slice(greeting.length);
   return [greeting.trim(), read[0], others, '[[MARG_MORE]]label: Other paths\n' + lines.join('\n') + '\n[[/MARG_MORE]]'].filter(Boolean).join('\n\n');
+}
+
+// A CV goes to an employer, so it may hold only what the person gave.
+function guardInventedCvDetails(reply, history) {
+  var text = String(reply || '');
+  var said = (history || []).filter(function(turn) { return turn && turn.role === 'user'; }).map(function(turn) { return String(turn.content || ''); }).join('\n');
+  // Details may be inside an attached file that cannot be read here.
+  if (/images? attached/i.test(said) || (history || []).some(function(turn) { return turn && turn.attachments; })) return reply;
+  var digits = said.replace(/[\s-]/g, ''), changed = false;
+  var sections = [[/certif|achievement|award/i, /certif|achiev|award/i], [/project|training/i, /project|training/i], [/experience|internship|employment|work history/i, /experience|intern|\bwork(?:ed|ing)?\b|\bjob\b/i]];
+  function blank(value) {
+    function keep(found, label) { if (said.toLowerCase().indexOf(found.toLowerCase()) !== -1) return found; changed = true; return label; }
+    return String(value)
+      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, function(found) { return keep(found, '[Your email]'); })
+      .replace(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[\w\/-]+/gi, function(found) { return keep(found, '[Your LinkedIn]'); })
+      .replace(/\+?\d[\d\s-]{8,}\d/g, function(found) {
+        var number = found.replace(/\D/g, '');
+        if (number.length < 10 || digits.indexOf(number.slice(-10)) !== -1) return found;
+        changed = true; return '[Your phone]';
+      });
+  }
+  var out = text.replace(/\[\[MARG_FILE\]\]([\s\S]*?)\[\[\/MARG_FILE\]\]/g, function(match, json) {
+    var file;
+    try { file = JSON.parse(json.trim()); } catch (error) { return match; }
+    var name = (String(file.title || '') + ' ' + String(file.filename || '')).replace(/_/g, ' ');
+    var blocks = file.content && file.content.blocks;
+    if (!/\b(?:cv|resume|résumé|curriculum vitae|biodata)\b/i.test(name) || !Array.isArray(blocks)) return match;
+    var before = changed, skipping = 0, kept = [];
+    changed = false;
+    blocks.forEach(function(block) {
+      if (block.type === 'heading') {
+        var level = Number(block.level) || 2;
+        if (skipping && level > skipping) return;
+        skipping = sections.some(function(rule) { return rule[0].test(block.text) && !rule[1].test(said); }) ? level : 0;
+        if (skipping) { changed = true; return; }
+      } else if (skipping) return;
+      if (typeof block.text === 'string') block.text = blank(block.text);
+      if (Array.isArray(block.items)) block.items = block.items.map(function(item) { return typeof item === 'string' ? blank(item) : item; });
+      kept.push(block);
+    });
+    var touched = changed;
+    changed = before || touched;
+    if (!touched) return match;
+    file.content.blocks = kept;
+    return '[[MARG_FILE]]' + JSON.stringify(file) + '[[/MARG_FILE]]';
+  });
+  return changed ? out + '\n\nI left out contact details, projects or certificates you did not give me. Send me the real ones and I will add them.' : reply;
 }
 
 // The safety check can only refuse a draft. Ask once more before showing that.
@@ -5491,6 +5546,14 @@ function softenReadVerdict(reply, message) {
   return parts.join('\n\n').replace(/\b(task|result|check|test|experiment|this|that|it) (?:has )?(?:proves|proved|confirms|confirmed) that\b/gi, '$1 suggests that');
 }
 
+// The standing rules say this too, and the model still ignores them.
+function turnSpecificGuidance(message) {
+  var text = String(message || ''), notes = '';
+  if (/\bcap\s?cut\b/i.test(text) && !/outside india|not in india/i.test(text)) notes += '\n\nCAPCUT IS NOT AVAILABLE IN INDIA. Say so in one line, then give the steps for VN only. Do not write any CapCut steps.';
+  if (/\b(?:cv|resume|résumé|biodata)\b/i.test(text)) notes += '\n\nTHEY WANT A CV. Use only what they told you. Never invent an email, phone, address, project, certificate, achievement, employer, skill or percentage. Write blanks like [Your email], leave out sections you have nothing for, and end by asking for what is missing.';
+  return notes;
+}
+
 // Without this the reply to a check is a list, and the person is left there.
 function checkReportGuidance(message) {
   if (String(message || '').indexOf('About your read (') !== 0) return '';
@@ -5498,7 +5561,7 @@ function checkReportGuidance(message) {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return checkReportGuidance(message) + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + turnSpecificGuidance(message) + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -19998,6 +20061,7 @@ async function regenerateAssistantMessage(wrap) {
     regenerated = addReadEvidenceNote(regenerated, userMessage);
     regenerated = dropCardsBesideRead(regenerated);
     regenerated = foldPathsBesideRead(regenerated);
+    regenerated = guardInventedCvDetails(regenerated, conversationHistory);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = addFoodLicenceNote(regenerated, userMessage, conversationHistory.filter(function(turn) { return turn !== historyItem; }));
     regenerated = correctCrisisHelplines(regenerated);
@@ -20504,6 +20568,7 @@ function assistantBubbleAlreadyHasInlineChoices() {
 
 function addMessage(role, html, showAvatar) {
   ensureMessageExperienceStyles();
+  if (role === 'user' && document.querySelectorAll) document.querySelectorAll('#messages .marg-starters').forEach(function(el) { el.remove(); });
   if (showAvatar === undefined) showAvatar = true;
   if (role === 'marg' && typeof html === 'string') html = convertLatexToPlainText(stripInternalMentorTags(html));
   if(role==='marg'&&margPendingDecisionState&&margPendingDecisionState.shortcutRendered!==true&&window.MargDecisionEngine){var proseHadQuestion=window.MargDecisionEngine.proseEndsWithQuestion(html);html=String(html||'')+window.MargDecisionEngine.renderDecisionAnalysis(margPendingDecisionState.analysis,{recommended:margPendingDecisionState.pendingDirection||margPendingDecisionState.recommendedDirection})+window.MargDecisionEngine.renderDecisionSummary(margPendingDecisionState,{persists:!!currentUser&&!isGuestMode})+window.MargDecisionEngine.renderShortcuts();margPendingDecisionState.shortcutRendered=true;margPendingDecisionState.awaitingReply=!proseHadQuestion;}
@@ -20630,6 +20695,7 @@ function deliverAskMargQuestion() {
           reply = addReadEvidenceNote(reply, question);
           reply = dropCardsBesideRead(reply);
           reply = foldPathsBesideRead(reply);
+          reply = guardInventedCvDetails(reply, conversationHistory);
           reply = addAvailabilityNote(reply, question);
           reply = addFoodLicenceNote(reply, question, conversationHistory);
           reply = correctCrisisHelplines(reply);
@@ -26324,7 +26390,7 @@ function restoreConversation() {
 function addSuggestionChips() {
   const container = document.getElementById('messages');
   const chipsDiv = document.createElement('div');
-  chipsDiv.style.marginLeft = '38px'; chipsDiv.className = 'fade-in';
+  chipsDiv.style.marginLeft = '38px'; chipsDiv.className = 'fade-in marg-starters';
   // Goal-neutral starters: no exam, section or mock-test names in shared chat.
   const suggestions = ['Help me find my direction', 'Make my study plan', 'What should I work on next?', 'Explain something I am stuck on'];
   chipsDiv.innerHTML = '<div class="chips">' + suggestions.map(function(s) { return '<button class="chip" onclick="sendQuick(\'' + s + '\')">' + s + '</button>'; }).join('') + '</div>';
@@ -26410,15 +26476,23 @@ async function fetchMargModelJson(request, timeoutMs, options) {
   options = options || {};
   var init = { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(request) };
   if (options.telemetry) init.margTelemetry = options.telemetry;
-  if (options.webGrounded && window.MargLiveFeed && typeof window.MargLiveFeed.request === 'function') {
-    return window.MargLiveFeed.request(WORKER_URL, init, {
-      fetch:function(url, nextInit) { return fetchWithTimeout(url, nextInit, timeoutMs); },
-      onStatus:margLiveFeedStatus,
-      onReset:margLiveFeedReset
-    });
+  async function once() {
+    if (options.webGrounded && window.MargLiveFeed && typeof window.MargLiveFeed.request === 'function') {
+      return window.MargLiveFeed.request(WORKER_URL, init, {
+        fetch:function(url, nextInit) { return fetchWithTimeout(url, nextInit, timeoutMs); },
+        onStatus:margLiveFeedStatus,
+        onReset:margLiveFeedReset
+      });
+    }
+    var response = await fetchWithTimeout(WORKER_URL, init, timeoutMs);
+    return response.json();
   }
-  var response = await fetchWithTimeout(WORKER_URL, init, timeoutMs);
-  return response.json();
+  try { return await once(); } catch (error) {
+    // Google sometimes refuses a request this way and serves the next one.
+    if (!error || error.code !== 'FAILED_PRECONDITION') throw error;
+    await new Promise(function(resolve) { setTimeout(resolve, 1500); });
+    return once();
+  }
 }
 
 function showTyping(message, diagnosis, webGrounded) {
@@ -28403,6 +28477,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = addReadEvidenceNote(reply, text);
     reply = dropCardsBesideRead(reply);
     reply = foldPathsBesideRead(reply);
+    reply = guardInventedCvDetails(reply, conversationHistory);
     reply = addAvailabilityNote(reply, text);
     reply = addFoodLicenceNote(reply, text, conversationHistory);
     reply = correctCrisisHelplines(reply);
@@ -32843,6 +32918,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = addReadEvidenceNote(response, userMessage);
       response = dropCardsBesideRead(response);
       response = foldPathsBesideRead(response);
+      response = guardInventedCvDetails(response, conversationHistory);
       response = addAvailabilityNote(response, userMessage);
       response = addFoodLicenceNote(response, userMessage, conversationHistory);
       response = correctCrisisHelplines(response);
