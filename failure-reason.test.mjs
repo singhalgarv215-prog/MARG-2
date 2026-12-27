@@ -804,5 +804,29 @@ check('R70 with a read, a list of paths moves below it into a closed fold', () =
   assert.equal((app.match(/foldPathsBesideRead\((?:regenerated|reply|response)\);/g) || []).length, 4);
 });
 
+check('R71 a next step is never folded away as "other paths", and a greeting stays on top', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'foldPathsBesideRead'), box);
+  const read = '[[MARG_READ]]{"read":"r","check":"c"}[[/MARG_READ]]';
+  const next = 'Good evening.\n\nHere is what I recommend as your immediate next step:\n- [ ] Select one specific skill path to test for 14 days.\n- [ ] Complete a free project, whether or not it is your "life purpose".\n\n' + read;
+  assert.equal(box.foldPathsBesideRead(next), next);
+  const steps = 'Do this this week:\n1. Ask two seniors about their career\n2. Note your options\n\n' + read;
+  assert.equal(box.foldPathsBesideRead(steps), steps);
+  const bare = 'Think about it.\n1. One path is sales\n2. Another path is data\n\n' + read;
+  assert.equal(box.foldPathsBesideRead(bare), bare);
+  const greeted = 'Good evening.\n\nYou are not behind.\n\nHere are three options:\n1. Sales\n2. Data\n3. Finance\n\n' + read;
+  assert.equal(box.foldPathsBesideRead(greeted), 'Good evening.\n\n' + read + '\n\nYou are not behind.\n\n[[MARG_MORE]]label: Other paths\nHere are three options:\n1. Sales\n2. Data\n3. Finance\n[[/MARG_MORE]]');
+});
+check('R72 a sentence that carries on after a title is not broken there', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'splitCompleteMentorSentences'), box);
+  const split = (text) => JSON.parse(JSON.stringify(box.splitCompleteMentorSentences(text).sentences));
+  assert.deepEqual(split('Documentary *Period. End of Sentence.* bani thi. Dekho.'), ['Documentary *Period. End of Sentence.* bani thi.', 'Dekho.']);
+  assert.deepEqual(split('Talk "How I started a revolution!" (TED channel) par hai. Dekho.'), ['Talk "How I started a revolution!" (TED channel) par hai.', 'Dekho.']);
+  assert.deepEqual(split('He said "Go." Then he left.'), ['He said "Go."', 'Then he left.']);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

@@ -5433,9 +5433,13 @@ function foldPathsBesideRead(reply) {
   if (!list) return text;
   var lines = list[0].split('\n').filter(function(line) { return line.trim(); });
   var items = lines.filter(function(line) { return /^[ \t]*(?:\d+[.)]|[-•*])[ \t]/.test(line); });
-  if (items.length < 2 || list[0].indexOf('](') !== -1 || !/\b(?:paths?|options?|routes?|directions?|choices|careers?|roles|tracks|avenues)\b/i.test(list[0])) return text;
+  // Only a lead-in that offers several choices counts. A next step stays in view.
+  var intro = /^[ \t]*(?:\d+[.)]|[-•*])[ \t]/.test(lines[0] || '') ? '' : lines[0] || '';
+  if (items.length < 2 || list[0].indexOf('](') !== -1 || /\[[ x]?\]/i.test(list[0]) || /\b(?:next step|recommend|do this|today|this week)\b/i.test(intro) || !/\b(?:paths|options|routes|directions|choices|careers|roles|tracks|avenues)\b/i.test(intro)) return text;
   var others = rest.replace(list[0], '\n').replace(/\n{3,}/g, '\n\n').trim();
-  return [read[0], others, '[[MARG_MORE]]label: Other paths\n' + lines.join('\n') + '\n[[/MARG_MORE]]'].filter(Boolean).join('\n\n');
+  var greeting = (others.match(/^(?:good (?:morning|afternoon|evening)|hi|hello|hey|namaste)\b[^\n]{0,40}(?:\n+|$)/i) || [''])[0];
+  others = others.slice(greeting.length);
+  return [greeting.trim(), read[0], others, '[[MARG_MORE]]label: Other paths\n' + lines.join('\n') + '\n[[/MARG_MORE]]'].filter(Boolean).join('\n\n');
 }
 
 // The safety check can only refuse a draft. Ask once more before showing that.
@@ -24549,11 +24553,16 @@ function splitCompleteMentorSentences(text) {
       return held[Number(index)] || '';
     }).replace(/\u0001/g, '.').trim();
   }
+  var carried = '';
   while ((match = pattern.exec(value))) {
-    var sentence = restore(match[0]);
-    if (sentence) sentences.push(sentence);
     end = pattern.lastIndex;
+    // "...End of Sentence.* bani thi": the title ended, the sentence did not.
+    if (/[.!?]["”*_]+$/.test(match[0]) && /^\s+[a-z(]/.test(value.slice(end))) { carried += match[0]; continue; }
+    var sentence = restore(carried + match[0]);
+    carried = '';
+    if (sentence) sentences.push(sentence);
   }
+  end -= carried.length;
   return { sentences:sentences, remainder:restore(value.slice(end)) };
 }
 
