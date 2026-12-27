@@ -5415,6 +5415,14 @@ function buildMargFollowThroughPromptContract() {
 
 // The model still calls a guess "confirmed" after one reported check. Only the
 // verdict (the first paragraph) of a reply to that check is softened.
+// The model is told not to add option cards beside a read, and still does, which
+// puts a menu in front of the one thing to try.
+function dropCardsBesideRead(reply) {
+  var text = String(reply || '');
+  if (text.indexOf('[[MARG_READ]]') === -1) return text;
+  return text.replace(/(?:^[^\n]*:\**[ \t]*\n+)?\[\[MARG_CARDS\]\][\s\S]*?\[\[\/MARG_CARDS\]\][ \t]*\n*/gm, '');
+}
+
 function addReadEvidenceNote(reply, message) {
   var text = String(reply || '');
   if (!text || String(message || '').indexOf('About your read (') !== 0) return text;
@@ -5425,7 +5433,7 @@ function softenReadVerdict(reply, message) {
   if (String(message || '').indexOf('About your read (') !== 0) return reply;
   var parts = String(reply || '').split('\n\n');
   parts[0] = parts[0].replace(/\bconfirms\b/gi, 'supports').replace(/\bproves\b/gi, 'supports').replace(/\b(?:confirmed|proven)\b/gi, 'supported');
-  return parts.join('\n\n');
+  return parts.join('\n\n').replace(/\b(task|result|check|test|experiment|this|that|it) (?:has )?(?:proves|proved|confirms|confirmed) that\b/gi, '$1 suggests that');
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
@@ -8352,8 +8360,9 @@ var REFERENCE_REFINEMENT_LABELS = ['Free, no watermark', 'Phone only', REFERENCE
 function referenceRefinementOptions(userMessage, reply) {
   var options = [];
   var ask = String(userMessage || '');
-  // Someone who only wants to watch a talk is not making a video.
-  var onlyWatching = /\b(?:talk|speech|interview|lecture|podcast)\b/i.test(ask) && !/\b(?:make|making|create|recreate|edit\w*|design|banan\w*|banau\w*)\b/i.test(ask);
+  // Someone who only wants a link or a talk is watching, not making. What the
+  // person in the video makes does not count, only what the asker wants to do.
+  var onlyWatching = /\b(?:links?|talk|speech|interview|lecture|podcast)\b/i.test(ask) && !/\b(?:make|making|create|recreate|edit\w*|design|banau\w*|kaise ban\w*|how (?:do|can|to))\b/i.test(ask);
   if (!onlyWatching && /\b(?:videos?|reels?|shorts?|clips?|edit\w*|animat\w*|thumbnails?|posters?|logos?|images?|websites?|landing pages?|designs?)\b/i.test(ask + ' ' + String(reply || ''))) options.push('Free, no watermark', 'Phone only');
   if (/^Links found by this search:/m.test(String(reply || ''))) options.push(REFERENCE_ANOTHER_LABEL);
   return options;
@@ -19926,6 +19935,7 @@ async function regenerateAssistantMessage(wrap) {
     if (isReference) regenerated = appendGroundingSources(addReferenceLinks(guardUnverifiedLinks(regenerated, referenceSourceUrls(payload), userMessage), payload, wantsAnotherResult(userMessage) ? assistantRepliesSoFar() : ''), payload);
     regenerated = softenReadVerdict(regenerated, userMessage);
     regenerated = addReadEvidenceNote(regenerated, userMessage);
+    regenerated = dropCardsBesideRead(regenerated);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
@@ -20555,6 +20565,7 @@ function deliverAskMargQuestion() {
           reply = appendGroundingSources(reply, data);
           reply = softenReadVerdict(reply, question);
           reply = addReadEvidenceNote(reply, question);
+          reply = dropCardsBesideRead(reply);
           reply = addAvailabilityNote(reply, question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
@@ -28315,6 +28326,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
     reply = softenReadVerdict(reply, text);
     reply = addReadEvidenceNote(reply, text);
+    reply = dropCardsBesideRead(reply);
     reply = addAvailabilityNote(reply, text);
     reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -32751,6 +32763,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = finalizeMentorSavedText(response, mentorAnalysis.diagnosis);
       response = softenReadVerdict(response, userMessage);
       response = addReadEvidenceNote(response, userMessage);
+      response = dropCardsBesideRead(response);
       response = addAvailabilityNote(response, userMessage);
       response = correctCrisisHelplines(response);
 
