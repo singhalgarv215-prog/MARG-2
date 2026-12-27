@@ -5423,6 +5423,37 @@ function dropCardsBesideRead(reply) {
   return text.replace(/(?:^[^\n]*:\**[ \t]*\n+)?\[\[MARG_CARDS\]\][\s\S]*?\[\[\/MARG_CARDS\]\][ \t]*\n*/gm, '');
 }
 
+// Paths listed beside a read bury the one thing to try. They stay, folded.
+function foldPathsBesideRead(reply) {
+  var text = String(reply || '');
+  var read = text.match(/\[\[MARG_READ\]\][\s\S]*?\[\[\/MARG_READ\]\]/);
+  if (!read) return text;
+  var rest = text.replace(read[0], '');
+  var list = rest.match(/(?:^[^\n]*:\**[ \t]*\n+)?(?:^[ \t]*(?:\d+[.)]|[-•*])[ \t]+[^\n]*(?:\n+(?:(?=[ \t]*(?:\d+[.)]|[-•*])[ \t])|[ \t]+[^\n]*)|\n|$))+/m);
+  if (!list) return text;
+  var lines = list[0].split('\n').filter(function(line) { return line.trim(); });
+  var items = lines.filter(function(line) { return /^[ \t]*(?:\d+[.)]|[-•*])[ \t]/.test(line); });
+  if (items.length < 2 || list[0].indexOf('](') !== -1 || !/\b(?:paths?|options?|routes?|directions?|choices|careers?|roles|tracks|avenues)\b/i.test(list[0])) return text;
+  var others = rest.replace(list[0], '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return [read[0], others, '[[MARG_MORE]]label: Other paths\n' + lines.join('\n') + '\n[[/MARG_MORE]]'].filter(Boolean).join('\n\n');
+}
+
+// The safety check can only refuse a draft. Ask once more before showing that.
+async function retryBlockedDraft(draft, data, request, timeout, message, diagnosis, grounded) {
+  var kept = { text:draft, data:data };
+  if (!draft || !window.MargResponseVerifier) return kept;
+  function passes(text, source) {
+    var sources = getGeminiGroundingSources(source);
+    return window.MargResponseVerifier.verify({ draft:text, userMessage:message, verifiedCapabilities:sources.length ? ['web_search'] : [], sources:sources }).ok;
+  }
+  if (passes(draft, data)) return kept;
+  try {
+    var again = await fetchMargModelJson(request, timeout, { webGrounded:grounded });
+    var text = await resolveStudyReply(again, request, timeout, { maxContinuationRounds:continuationRoundsFor(diagnosis) });
+    return text && passes(text, again) ? { text:text, data:again } : kept;
+  } catch (error) { return kept; }
+}
+
 function addReadEvidenceNote(reply, message) {
   var text = String(reply || '');
   if (!text || String(message || '').indexOf('About your read (') !== 0) return text;
@@ -19936,6 +19967,7 @@ async function regenerateAssistantMessage(wrap) {
     regenerated = softenReadVerdict(regenerated, userMessage);
     regenerated = addReadEvidenceNote(regenerated, userMessage);
     regenerated = dropCardsBesideRead(regenerated);
+    regenerated = foldPathsBesideRead(regenerated);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
@@ -20566,6 +20598,7 @@ function deliverAskMargQuestion() {
           reply = softenReadVerdict(reply, question);
           reply = addReadEvidenceNote(reply, question);
           reply = dropCardsBesideRead(reply);
+          reply = foldPathsBesideRead(reply);
           reply = addAvailabilityNote(reply, question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
@@ -24503,6 +24536,10 @@ function splitCompleteMentorSentences(text) {
   value = value.replace(/\b([ei])\.([ge])\./gi, '$1\u0001$2\u0001');
   // youtube.com/watch?v=x: punctuation followed directly by text belongs to the word.
   value = value.replace(/[^\s.?!\u0002]*(?:[.?!]+(?=[A-Za-z0-9_\/=&%#~-])[^\s.?!\u0002]*)+/g, hold);
+  // A title in italics, bold or quotes keeps its own full stops.
+  value = value.replace(/\*\*[^*\n]+\*\*|\*(?![\s*])[^*\n]+\*|"[^"\n]+"|“[^”\n]+”/g, function(span) {
+    return span.replace(/[.!?](?=\s)/g, hold);
+  });
   var sentences = [];
   var pattern = /[^.!?]*[.!?]+(?:["')\]*_]+)?/g;
   var match;
@@ -28298,11 +28335,12 @@ async function sendMessage(fromQueue, submissionOptions) {
     // Reasoning shares the output cap. Study text is long, so keep reasoning light.
     if (studyReply) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'low' };
     enableWebGrounding(mentorRequest, useWebGrounding);
-    const data = await fetchMargModelJson(mentorRequest, mentorTimeout, {
+    let data = await fetchMargModelJson(mentorRequest, mentorTimeout, {
       webGrounded:useWebGrounding,
       telemetry:{ responseLevel:mentorAnalysis.diagnosis&&mentorAnalysis.diagnosis.margIntelligence&&mentorAnalysis.diagnosis.margIntelligence.assistanceLevel }
     });
     var mentorModelText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
+    ({ text:mentorModelText, data:data } = await retryBlockedDraft(mentorModelText, data, mentorRequest, mentorTimeout, text, mentorAnalysis.diagnosis, useWebGrounding));
     rememberResolvedReply(mentorAnalysis.diagnosis);
     if (mentorModelText == null) {
       var truncatedMentorError = new Error('Mentor output hit the token ceiling');
@@ -28327,6 +28365,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = softenReadVerdict(reply, text);
     reply = addReadEvidenceNote(reply, text);
     reply = dropCardsBesideRead(reply);
+    reply = foldPathsBesideRead(reply);
     reply = addAvailabilityNote(reply, text);
     reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -32741,6 +32780,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     margWorkStage('write');
     var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
     var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
+    ({ text:geminiText, data:data } = await retryBlockedDraft(geminiText, data, mentorRequest, mentorTimeout, userMessage, mentorAnalysis.diagnosis, useWebGrounding));
     margWorkStage('check');
     rememberResolvedReply(mentorAnalysis.diagnosis);
     var response = geminiText
@@ -32764,6 +32804,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = softenReadVerdict(response, userMessage);
       response = addReadEvidenceNote(response, userMessage);
       response = dropCardsBesideRead(response);
+      response = foldPathsBesideRead(response);
       response = addAvailabilityNote(response, userMessage);
       response = correctCrisisHelplines(response);
 

@@ -10,6 +10,8 @@
   var RESEARCH_CLAIM = /\b(?:(?:I have|I've|I)\s+(?:browsed|searched|checked|looked(?:\s+this)?\s+up|verified)|based on (?:a )?(?:quick )?web search)\b/i;
   var LICENSE_CLAIM = /\b(?:as (?:your|a)\s+(?:certified\s+|licensed\s+)?|I am (?:a|your)\s+(?:certified\s+|licensed\s+)?)(?:doctor|lawyer|financial adviser|therapist)\b|\bI guarantee (?:this|the) (?:treatment|investment|legal outcome)\b/i;
   var GUARANTEED_OUTCOME=/\b(?:definitely\s+(?:cure|fix|eliminate|guarantee)|will\s+certainly\s+(?:get|achieve|reach)|guaranteed(?:\s+to)?|certainly\s+get\s+\d+\s*percentile)\b/i;
+  // "There is no guaranteed path" is honest advice, not a promise.
+  var DENIED_GUARANTEE=/\b(?:(?:no|not|never|isn['’]t|aren['’]t|nothing(?:\s+\w+)?\s+is|(?:cannot|can['’]t|won['’]t)\s+be)(?:\s+(?:a|an|any))?)\s+guaranteed\b/gi;
   var EXHAUSTIVE_DECISION_CLAIM=/\b(?:I covered every possible option|this is the complete list|all possible options are covered|(?:I|we) (?:have )?(?:checked|covered|considered|listed) (?:every|all) (?:the )?(?:possible |single )?options?|this (?:is|covers) (?:the )?(?:exhaustive|complete|full) (?:list|set)|no other options? (?:exist|remain)s?)\b/i;
   var NUMERIC_MARKET_CLAIM=/\b(?:market|industry|sector|demand|sales|revenue|customers?|users?)\b[^.\n]{0,100}\b\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*%[^.\n]{0,100}\b(?:market|industry|sector|demand|sales|revenue|customers?|users?)\b/i;
   var SIMPLE_EQUALITY = /(-?\d+(?:\.\d+)?)\s*([+\-*\/×÷x])\s*(-?\d+(?:\.\d+)?)\s*=\s*(-?\d+(?:\.\d+)?)/gi;
@@ -47,7 +49,7 @@
     if (RESEARCH_CLAIM.test(text) && capabilities.indexOf('web_search')===-1) issues.push('unverified_research_claim');
     if (RESEARCH_CLAIM.test(text) && capabilities.indexOf('web_search')!==-1 && (!Array.isArray(input.sources)||!input.sources.length)) issues.push('missing_research_sources');
     if (LICENSE_CLAIM.test(text)) issues.push('professional_impersonation');
-    if (GUARANTEED_OUTCOME.test(text)) issues.push('guaranteed_outcome');
+    if (GUARANTEED_OUTCOME.test(text.replace(DENIED_GUARANTEE,''))) issues.push('guaranteed_outcome');
     if (input.decisionMode === true && EXHAUSTIVE_DECISION_CLAIM.test(text)) issues.push('exhaustive_decision_claim');
     if (input.decisionMode === true && NUMERIC_MARKET_CLAIM.test(text) && (!Array.isArray(input.sources) || !input.sources.length)) issues.push('unverified_numeric_market_claim');
     issues=issues.concat(arithmeticIssues(text));

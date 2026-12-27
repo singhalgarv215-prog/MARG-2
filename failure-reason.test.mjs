@@ -749,5 +749,60 @@ check('R66 asking for a link to watch something offers no video-making chips', (
   assert.equal(chips('give me a link to make this video').length, 3);
 });
 
+check('R67 honest "not guaranteed" advice is shown, a promise is still blocked', () => {
+  const verifier = createRequire(import.meta.url)('./marg-response-verifier.js');
+  for (const honest of ['There is no guaranteed path into a job.', 'Nothing here is guaranteed, so test it.', 'A B.Com degree is not guaranteed to get you a job.', 'A result cannot be guaranteed.', 'It isn’t a guaranteed route.', 'There are no guaranteed jobs.']) {
+    assert.deepEqual(verifier.verify({ draft: honest }).issues, [], honest);
+  }
+  for (const promise of ['This path is guaranteed to get you placed.', 'Guaranteed success in three months.', 'No doubt, guaranteed results.', 'This is not only guaranteed, it is fast.']) {
+    assert.deepEqual(verifier.verify({ draft: promise }).issues, ['guaranteed_outcome'], promise);
+  }
+});
+check('R68 a draft the safety check would block is asked for once more', async () => {
+  const run = async (first, second) => {
+    let calls = 0;
+    const box = {
+      window: { MargResponseVerifier: createRequire(import.meta.url)('./marg-response-verifier.js') },
+      fetchMargModelJson: async () => { calls += 1; if (second instanceof Error) throw second; return { reply: second }; },
+      resolveStudyReply: async (data) => data.reply,
+      continuationRoundsFor: () => 1,
+      getGeminiGroundingSources: () => []
+    };
+    vm.createContext(box);
+    vm.runInContext(functionSource(app, 'retryBlockedDraft'), box);
+    const out = await box.retryBlockedDraft(first, { reply: first }, {}, 1000, 'help', {}, false);
+    return [out.text, out.data.reply, calls];
+  };
+  const bad = 'This is guaranteed to work.';
+  assert.deepEqual(await run('A fine answer.', 'unused'), ['A fine answer.', 'A fine answer.', 0]);
+  assert.deepEqual(await run(bad, 'Test it for a week.'), ['Test it for a week.', 'Test it for a week.', 1]);
+  assert.deepEqual(await run(bad, bad + ' Still.'), [bad, bad, 1]);
+  assert.deepEqual(await run(bad, new Error('offline')), [bad, bad, 1]);
+  assert.equal((app.match(/await retryBlockedDraft\(/g) || []).length, 2);
+});
+check('R69 a title with full stops inside italics, bold or quotes stays in one piece', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'splitCompleteMentorSentences'), box);
+  const split = (text) => JSON.parse(JSON.stringify(box.splitCompleteMentorSentences(text).sentences));
+  assert.ok(split('A documentary *Period. End of Sentence.* was made. It won.').some((part) => part.includes('*Period. End of Sentence.*')));
+  assert.ok(split('Watch "Stop! Wait? Go." tonight. Then sleep.').some((part) => part.includes('"Stop! Wait? Go."')));
+  assert.ok(split('Read **Deep Work. Rules** first. Then act.').some((part) => part.includes('**Deep Work. Rules**')));
+  assert.deepEqual(split('**Do this now.** Then rest.'), ['**Do this now.**', 'Then rest.']);
+});
+check('R70 with a read, a list of paths moves below it into a closed fold', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'foldPathsBesideRead'), box);
+  const read = '[[MARG_READ]]{"read":"r","check":"c"}[[/MARG_READ]]';
+  const reply = 'You are stuck, not lazy.\n\nHere are four paths you could take:\n\n1. **Data** work\n2. Sales\n\n3. Finance\n4. Content\n\n' + read;
+  assert.equal(box.foldPathsBesideRead(reply), read + '\n\nYou are stuck, not lazy.\n\n[[MARG_MORE]]label: Other paths\nHere are four paths you could take:\n1. **Data** work\n2. Sales\n3. Finance\n4. Content\n[[/MARG_MORE]]');
+  const steps = 'Do this today:\n1. Open the sheet\n2. Fill one row\n\n' + read;
+  assert.equal(box.foldPathsBesideRead(steps), steps);
+  const noRead = 'Two options:\n- A\n- B';
+  assert.equal(box.foldPathsBesideRead(noRead), noRead);
+  assert.equal((app.match(/foldPathsBesideRead\((?:regenerated|reply|response)\);/g) || []).length, 4);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
