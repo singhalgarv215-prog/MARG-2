@@ -49,6 +49,7 @@
     "marg-training.js",
     "question-library.js",
     "slash-tools.js",
+    "marg-commands.js",
     "study-context.js",
     "sw.js"
   ],

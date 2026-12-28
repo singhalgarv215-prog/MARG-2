@@ -1479,6 +1479,8 @@ function margGetPictureMaker() {
   });
   margPictureMaker = window.MargImage.createPictureMaker({
     client:client,
+    store:window.MargImage.createPictureStore(window.indexedDB),
+    slotKey:margPictureKey,
     document:document,
     makeUrl:function (bytes, mime) { return URL.createObjectURL(new Blob([bytes], { type:mime })); },
     revokeUrl:function (url) { URL.revokeObjectURL(url); },
@@ -1491,6 +1493,26 @@ function margGetPictureMaker() {
   });
   return margPictureMaker;
 }
+// Names a picture by who made it, in which chat, under which card and button. Guests are not stored.
+function margPictureKey(slot) {
+  var owner = currentUser && currentUser.id, button = slot.previousElementSibling, card = slot.closest && slot.closest('.marg-file-card');
+  if (!owner || isGuestMode || !button) return '';
+  var title = card && card.querySelector('strong');
+  return [owner, typeof margActiveThreadId !== 'undefined' && margActiveThreadId || 'general', title ? title.textContent : '', button.textContent].join('|');
+}
+function margWatchPictures() {
+  var box = typeof MutationObserver === 'function' && document.getElementById('messages');
+  if (!box) return;
+  var timer = null;
+  new MutationObserver(function() {
+    clearTimeout(timer);
+    timer = setTimeout(function() {
+      var slots = box.querySelectorAll('.marg-picture-slot:empty'), maker = slots.length && margGetPictureMaker();
+      if (maker) maker.restore(Array.prototype.slice.call(slots));
+    }, 200);
+  }).observe(box, { childList:true, subtree:true });
+}
+if (MARG_IMAGES_ENABLED) margWatchPictures();
 function margMakePicture(args) {
   var maker = margGetPictureMaker();
   return maker ? maker.make(args) : Promise.resolve({ ok:false, code:'not_available' });
@@ -5392,7 +5414,7 @@ function buildMargReadContract(diagnosis, plan) {
 
 function indiaRuleChanges(message) {
   // Rules that changed and that the model, and many pages it finds, still get wrong. Checked 26 Dec 2026.
-  var updates = /\b(?:fssai|gst)\b/i.test(String(message || '')) ? '\n\nINDIA RULE CHANGES, newer than many pages: since 1 April 2026 a new FSSAI registration has no expiry date (do not offer 1 to 5 year terms; an annual fee is still payable) and basic registration covers turnover up to Rs 1.5 crore. Since 1 October 2023 someone selling goods within one state can sell through e-commerce platforms without GST registration by taking an enrolment number (needs PAN, no inter-state sales). Tell them to confirm on the official portal.' : '';
+  var updates = /\b(?:fssai|gst)\b/i.test(String(message || '')) || (typeof isOwnFoodBusiness === 'function' && isOwnFoodBusiness(message)) ? '\n\nINDIA RULE CHANGES, newer than many pages: since 1 April 2026 a new FSSAI registration has no expiry date (do not offer 1 to 5 year terms; an annual fee is still payable) and basic registration covers turnover up to Rs 1.5 crore. Since 1 October 2023 someone selling goods within one state can sell through e-commerce platforms without GST registration by taking an enrolment number (needs PAN, no inter-state sales). Tell them to confirm on the official portal.' : '';
   return updates;
 }
 
@@ -5413,6 +5435,13 @@ function isOwnFoodBusiness(message) {
 // Selling food without registration can hurt them, and the model leaves it out.
 function addFoodLicenceNote(reply, message, earlier) {
   var text = String(reply || '');
+  // The model still quotes the limit that ended on 1 April 2026.
+  if (/fssai/i.test(text)) {
+    var current = text.split(/(\n|(?<=[.!?])\s+)/).map(function(part) {
+      return /fssai|turnover|registration|licen/i.test(part) ? part.replace(/(?:₹|\bRs\.?|\bINR)\s*12\s*lakhs?\b/gi, 'Rs 1.5 crore') : part;
+    }).join('');
+    if (current !== text) return current;
+  }
   if (!text || !isOwnFoodBusiness(message) || isFailureReplyText(text) || /fssai/i.test(text)) return reply;
   if ((earlier || []).some(function(turn) { return turn.role === 'assistant' && /fssai/i.test(String(turn.content || '')); })) return reply;
   return text + '\n\nBefore you sell any food, get FSSAI registration on the official FoSCoS portal. Basic registration covers turnover up to Rs 1.5 crore a year.';
@@ -5556,7 +5585,10 @@ async function retryBlockedDraft(draft, data, request, timeout, message, diagnos
     return window.MargResponseVerifier.verify({ draft:text, userMessage:message, verifiedCapabilities:sources.length ? ['web_search'] : [], sources:sources }).ok;
   }
   // A reply to a check must carry the next thing to try.
-  function complete(text) { return String(message || '').indexOf('About your read (') !== 0 || text.indexOf('[[MARG_READ]]') !== -1; }
+  function complete(text) {
+    var owed = String(message || '').indexOf('About your read (') === 0 || (typeof isAnswerAboutSelf === 'function' && isAnswerAboutSelf(message, conversationHistory));
+    return !owed || text.indexOf('[[MARG_READ]]') !== -1;
+  }
   var usable = passes(draft, data);
   if (usable && complete(draft)) return kept;
   try {
@@ -5564,6 +5596,15 @@ async function retryBlockedDraft(draft, data, request, timeout, message, diagnos
     var text = await resolveStudyReply(again, request, timeout, { maxContinuationRounds:continuationRoundsFor(diagnosis) });
     return text && passes(text, again) && (complete(text) || !usable) ? { text:text, data:again } : kept;
   } catch (error) { return kept; }
+}
+
+// Their answer to a read should move them on, not end in a list.
+function isAnswerAboutSelf(message, history) {
+  var text = String(message || '').trim();
+  if (!text || text.length > 400 || /\?\s*$/.test(text) || text.indexOf('About your read (') === 0 || !/\b(?:i|i'm|im|i've|my|me|mujhe|main)\b/i.test(text)) return false;
+  if (typeof isDistressMessage === 'function' && isDistressMessage(text)) return false;
+  var last = (history || []).filter(function(turn) { return turn && turn.role === 'assistant'; }).pop();
+  return !!last && String(last.content || '').indexOf('[[MARG_READ]]') !== -1;
 }
 
 function addReadEvidenceNote(reply, message) {
@@ -5579,9 +5620,25 @@ function softenReadVerdict(reply, message) {
   return parts.join('\n\n').replace(/\b(task|result|check|test|experiment|this|that|it) (?:has )?(?:proves|proved|confirms|confirmed) that\b/gi, '$1 suggests that');
 }
 
+// Words that can mean more than a bad day. A false alarm costs one extra line.
+function isDistressMessage(message) {
+  var text = String(message || '').replace(/[’]/g, "'");
+  if (/\b(?:passage|paragraph|essay|article|author|summari[sz]e|meaning|translate|story)\b/i.test(text)) return false;
+  return /\b(?:feel(?:ing)? like giving up|(?:i'?m|i am) giving up|giving up on (?:everything|life|myself)|(?:can'?t|cannot) take (?:this|it) any ?more|no point (?:in )?(?:living|anymore)|sab (?:kuch )?khatam|ab (?:aur )?nahi (?:hota|saha jata))\b/i.test(text);
+}
+
+function addDistressSupport(reply, message) {
+  var text = String(reply || '');
+  if (!text || !isDistressMessage(message)) return reply;
+  // No guess about marks and no buttons at a moment like this.
+  text = text.replace(/\[\[MARG_(READ|ASK|CARDS)\]\][\s\S]*?\[\[\/MARG_\1\]\]/g, '').trim();
+  return /14416/.test(text) ? text : text + '\n\nIf this feels bigger than one bad day, or you are thinking of hurting yourself, call Tele-MANAS on 14416 (free, any time) or 112, and tell someone near you today.';
+}
+
 // The standing rules say this too, and the model still ignores them.
 function turnSpecificGuidance(message) {
   var text = String(message || ''), notes = '';
+  if (typeof isDistressMessage === 'function' && isDistressMessage(text)) notes += '\n\nTHEY SOUND AT THE END OF THEIR ROPE. Answer warmly in a few lines, ask directly and kindly whether they are safe or having thoughts of hurting themselves, and give no checklist, no analysis of their marks and no MARG_READ.';
   if (/\bcap\s?cut\b/i.test(text) && !/outside india|not in india/i.test(text)) notes += '\n\nCAPCUT IS NOT AVAILABLE IN INDIA. Say so in one line, then give the steps for VN only. Do not write any CapCut steps.';
   if (/\b(?:cv|resume|résumé|biodata)\b/i.test(text)) notes += '\n\nTHEY WANT A CV. Use only what they told you. Never invent an email, phone, address, project, certificate, achievement, employer, skill or percentage. Write blanks like [Your email], leave out sections you have nothing for, and end by asking for what is missing.';
   return notes;
@@ -5594,7 +5651,7 @@ function checkReportGuidance(message) {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return checkReportGuidance(message) + turnSpecificGuidance(message) + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + turnSpecificGuidance(message) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -20097,6 +20154,7 @@ async function regenerateAssistantMessage(wrap) {
     regenerated = guardInventedCvDetails(regenerated, conversationHistory);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = addFoodLicenceNote(regenerated, userMessage, conversationHistory.filter(function(turn) { return turn !== historyItem; }));
+    regenerated = addDistressSupport(regenerated, userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
@@ -20731,6 +20789,7 @@ function deliverAskMargQuestion() {
           reply = guardInventedCvDetails(reply, conversationHistory);
           reply = addAvailabilityNote(reply, question);
           reply = addFoodLicenceNote(reply, question, conversationHistory);
+          reply = addDistressSupport(reply, question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
@@ -28513,6 +28572,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = guardInventedCvDetails(reply, conversationHistory);
     reply = addAvailabilityNote(reply, text);
     reply = addFoodLicenceNote(reply, text, conversationHistory);
+    reply = addDistressSupport(reply, text);
     reply = correctCrisisHelplines(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
       reply = await refillBookQuestionList(reply, mentorRequest, mentorTimeout);
@@ -32954,6 +33014,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = guardInventedCvDetails(response, conversationHistory);
       response = addAvailabilityNote(response, userMessage);
       response = addFoodLicenceNote(response, userMessage, conversationHistory);
+      response = addDistressSupport(response, userMessage);
       response = correctCrisisHelplines(response);
 
       var cleanResponse = response

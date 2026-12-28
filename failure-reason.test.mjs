@@ -997,5 +997,92 @@ check('R85 a question beside a read sits above it when the reply has other text'
   assert.equal(box.dropCardsBesideRead('Four paths.\n\n' + read + '\n' + ask), 'Four paths.\n\nWhich sounds best?\n\n' + read);
 });
 
+check('R86 a food seller gets the current FSSAI limit even without naming FSSAI', () => {
+  const box = { isFailureReplyText: () => false };
+  vm.createContext(box);
+  for (const n of ['indiaRuleChanges', 'isOwnFoodBusiness', 'addFoodLicenceNote']) vm.runInContext(functionSource(app, n), box);
+  assert.match(box.indiaRuleChanges('I make pickles at home and want to sell them online. What should I do first?'), /Rs 1\.5 crore/);
+  const old = 'FSSAI basic registration (₹100 per year for turnover up to ₹12 lakh) is mandatory.';
+  assert.equal(box.addFoodLicenceNote(old, 'and then?', []), 'FSSAI basic registration (₹100 per year for turnover up to Rs 1.5 crore) is mandatory.');
+  const tax = 'Income up to Rs 12 lakh pays no tax. FSSAI is separate.\nYour salary of Rs 12 lakh is fine.';
+  assert.equal(box.addFoodLicenceNote(tax, 'tax question', []), tax);
+});
+check('R87 someone at the end of their rope gets a safety line, and no guess about their marks', () => {
+  const box = {};
+  vm.createContext(box);
+  for (const n of ['isDistressMessage', 'addDistressSupport', 'turnSpecificGuidance']) vm.runInContext(functionSource(app, n), box);
+  const msg = "My mock went so badly. I feel like giving up on everything, I can't take this anymore.";
+  assert.equal(box.isDistressMessage(msg), true);
+  assert.equal(box.isDistressMessage('Summarise this passage: the author felt like giving up on everything.'), false);
+  assert.equal(box.isDistressMessage('I gave the mock and scored 40'), false);
+  const out = box.addDistressSupport('That sounds heavy.\n\n[[MARG_READ]]{"read":"r"}[[/MARG_READ]]', msg);
+  assert.match(out, /14416/);
+  assert.doesNotMatch(out, /MARG_READ/);
+  assert.match(box.turnSpecificGuidance(msg), /whether they are safe/);
+  assert.equal((app.match(/= addDistressSupport\(/g) || []).length, 4);
+});
+check('R88 an answer about themselves must end in a next step', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'isAnswerAboutSelf'), box);
+  const history = [{ role: 'assistant', content: 'x [[MARG_READ]]{}[[/MARG_READ]]' }, { role: 'user', content: 'I like talking to people.' }];
+  assert.equal(box.isAnswerAboutSelf('I like talking to people more than spreadsheets.', history), true);
+  assert.equal(box.isAnswerAboutSelf('What is a repo rate?', history), false);
+  assert.equal(box.isAnswerAboutSelf('I like talking to people.', []), false);
+  assert.match(functionSource(app, 'retryBlockedDraft'), /isAnswerAboutSelf\(message/);
+  assert.match(functionSource(app, 'buildMargAdaptiveTurnContext'), /isAnswerAboutSelf\(message/);
+});
+check('R89 a made picture is still there after a reload', async () => {
+  class Node {
+    constructor(tag) { this.tagName = tag; this.children = []; this.attrs = {}; this.className = ''; this._text = ''; }
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    getAttribute(k) { return this.attrs[k]; }
+    addEventListener() {}
+    set textContent(v) { this._text = String(v); this.children = []; }
+    get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
+    all() { return [this].concat(...this.children.map((c) => c.all())); }
+  }
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-image.js', import.meta.url), 'utf8'), box);
+  const saved = new Map();
+  const made = { ok: true, mime: 'image/png', bytes: [1, 2, 3], width: 10, height: 10 };
+  const slot = () => new Node('div');
+  const make = (owner) => box.MargImage.createPictureMaker({ document: { createElement: (t) => new Node(t) }, client: { generate: async () => made }, makeUrl: () => 'blob:x', slotKey: () => owner && owner + '|kite', store: { put: async (k, v) => { saved.set(k, v); }, get: async (k) => saved.get(k) } });
+  await make('me').make({ slot: slot(), prompt: 'a kite', alt: 'a kite' });
+  assert.equal(saved.size, 1);
+  const again = slot();
+  await make('me').restore([again]);
+  assert.ok(again.all().some((n) => n.tagName === 'img'));
+  const other = slot();
+  await make('someone-else').restore([other]);
+  assert.equal(other.children.length, 0);
+  assert.match(app, /margWatchPictures/);
+});
+check('R90 typing / offers tools, and each one starts a request Marg recognises', () => {
+  const box = {};
+  box.window = box;
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-commands.js', import.meta.url), 'utf8'), box);
+  const { list, matches } = box.MargCommands;
+  assert.equal(matches('/').length, list.length);
+  assert.deepEqual([...matches('/sli').map((c) => c.id)], ['slides']);
+  assert.equal(matches('10/2 = 5').length, 0);
+  assert.equal(matches('/slides about tigers').length, 0);
+  const canvas = createRequire(import.meta.url)('./marg-canvas.js');
+  canvas.configure({ makePicture: () => {} });
+  const starter = (id) => list.find((c) => c.id === id).starter + 'time management';
+  assert.ok(canvas.shouldOfferDeckContract(starter('slides')));
+  assert.ok(canvas.shouldOfferReelContract(starter('reel')));
+  assert.ok(canvas.shouldOfferAppContract(starter('webpage')));
+  assert.ok(canvas.shouldOfferImageContract(starter('picture')));
+  assert.ok(canvas.shouldOfferContract(starter('document')));
+  assert.ok(canvas.shouldOfferContract(starter('sheet')));
+  assert.ok(canvas.shouldOfferResearchContract(starter('research')));
+  assert.match(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /src="\/marg-commands\.js\?v=/);
+  assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /"marg-commands\.js"/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
