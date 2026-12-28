@@ -1140,5 +1140,52 @@ check('R94 goals are kept per account, and on this device when the table is not 
   assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /"marg-steps\.js"/);
 });
 
+check('R95 a cut-off reply is finished even without the study module', async () => {
+  const parts = ['<h1>Sweet Crumbs Bak', 'Crumbs Bakery</h1>'];
+  let calls = 0;
+  const box = {
+    WORKER_URL: 'w', resolveStudyReply: null,
+    isGeminiStructuredResponseTruncated: (p) => p.cut, getGeminiText: (p) => p.text,
+    stripTruncatedMentorControls: (t) => t, stripRedundantSolutionClosers: (t) => t, mentorSolutionAlreadyComplete: () => false,
+    continuationChunkIsRedundant: () => false, copyRequestForContinuation: (r) => r, applyContinuationOverride: () => ({ contents: [] }),
+    fetchWithTimeout: async () => ({ json: async () => { calls++; return { cut: false, text: parts[1] }; } }),
+    unfinishedMentorReply: (t) => t
+  };
+  vm.createContext(box);
+  vm.runInContext(['margContinuation', 'trimDanglingStudyText', 'mentorReplyLooksUnfinished', 'resolveStudyReply'].map((n) => functionSource(app, n)).join('\n'), box);
+  const out = await box.resolveStudyReply({ cut: true, text: parts[0] }, {}, 1000, {});
+  assert.equal(out, '<h1>Sweet Crumbs Bakery</h1>');
+  assert.equal(calls, 1);
+  assert.equal(box.trimDanglingStudyText('Half a line and'), 'Half a line and');
+});
+check('R96 an ordinary UPI payment is not said to allow ten lakh a day', () => {
+  const box = { isOwnFoodBusiness: () => false, isFailureReplyText: () => false };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'addFoodLicenceNote'), box);
+  const bad = 'UPI is working.\nBanks enforce daily limits (usually Rs. 1,000,000 per day depending on the bank).';
+  assert.match(box.addFoodLicenceNote(bad, 'is upi banned', []), /usually Rs 1 lakh per day/);
+  const fine = 'UPI limit for verified insurance merchants is ₹10 lakh per day.';
+  assert.equal(box.addFoodLicenceNote(fine, 'upi limit', []), fine);
+  assert.match(box.addFoodLicenceNote('FSSAI basic registration is for turnover up to Rs. 12 lakh.', 'x', []), /up to Rs 1\.5 crore/);
+});
+check('R97 being asked only to remember gets a short confirmation', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'turnSpecificGuidance'), box);
+  assert.match(box.turnSpecificGuidance('Remember this: I am building in Pune and I like short answers.'), /ONLY ASKED YOU TO REMEMBER/);
+  assert.doesNotMatch(box.turnSpecificGuidance('Remember this formula and solve my question: 2+2?'), /ONLY ASKED/);
+  assert.match(box.turnSpecificGuidance('What is the UPI limit?'), /Rs 1 lakh a day/);
+});
+check('R98 a goal is shown as a path made only of what was reported', () => {
+  const { MargSteps } = loadSteps();
+  const goal = { id: 'g', title: 'Tiffin service', byDate: '2027-03-01', step: 'Ask two PGs', stepDate: '2026-12-31', history: [{ step: 'Gave samples', on: '2026-12-28' }] };
+  assert.deepEqual(JSON.parse(JSON.stringify(MargSteps.pathOf(goal))), [
+    { kind: 'done', text: 'Gave samples', note: '28 Dec 2026' },
+    { kind: 'here', text: 'Ask two PGs', note: 'You are here · planned 31 Dec 2026' },
+    { kind: 'goal', text: 'Tiffin service', note: 'Destination · by 1 Mar 2027' }
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(MargSteps.pathOf({ title: 'New', history: [], step: '' }))).map((n) => n.kind), ['here', 'goal']);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
