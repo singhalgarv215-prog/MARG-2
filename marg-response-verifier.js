@@ -20,13 +20,21 @@
 
   function resultFor(a,operator,b){if(operator==='+')return a+b;if(operator==='-')return a-b;if(operator==='*'||operator==='×'||String(operator).toLowerCase()==='x')return a*b;if((operator==='/'||operator==='÷')&&b!==0)return a/b;return NaN;}
 
+  // A rounded answer ("100 ÷ 3 = 33.33") is not a wrong one.
+  function differs(actual,shown){var places=(String(shown).split('.')[1]||'').length;return Math.abs(actual-Number(shown))>0.5*Math.pow(10,-places)+1e-9;}
+
   function arithmeticIssues(value) {
+    var source=String(value||'').replace(/(\d),(?=\d{2,3}\b)/g,'$1');
     var issues=[], match; SIMPLE_EQUALITY.lastIndex=0;
-    while ((match=SIMPLE_EQUALITY.exec(String(value||'')))) {
-      var a=Number(match[1]),b=Number(match[3]),shown=Number(match[4]),actual=resultFor(a,match[2],b);
-      if(Number.isFinite(actual)&&Math.abs(actual-shown)>1e-9)issues.push('arithmetic_contradiction');
+    while ((match=SIMPLE_EQUALITY.exec(source))) {
+      var a=Number(match[1]),b=Number(match[3]),actual=resultFor(a,match[2],b);
+      var before=source.slice(Math.max(0,match.index-12),match.index),after=source.slice(match.index+match[0].length,match.index+match[0].length+12);
+      // Two numbers out of a longer sum ("10 + 5 × 2 = 20") cannot be judged alone.
+      if(/(?:[\d)%²³]\s*[+\-−–*\/×÷^x]|√)\s*\(?\s*$/.test(before)||/^\s*(?:[+\-−–*\/×÷^:]|x\s)\s*[\d(]/.test(after))continue;
+      if(/^\s*%/.test(after)&&!differs(actual*100,match[4]))continue;
+      if(Number.isFinite(actual)&&differs(actual,match[4]))issues.push('arithmetic_contradiction');
     }
-    PERCENT_OF.lastIndex=0;while((match=PERCENT_OF.exec(String(value||'')))){if(Math.abs(Number(match[1])*Number(match[2])/100-Number(match[3]))>1e-9)issues.push('arithmetic_contradiction');}
+    PERCENT_OF.lastIndex=0;while((match=PERCENT_OF.exec(source))){if(differs(Number(match[1])*Number(match[2])/100,match[3]))issues.push('arithmetic_contradiction');}
     QUESTION_ARITHMETIC.lastIndex=0;while((match=QUESTION_ARITHMETIC.exec(String(value||'')))){var actual=resultFor(Number(match[1]),match[2],Number(match[3]));if(Number.isFinite(actual)&&Math.abs(actual-Number(match[4]))>1e-9)issues.push('arithmetic_contradiction');}
     return [...new Set(issues)];
   }

@@ -914,7 +914,7 @@ check('R77 a CV never carries contacts or sections the person did not give', () 
   const out = box.guardInventedCvDetails(made, user('Make me a CV. B.Com 2025, Excel, Tally'));
   assert.deepEqual(blocksOf(out), ['Email: [Your email] | Phone: [Your phone] | LinkedIn: [Your LinkedIn]', 'EDUCATION', 'B.Com 2025', 'SKILLS', 'Excel, Tally']);
   assert.match(out, /left out/i);
-  const given = user('CV please. test.person@email.com, +91 98765 43210, linkedin.com/in/testperson. I did a project and have a certificate.');
+  const given = user('CV please. test.person@email.com, +91 98765 43210, linkedin.com/in/testperson. I did a project and have a certificate. Skills: Excel, Tally.');
   assert.equal(box.guardInventedCvDetails(made, given), made);
   assert.equal(box.guardInventedCvDetails(made, [{ role: 'user', content: 'use my old cv', attachments: [{}] }]), made);
   assert.equal(box.guardInventedCvDetails('No file here.', user('cv')), 'No file here.');
@@ -961,6 +961,40 @@ check('R82 asking what was said earlier does not repeat the licence line', () =>
   vm.createContext(box);
   vm.runInContext(functionSource(app, 'isOwnFoodBusiness') + functionSource(app, 'addFoodLicenceNote'), box);
   assert.equal(box.addFoodLicenceNote('You said Pune.', 'What did I tell you earlier about a tiffin service?', []), 'You said Pune.');
+});
+
+check('R83 correct working is never blocked as a contradiction', () => {
+  const box = {};
+  box.window = box; box.globalThis = box;
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-response-verifier.js', import.meta.url), 'utf8'), box);
+  const status = (draft) => box.MargResponseVerifier.verify({ draft }).status;
+  for (const right of ['Speed = 50 ÷ 3 = 16.67 m/s', 'Speed = 16.67 × 3.6 = 60 km/h', 'Speed = 150/9 × 18/5 = 60 km/h', 'Speed = 50/3 × 18/5 = 60 km/h', 'Cost = 10 + 5 × 2 = 20', 'Third = 100 ÷ 3 = 33.33', 'Total = 1,200 ÷ 2 = 600', 'So 3 ÷ 4 = 75%', '33.33% of 300 is 100']) assert.equal(status(right), 'pass', right);
+  for (const wrong of ['Sum = 12 + 13 = 26', '6 × 7 = 48', '- 5 + 5 = 11', '100 ÷ 3 = 30', '20% of 500 is 90', '1,200 ÷ 2 = 700']) assert.equal(status(wrong), 'block', wrong);
+});
+check('R84 a CV lists only the skills the person gave, and is not repeated in chat', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'guardInventedCvDetails'), box);
+  const h = (text) => ({ type: 'heading', level: 2, text });
+  const blocks = [h('PROFESSIONAL SUMMARY'), { type: 'paragraph', text: 'Graduate skilled in financial accounting and bookkeeping.' }, h('TECHNICAL & PERSONAL SKILLS'), { type: 'bullet', items: ['Accounting & Finance: Tally (Tally Prime / ERP 9), Basic Bookkeeping', 'Data & Software: Microsoft Excel (VLOOKUP, Pivot Tables), MS Office', 'Core: Clear Communication, Time Management'] }];
+  const reply = 'Here is your CV.\n\n**Assumptions made:** a standard profile.\n\n***\n\n# TEST PERSON\nBookkeeping, ERP 9\n\n[[MARG_FILE]]' + JSON.stringify({ format: 'pdf', title: 'Test Person CV', content: { kind: 'document', blocks } }) + '[[/MARG_FILE]]';
+  const out = box.guardInventedCvDetails(reply, [{ role: 'user', content: 'Make me a CV. Name: Test Person, B.Com 2025, skills: Excel, Tally, communication' }]);
+  const made = JSON.parse(out.split('[[MARG_FILE]]')[1].split('[[/MARG_FILE]]')[0]).content.blocks;
+  assert.deepEqual(made[1].text, '[Add two lines about the work you want]');
+  assert.deepEqual(made[3].items, ['Tally', 'Microsoft Excel', 'Clear Communication']);
+  assert.doesNotMatch(out.split('[[MARG_FILE]]')[0], /ERP|Bookkeeping|TEST PERSON|Assumptions/);
+  assert.match(out, /^Here is your CV\./);
+  const spread = 'Here.\n[[MARG_FILE]]\n{\n"title": "CV",\n"content": {\n"blocks": [],\n"assumptions": []\n}\n}\n[[/MARG_FILE]]';
+  assert.equal(box.guardInventedCvDetails(spread, [{ role: 'user', content: 'cv' }]), spread);
+});
+check('R85 a question beside a read sits above it when the reply has other text', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'dropCardsBesideRead'), box);
+  const read = '[[MARG_READ]]{"read":"r","check":"c"}[[/MARG_READ]]';
+  const ask = '[[MARG_ASK]]{"field":"w","prompt":"Which sounds best?","options":["a","b"]}[[/MARG_ASK]]';
+  assert.equal(box.dropCardsBesideRead('Four paths.\n\n' + read + '\n' + ask), 'Four paths.\n\nWhich sounds best?\n\n' + read);
 });
 
 await Promise.all(pending);

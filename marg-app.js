@@ -5445,6 +5445,7 @@ function dropCardsBesideRead(reply) {
   if (text.indexOf('[[MARG_READ]]') === -1) return text;
   return text.replace(/(?:^[^\n]*:\**[ \t]*\n+)?\[\[MARG_CARDS\]\][\s\S]*?\[\[\/MARG_CARDS\]\][ \t]*\n*/gm, '')
     // The read already has buttons, so a second question keeps only its words.
+    .replace(/^([\s\S]*?\S)\s*(\[\[MARG_READ\]\][\s\S]*?\[\[\/MARG_READ\]\])\s*\[\[MARG_ASK\]\]([\s\S]*?)\[\[\/MARG_ASK\]\]/, function(match, lead, read, json) { try { return lead + '\n\n' + String(JSON.parse(json.trim()).prompt || '').trim() + '\n\n' + read; } catch (error) { return match; } })
     .replace(/\[\[MARG_ASK\]\]([\s\S]*?)\[\[\/MARG_ASK\]\]/g, function(match, json) { try { return String(JSON.parse(json.trim()).prompt || '').trim(); } catch (error) { return ''; } });
 }
 
@@ -5486,13 +5487,31 @@ function guardInventedCvDetails(reply, history) {
         changed = true; return '[Your phone]';
       });
   }
+  var listed = /\bskills?\b/i.test(said), isCv = false, lower = said.toLowerCase();
+  function onlySaid(value) {
+    return String(value).replace(/^[^:]{0,40}:/, '').replace(/\([^)]*\)/g, '').split(/[,;]/).map(function(entry) { return entry.trim(); }).filter(function(entry) {
+      return entry.split(/[^A-Za-z0-9+#]+/).some(function(word) { return word.length > 2 && !/^(?:and|the|basic|skills?|management|data)$/i.test(word) && lower.indexOf(word.toLowerCase()) !== -1; });
+    });
+  }
+  // Keeps a skills block as written when every entry was said.
+  function trimSkills(block) {
+    var items = Array.isArray(block.items) ? block.items : typeof block.text === 'string' ? [block.text] : null;
+    if (!items) return false;
+    var all = items.join(', ').replace(/(^|, )[^:,()]{0,40}:/g, '$1').replace(/\([^)]*\)/g, '').split(/[,;]/).filter(function(entry) { return entry.trim(); });
+    var kept = items.reduce(function(list, item) { return list.concat(onlySaid(item)); }, []);
+    if (kept.length === all.length && !/\(/.test(items.join(''))) return false;
+    if (!kept.length) kept = ['[Add your skills]'];
+    if (Array.isArray(block.items)) block.items = kept; else block.text = kept.join(', ');
+    return true;
+  }
   var out = text.replace(/\[\[MARG_FILE\]\]([\s\S]*?)\[\[\/MARG_FILE\]\]/g, function(match, json) {
     var file;
     try { file = JSON.parse(json.trim()); } catch (error) { return match; }
     var name = (String(file.title || '') + ' ' + String(file.filename || '')).replace(/_/g, ' ');
     var blocks = file.content && file.content.blocks;
     if (!/\b(?:cv|resume|résumé|curriculum vitae|biodata)\b/i.test(name) || !Array.isArray(blocks)) return match;
-    var before = changed, skipping = 0, kept = [];
+    var before = changed, skipping = 0, kept = [], section = '';
+    isCv = true;
     changed = false;
     blocks.forEach(function(block) {
       if (block.type === 'heading') {
@@ -5500,7 +5519,14 @@ function guardInventedCvDetails(reply, history) {
         if (skipping && level > skipping) return;
         skipping = sections.some(function(rule) { return rule[0].test(block.text) && !rule[1].test(said); }) ? level : 0;
         if (skipping) { changed = true; return; }
+        section = String(block.text);
       } else if (skipping) return;
+      else if (listed && /skill|competenc/i.test(section)) changed = trimSkills(block) || changed;
+      else if (/summary|objective|profile/i.test(section) && typeof block.text === 'string' && !/summary|objective/i.test(said)) {
+        // A summary is Marg's claim about the person, so they write it.
+        block.text = '[Add two lines about the work you want]';
+        changed = true;
+      }
       if (typeof block.text === 'string') block.text = blank(block.text);
       if (Array.isArray(block.items)) block.items = block.items.map(function(item) { return typeof item === 'string' ? blank(item) : item; });
       kept.push(block);
@@ -5511,7 +5537,14 @@ function guardInventedCvDetails(reply, history) {
     file.content.blocks = kept;
     return '[[MARG_FILE]]' + JSON.stringify(file) + '[[/MARG_FILE]]';
   });
-  return changed ? out + '\n\nI left out contact details, projects or certificates you did not give me. Send me the real ones and I will add them.' : reply;
+  if (isCv) {
+    // The file is the CV. A second copy in chat would carry the unchecked claims.
+    // Odd pieces are file blocks, which are left alone.
+    out = out.split(/(\[\[MARG_FILE\]\][\s\S]*?\[\[\/MARG_FILE\]\])/).map(function(piece, index) {
+      return index % 2 ? piece : piece.replace(/\n(?:\*{3,}|-{3,}|#{1,4} )[\s\S]*$/, '\n\n').replace(/^.*assum.*$/gim, '').replace(/\n{3,}/g, '\n\n');
+    }).join('');
+  }
+  return changed ? out + '\n\nI left out details you did not give me, such as extra skills, projects or contacts. Send me the real ones and I will add them.' : out;
 }
 
 // The safety check can only refuse a draft. Ask once more before showing that.
