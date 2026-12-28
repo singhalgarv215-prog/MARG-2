@@ -1187,5 +1187,41 @@ check('R98 a goal is shown as a path made only of what was reported', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(MargSteps.pathOf({ title: 'New', history: [], step: '' }))).map((n) => n.kind), ['here', 'goal']);
 });
 
+check('R99 code in a reply is never rewritten by the clean-up steps', () => {
+  const box = { normalizeReferenceLinkKey: (u) => String(u || ''), removeMentorProcessMetaLanguage: (t) => String(t || '') };
+  vm.createContext(box);
+  vm.runInContext(['outsideCode', 'convertLatexToPlainText', 'reduceAssistantStyleLanguage', 'guardUnverifiedLinks'].map((n) => functionSource(app, n)).join('\n'), box);
+  const code = '```js\nconst a = `Hi ${name}%0A*Phone:* ${phone}`;\n    print("\\n---")\nwindow.open("https://wa.me/9100?text=1");\n```';
+  const card = '[[MARG_FILE]]{"content":{"html":"₹${total} <a href=\\"https://wa.me/1\\">x</a>"}}[[/MARG_FILE]]';
+  const reply = 'Speed is $x = 5$.\n\n' + code + '\n\nSee https://made.up/page\n\n' + card;
+  for (const fn of [box.convertLatexToPlainText, box.reduceAssistantStyleLanguage, (t) => box.guardUnverifiedLinks(t, [], '')]) {
+    const out = fn(reply);
+    assert.ok(out.includes(code), 'code block kept');
+    assert.ok(out.includes(card), 'file kept');
+  }
+  assert.ok(box.convertLatexToPlainText(reply).startsWith('Speed is x = 5.\n\n'));
+  assert.match(box.guardUnverifiedLinks(reply, [], ''), /See \(link removed/);
+});
+check('R100 a list written as items still shows every point in the file', () => {
+  const canvas = createRequire(import.meta.url)('./marg-canvas.js');
+  const made = canvas.generate({ format: 'txt', title: 'Water', filename: 'w.txt', content: { kind: 'document', blocks: [{ type: 'heading', text: 'Habits' }, { type: 'bullet', items: ['Drink on waking', 'Keep a bottle'] }, { type: 'bullets', items: ['Third point'] }] } });
+  assert.equal(made.ok, true);
+  const text = JSON.stringify(made.content || made.artifact && made.artifact.content);
+  for (const point of ['Drink on waking', 'Keep a bottle', 'Third point']) assert.ok(text.includes('"text":"' + point + '"'), point);
+});
+check('R101 the food portal is spelled correctly', () => {
+  const box = { isOwnFoodBusiness: () => false, isFailureReplyText: () => false };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'addFoodLicenceNote'), box);
+  assert.equal(box.addFoodLicenceNote('Register on FosCoST.', 'x', []), 'Register on FoSCoS.');
+});
+check('R102 a new chat shows where the person is on their path', () => {
+  const { MargSteps } = loadSteps();
+  const goal = { id: 'g', title: 'Edit reels', step: 'Cut one reel', stepDate: '', byDate: '', history: [{ step: 'Installed VN', on: '2026-12-28' }] };
+  const view = JSON.parse(JSON.stringify(MargSteps.homeView([goal])));
+  assert.deepEqual(view, { label: 'You are here', title: 'Cut one reel', note: 'On the way to: Edit reels · 1 step done', buttons: ['I did it', 'I got stuck', 'See my path'] });
+  assert.equal(MargSteps.homeView([]).title, 'Where do you want to get to?');
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

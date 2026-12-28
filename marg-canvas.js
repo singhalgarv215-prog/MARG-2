@@ -750,6 +750,16 @@
     return{ok:true,type:type};
   }
   function neutralizeCell(value){if(typeof value!=='string')return value;if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value))return value;return/^[=+\-@\t\r\n]/.test(value)?"'"+value:value;}
+  // The model sometimes writes one list block with its points inside it. Each
+  // point becomes its own block, or the file shows empty bullets.
+  function expandListBlocks(content){
+    if(!content||!Array.isArray(content.blocks))return content;
+    var blocks=[];content.blocks.forEach(function(block){
+      if(block&&['bullet','bullets','list'].indexOf(block.type)!==-1&&Array.isArray(block.items))block.items.forEach(function(item){blocks.push({type:'bullet',text:String(item&&typeof item==='object'?item.text||'':item)});});
+      else blocks.push(block);
+    });
+    return Object.assign({},content,{blocks:blocks});
+  }
   function normaliseDocumentContent(content){
     if(typeOf(content)!=='document')return content;
     content.blocks=(content.blocks||[]).map(function(block){
@@ -898,6 +908,7 @@
   function BufferLikeLatin1(bytes){var out='';for(var i=0;i<bytes.length;i++)out+=String.fromCharCode(bytes[i]);return out;}
   function generate(input){
     input=input||{};var format=String(input.format||'').toLowerCase();if(FORMATS.indexOf(format)===-1)return error('unsupported_format','That file format is not supported.');
+    input=Object.assign({},input,{content:expandListBlocks(input.content)});
     var rawValid=validate(input.content,format,input.images);if(!rawValid.ok)return rawValid;var sanitation={removed:0},title=cleanXmlText(input.title||'',sanitation).trim().slice(0,MAX.title),content=normaliseDocumentContent(sanitiseValue(input.content,sanitation));if(!title)return error('empty_title','The file needs a title.');
     if(format==='pdf'){content=pdfFriendly(content);title=pdfFriendlyText(title).trim()||title;}
     var valid=validate(content,format,input.images);if(!valid.ok)return valid;var usedImages={},usedImageIds=[];if(valid.type==='deck')(content.slides||[]).forEach(function(slide){if(slide&&slide.layout==='image'&&slide.image&&input.images&&!usedImages[slide.image.id]){usedImages[slide.image.id]=input.images[slide.image.id];usedImageIds.push(slide.image.id);}});var outputContent=valid.type==='report'&&format!=='json'?reportDocument(content):valid.type==='reelpack'&&format!=='json'?reelDocument(content):valid.type==='imagebrief'&&format!=='json'?imageDocument(content):content;var unsupported=format==='pdf'?unsupportedPdfCharacters(title+' '+JSON.stringify(outputContent)):[];if(unsupported.length)return error('pdf_unicode_unsupported','PDF cannot encode '+unsupported.slice(0,8).join(', ')+(unsupported.length>8?' and '+(unsupported.length-8)+' more':'')+'. Choose DOCX to preserve these characters.');

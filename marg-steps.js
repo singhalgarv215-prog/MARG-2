@@ -77,6 +77,14 @@
     return path;
   }
 
+  // What a new chat says about the road, before anything is typed.
+  function homeView(goals) {
+    var goal = goals[0];
+    if (!goal) return { label:'Your path', title:'Where do you want to get to?', note:'Set a destination and Marg keeps your next step in front of you.', buttons:['Set my destination'] };
+    var steps = goal.history.length;
+    return { label:'You are here', title:goal.step || 'Pick your next step', note:'On the way to: ' + goal.title + (steps ? ' · ' + steps + (steps === 1 ? ' step done' : ' steps done') : ''), buttons:goal.step ? ['I did it', 'I got stuck', 'See my path'] : ['See my path'] };
+  }
+
   // ---------- storage: the account's table, or this device when the table cannot be used ----------
   function owner() {
     try { return typeof currentUser !== 'undefined' && currentUser && !isGuestMode && SUPABASE_TOKEN ? currentUser.id : ''; } catch (e) { return ''; }
@@ -122,7 +130,7 @@
     return true;
   }
 
-  var api = { pathOf:pathOf, looksLikeGoal:looksLikeGoal, titleFrom:titleFrom, makeGoal:makeGoal, done:done, dueCheckIn:dueCheckIn, calendarLink:calendarLink, icsText:icsText, load:load, save:save, remove:remove, syncing:function () { return synced; }, open:function () {} };
+  var api = { homeView:homeView, pathOf:pathOf, looksLikeGoal:looksLikeGoal, titleFrom:titleFrom, makeGoal:makeGoal, done:done, dueCheckIn:dueCheckIn, calendarLink:calendarLink, icsText:icsText, load:load, save:save, remove:remove, syncing:function () { return synced; }, open:function () {} };
   root.MargSteps = api;
 
   var doc = root.document;
@@ -150,6 +158,7 @@
       + '.marg-path li:before{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid #e8c56a;background:#0d0d0d}'
       + '.marg-path li:after{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:#6b5a2a}.marg-path li:last-child{padding-bottom:0}.marg-path li:last-child:after{display:none}'
       + '.marg-path-done:before{background:#e8c56a!important}.marg-path-done .marg-path-text{color:#9a968e}.marg-path-here .marg-path-text{font-weight:600}.marg-path-here:before{box-shadow:0 0 0 4px rgba(232,197,106,.25)}.marg-path-here small{color:#e8c56a}.marg-path-goal:before{border-radius:2px!important;transform:rotate(45deg)}'
+      + '#marg-path-home{width:100%;box-sizing:border-box}#marg-path-home .marg-path-label{color:#e8c56a;font-size:12px;margin:0 0 4px}'
       + '#marg-goal-checkin{position:fixed;z-index:65;left:12px;right:12px;bottom:88px;max-width:520px;margin:0 auto;background:#161616}';
     doc.head.appendChild(css);
   }
@@ -162,10 +171,15 @@
     input.dispatchEvent(new root.Event('input', { bubbles:true }));
     input.focus();
   }
-  function closePanel() { var panel = doc.getElementById('marg-goals-panel'); if (panel) panel.remove(); }
+  function closePanel() {
+    var panel = doc.getElementById('marg-goals-panel'), card = doc.getElementById('marg-path-home');
+    if (panel) panel.remove();
+    if (card) card.remove();
+    home();
+  }
   function panel() {
     style();
-    closePanel();
+    var old = doc.getElementById('marg-goals-panel'); if (old) old.remove();
     var box = el('section');
     box.id = 'marg-goals-panel';
     box.setAttribute('aria-label', 'My Goals');
@@ -272,6 +286,34 @@
     doc.body.appendChild(card);
   }
 
+  // ---------- the path on a new chat ----------
+  var drawing = false;
+  async function home() {
+    var messages = doc.getElementById('messages'), card = doc.getElementById('marg-path-home');
+    if (!messages || !owner()) return;
+    if (messages.querySelector('.msg-wrap')) { if (card) card.remove(); return; }
+    if (card || drawing || doc.getElementById('marg-goal-checkin')) return;
+    drawing = true;
+    var goals = await load();
+    drawing = false;
+    if (messages.querySelector('.msg-wrap') || doc.getElementById('marg-path-home')) return;
+    style();
+    var view = homeView(goals), goal = goals[0];
+    card = el('div', 'marg-goal-card');
+    card.id = 'marg-path-home';
+    card.appendChild(el('p', 'marg-path-label', view.label));
+    card.appendChild(el('h3', '', view.title));
+    card.appendChild(el('p', '', view.note));
+    var actions = {
+      'Set my destination':function () { form(makeGoal({}), 'edit'); },
+      'I did it':function () { form(goal, 'done'); },
+      'I got stuck':function () { answered(goal.id); ask('I got stuck on this step of my goal "' + goal.title + '": ' + goal.step + '. Help me find why.'); },
+      'See my path':show
+    };
+    view.buttons.forEach(function (name) { card.appendChild(button(name, actions[name])); });
+    messages.insertBefore(card, messages.firstChild);
+  }
+
   // ---------- "Save as goal" under a reply, and the menu entry ----------
   function offer() {
     var messages = doc.getElementById('messages');
@@ -297,11 +339,11 @@
   function start() {
     menuEntries();
     var messages = doc.getElementById('messages'), timer = null, tries = 0;
-    if (messages && typeof root.MutationObserver === 'function') new root.MutationObserver(function () { clearTimeout(timer); timer = setTimeout(offer, 1500); }).observe(messages, { childList:true });
+    if (messages && typeof root.MutationObserver === 'function') new root.MutationObserver(function () { clearTimeout(timer); timer = setTimeout(function () { home(); offer(); }, 700); }).observe(messages, { childList:true });
     // Sign-in finishes some time after the page loads.
     var wait = setInterval(function () {
       if (++tries > 60) return clearInterval(wait);
-      if (owner()) { clearInterval(wait); checkIn(); offer(); }
+      if (owner()) { clearInterval(wait); checkIn().then(home); offer(); }
     }, 2000);
   }
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start); else start();
