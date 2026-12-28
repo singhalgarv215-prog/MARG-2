@@ -5435,9 +5435,16 @@ function isOwnFoodBusiness(message) {
 // Selling food without registration can hurt them, and the model leaves it out.
 function addFoodLicenceNote(reply, message, earlier) {
   var text = String(reply || '');
+  // Ten lakh a day is only for some verified merchants, never the usual limit.
+  if (/\bUPI\b/i.test(text)) {
+    var capped = text.split('\n').map(function(line) {
+      return /limit/i.test(line) && !/merchant|categor|insurance|invest|tax|IMPS|NEFT|RTGS/i.test(line) ? line.replace(/(?:₹|\bRs\.?|\bINR)\s*(?:10,00,000|1,000,000|10\s*lakhs?)/gi, 'Rs 1 lakh') : line;
+    }).join('\n');
+    if (capped !== text) return capped;
+  }
   // The model still quotes the limit that ended on 1 April 2026.
   if (/fssai/i.test(text)) {
-    var current = text.split(/(\n|(?<=[.!?])\s+)/).map(function(part) {
+    var current = text.split(/(\n|(?<=[.!?])(?<!Rs\.)\s+)/).map(function(part) {
       return /fssai|turnover|registration|licen/i.test(part) ? part.replace(/(?:₹|\bRs\.?|\bINR)\s*12\s*lakhs?\b/gi, 'Rs 1.5 crore') : part;
     }).join('');
     if (current !== text) return current;
@@ -5638,6 +5645,8 @@ function addDistressSupport(reply, message) {
 // The standing rules say this too, and the model still ignores them.
 function turnSpecificGuidance(message) {
   var text = String(message || ''), notes = '';
+  if (/^\s*(?:please\s+)?remember (?:this|that)\b/i.test(text) && text.indexOf('?') === -1) notes += '\n\nTHEY ONLY ASKED YOU TO REMEMBER THIS. Confirm in one or two short lines what you noted. No advice, steps, links or questions.';
+  if (/\bupi\b/i.test(text)) notes += '\n\nUPI LIMITS: ordinary payments are up to Rs 1 lakh a day; up to Rs 10 lakh applies only to some verified merchant categories; a bank may set less.';
   if (typeof isDistressMessage === 'function' && isDistressMessage(text)) notes += '\n\nTHEY SOUND AT THE END OF THEIR ROPE. Answer warmly in a few lines, ask directly and kindly whether they are safe or having thoughts of hurting themselves, and give no checklist, no analysis of their marks and no MARG_READ.';
   if (/\bcap\s?cut\b/i.test(text) && !/outside india|not in india/i.test(text)) notes += '\n\nCAPCUT IS NOT AVAILABLE IN INDIA. Say so in one line, then give the steps for VN only. Do not write any CapCut steps.';
   if (/\b(?:cv|resume|résumé|biodata)\b/i.test(text)) notes += '\n\nTHEY WANT A CV. Use only what they told you. Never invent an email, phone, address, project, certificate, achievement, employer, skill or percentage. Write blanks like [Your email], leave out sections you have nothing for, and end by asking for what is missing.';
@@ -27887,9 +27896,26 @@ function recordStudyMentorStep(turn, reply) {
   MargStudy.updateContext(patch);
 }
 
+// The study module is not loaded on the live site, so a cut-off reply needs
+// its own way to be continued and joined.
+function margContinuation() {
+  if (typeof MargStudy !== 'undefined' && MargStudy) return MargStudy;
+  return {
+    looksCutOff:function() { return false; },
+    buildContinuationPrompt:function(partial) {
+      return 'Your previous reply stopped before it was finished. Continue from the exact character where it stopped. Do not repeat anything, apologise or add an introduction. It ended with:\n' + String(partial || '').slice(-600);
+    },
+    stitchContinuation:function(previous, next) {
+      var a = String(previous || ''), b = String(next || '').replace(/^\s*(?:\.\.\.|…)\s*/, '');
+      for (var size = Math.min(a.length, b.length, 240); size >= 6; size--) if (a.slice(-size) === b.slice(0, size)) return a + b.slice(size);
+      return a + b;
+    }
+  };
+}
+
 function trimDanglingStudyText(text) {
   var value = String(text || '').replace(/\s+$/, '');
-  if (!MargStudy.looksCutOff(value)) return value;
+  if (!margContinuation().looksCutOff(value)) return value;
   var cut = value.lastIndexOf('\n\n');
   return cut > value.length * 0.4 ? value.slice(0, cut).trim() : value;
 }
@@ -28123,7 +28149,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
     var next = applyContinuationOverride(request);
     next.contents = next.contents.concat([
       { role:'model', parts:[{ text:text }] },
-      { role:'user', parts:[{ text:MargStudy.buildContinuationPrompt(text) }] }
+      { role:'user', parts:[{ text:(typeof margContinuation === 'function' ? margContinuation() : MargStudy).buildContinuationPrompt(text) }] }
     ]);
     var payloadNext = await call(next);
     if (typeof mergeGroundingPayloadsForContinuation === 'function') mergeGroundingPayloadsForContinuation(payload, payloadNext);
@@ -28137,7 +28163,7 @@ async function resolveStudyReply(payload, request, timeoutMs, options) {
       continue;
     }
     var before = text.length;
-    text = MargStudy.stitchContinuation(text, chunk);
+    text = (typeof margContinuation === 'function' ? margContinuation() : MargStudy).stitchContinuation(text, chunk);
     if (text.length - before <= 12) noProgress++;
     else noProgress = 0;
   }

@@ -67,6 +67,16 @@
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Marg//Goals//EN', 'BEGIN:VEVENT', 'UID:' + goal.id + '@marg', 'DTSTAMP:' + days[0] + 'T000000Z', 'DTSTART;VALUE=DATE:' + days[0], 'DTEND;VALUE=DATE:' + days[1], 'SUMMARY:' + safe(goal.step || goal.title), 'DESCRIPTION:' + safe('Goal: ' + goal.title), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   }
 
+  // The goal as a road: what was done, where they are, where it leads.
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function sayDay(value) { return isDay(value) ? Number(value.slice(8)) + ' ' + MONTHS[Number(value.slice(5, 7)) - 1] + ' ' + value.slice(0, 4) : ''; }
+  function pathOf(goal) {
+    var path = goal.history.slice(-5).map(function (item) { return { kind:'done', text:item.step, note:sayDay(item.on) }; });
+    path.push({ kind:'here', text:goal.step || 'Pick your next step', note:'You are here' + (goal.stepDate ? ' · planned ' + sayDay(goal.stepDate) : '') });
+    path.push({ kind:'goal', text:goal.title, note:'Destination' + (goal.byDate ? ' · by ' + sayDay(goal.byDate) : '') });
+    return path;
+  }
+
   // ---------- storage: the account's table, or this device when the table cannot be used ----------
   function owner() {
     try { return typeof currentUser !== 'undefined' && currentUser && !isGuestMode && SUPABASE_TOKEN ? currentUser.id : ''; } catch (e) { return ''; }
@@ -112,7 +122,7 @@
     return true;
   }
 
-  var api = { looksLikeGoal:looksLikeGoal, titleFrom:titleFrom, makeGoal:makeGoal, done:done, dueCheckIn:dueCheckIn, calendarLink:calendarLink, icsText:icsText, load:load, save:save, remove:remove, syncing:function () { return synced; }, open:function () {} };
+  var api = { pathOf:pathOf, looksLikeGoal:looksLikeGoal, titleFrom:titleFrom, makeGoal:makeGoal, done:done, dueCheckIn:dueCheckIn, calendarLink:calendarLink, icsText:icsText, load:load, save:save, remove:remove, syncing:function () { return synced; }, open:function () {} };
   root.MargSteps = api;
 
   var doc = root.document;
@@ -136,6 +146,10 @@
       + '.marg-goal-card h3{margin:0 0 6px;font-size:16px}.marg-goal-card p{margin:4px 0;font-size:14px;color:#cfcbc2}'
       + '.marg-goal-btn{background:none;border:1px solid #6b5a2a;color:#e8c56a;border-radius:999px;padding:8px 14px;margin:8px 8px 0 0;font:inherit;font-size:13px;cursor:pointer}'
       + '.marg-goal-field{display:block;font-size:13px;color:#9a968e;margin:8px 0}.marg-goal-field input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:10px;border:1px solid #333;background:#161616;color:#eee;font:inherit}'
+      + '.marg-path{list-style:none;margin:12px 0;padding:0}.marg-path li{position:relative;padding:0 0 16px 28px;font-size:14px}.marg-path small{display:block;color:#9a968e;font-size:12px;margin-top:2px}'
+      + '.marg-path li:before{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid #e8c56a;background:#0d0d0d}'
+      + '.marg-path li:after{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:#6b5a2a}.marg-path li:last-child{padding-bottom:0}.marg-path li:last-child:after{display:none}'
+      + '.marg-path-done:before{background:#e8c56a!important}.marg-path-done .marg-path-text{color:#9a968e}.marg-path-here .marg-path-text{font-weight:600}.marg-path-here:before{box-shadow:0 0 0 4px rgba(232,197,106,.25)}.marg-path-here small{color:#e8c56a}.marg-path-goal:before{border-radius:2px!important;transform:rotate(45deg)}'
       + '#marg-goal-checkin{position:fixed;z-index:65;left:12px;right:12px;bottom:88px;max-width:520px;margin:0 auto;background:#161616}';
     doc.head.appendChild(css);
   }
@@ -157,6 +171,7 @@
     box.setAttribute('aria-label', 'My Goals');
     box.appendChild(button('← Back to chat', closePanel));
     box.appendChild(el('h2', '', 'My Goals'));
+    box.appendChild(el('p', 'marg-goal-field', 'Marg means path. Here is yours.'));
     doc.body.appendChild(box);
     return box;
   }
@@ -186,13 +201,18 @@
     if (doc.getElementById('marg-goals-panel') !== box) return;
     if (!synced) box.appendChild(el('p', 'marg-goal-field', 'Saved on this device only for now.'));
     box.appendChild(button('+ New goal', function () { form(makeGoal({}), 'edit'); }));
-    if (!goals.length) box.appendChild(el('p', '', 'No goals yet. Say what you want to do in chat, or add one here.'));
+    if (!goals.length) box.appendChild(el('p', '', 'Where do you want to get to? Say it in chat, or add it here, and your path starts.'));
     goals.forEach(function (goal) {
       var card = el('div', 'marg-goal-card');
-      card.appendChild(el('h3', '', goal.title + (goal.byDate ? ' · by ' + goal.byDate : '')));
-      card.appendChild(el('p', '', goal.step ? 'Next step: ' + goal.step : 'No next step yet.'));
-      if (goal.stepDate) card.appendChild(el('p', '', 'Planned: ' + goal.stepDate));
-      if (goal.history.length) card.appendChild(el('p', '', 'Done so far (as you told me): ' + goal.history.slice(-5).map(function (item) { return '✓ ' + item.step; }).join('  ')));
+      card.appendChild(el('h3', '', goal.title));
+      var road = el('ol', 'marg-path');
+      pathOf(goal).forEach(function (stop) {
+        var item = el('li', 'marg-path-' + stop.kind);
+        item.appendChild(el('span', 'marg-path-text', stop.text));
+        if (stop.note) item.appendChild(el('small', '', stop.note));
+        road.appendChild(item);
+      });
+      card.appendChild(road);
       if (goal.step) {
         card.appendChild(button('I did it', function () { form(goal, 'done'); }));
         card.appendChild(button('I got stuck', function () { answered(goal.id); ask('I got stuck on this step of my goal "' + goal.title + '": ' + goal.step + '. Help me find why.'); }));
