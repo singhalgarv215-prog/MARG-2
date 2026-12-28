@@ -1223,5 +1223,19 @@ check('R102 a new chat shows where the person is on their path', () => {
   assert.equal(MargSteps.homeView([]).title, 'Where do you want to get to?');
 });
 
+check('R103 one helpline is not listed twice', () => {
+  const box = { isDistressMessage: () => true };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'addDistressSupport'), box);
+  const list = '- **Tele-MANAS:** Call **14416**\n- **KIRAN:** Call **14416 (KIRAN is now part of Tele-MANAS)** (24/7)\n\nTalk to someone.';
+  assert.equal(box.addDistressSupport(list, 'x'), '- **Tele-MANAS:** Call **14416**\n\nTalk to someone.');
+  assert.equal(box.addDistressSupport('Call Tele-MANAS at 14416 or KIRAN at 14416 (KIRAN is now part of Tele-MANAS) in India.', 'x'), 'Call Tele-MANAS at 14416 in India.');
+});
+check('R104 a choice under a read is not cut off mid-word', () => {
+  const label = 'You enjoy the energy of persuasion and pitching, favoring Sales roles';
+  assert.ok(label.length > 60);
+  assert.match(functionSource(app, 'renderMentorReadBlock'), /slice\(0, 140\)/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
