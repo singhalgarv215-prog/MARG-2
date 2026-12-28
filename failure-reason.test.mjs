@@ -1084,5 +1084,61 @@ check('R90 typing / offers tools, and each one starts a request Marg recognises'
   assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /"marg-commands\.js"/);
 });
 
+const loadSteps = (extra) => {
+  const store = new Map();
+  const box = Object.assign({ localStorage: { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)) } }, extra || {});
+  box.window = box;
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-steps.js', import.meta.url), 'utf8'), box);
+  return box;
+};
+check('R91 only something the person wants to do is offered as a goal', () => {
+  const { MargSteps } = loadSteps();
+  for (const yes of ['I want to start a tiffin service from home in Pune.', 'My goal is to crack my interview', "I'm trying to learn to edit reels"]) assert.equal(MargSteps.looksLikeGoal(yes), true, yes);
+  for (const no of ['I want to know the repo rate', 'What is my goal?', 'Explain percentages', 'I want to die', 'I want to give up on everything']) assert.equal(MargSteps.looksLikeGoal(no), false, no);
+  assert.equal(MargSteps.titleFrom('I want to start a tiffin service from home in Pune. How do I begin?'), 'Start a tiffin service from home in Pune');
+});
+check('R92 a check-in comes at a good time, and stops when ignored', () => {
+  const { MargSteps } = loadSteps();
+  const goal = { id: 'g', title: 't', step: 'Call two PGs', stepDate: '2026-12-28', byDate: '', history: [] };
+  const at = (day, hour) => new Date(2026, 11, day, hour);
+  assert.equal(MargSteps.dueCheckIn([goal], at(28, 11), {}).goal.id, 'g');
+  assert.equal(MargSteps.dueCheckIn([goal], at(27, 11), {}), null);
+  assert.equal(MargSteps.dueCheckIn([goal], at(28, 22), {}), null);
+  assert.equal(MargSteps.dueCheckIn([goal], at(28, 7), {}), null);
+  assert.equal(MargSteps.dueCheckIn([goal], at(28, 15), { askedOn: '2026-12-28' }), null);
+  assert.equal(MargSteps.dueCheckIn([goal], at(30, 11), { ignored: { g: 2 } }), null);
+  assert.equal(MargSteps.dueCheckIn([{ ...goal, step: '' }], at(30, 11), {}), null);
+  assert.ok(MargSteps.dueCheckIn([{ ...goal, stepDate: '', byDate: '2026-12-30' }], at(28, 11), {}), 'a date that matters is near');
+  assert.ok(MargSteps.dueCheckIn([{ ...goal, stepDate: '' }], at(28, 11), { lastOpen: '2026-12-20' }), 'back after a gap');
+});
+check('R93 progress is only what was reported, and the calendar gets the real day', () => {
+  const { MargSteps } = loadSteps();
+  const goal = MargSteps.makeGoal({ title: 'Tiffin', step: 'Give samples', stepDate: '2026-12-31' });
+  assert.equal(goal.history.length, 0);
+  const next = MargSteps.done(goal, 'Ask for orders', '2027-01-02');
+  assert.deepEqual([...next.history.map((h) => h.step)], ['Give samples']);
+  assert.equal(next.step, 'Ask for orders');
+  assert.match(MargSteps.calendarLink(goal), /dates=20261231%2F20270101/);
+  assert.match(MargSteps.icsText(goal), /DTSTART;VALUE=DATE:20261231/);
+  assert.doesNotMatch(fs.readFileSync(new URL('./marg-steps.js', import.meta.url), 'utf8'), /percent|\bCAT\b|VARC|DILR/);
+});
+check('R94 goals are kept per account, and on this device when the table is not there', async () => {
+  const user = { currentUser: { id: 'a' }, SUPABASE_TOKEN: 't', isGuestMode: false, SUPABASE_URL: 'u', executionLoopHeaders: () => ({}), margPersistenceRequest: async () => { throw new Error('404'); } };
+  const box = loadSteps(user);
+  await box.MargSteps.save(box.MargSteps.makeGoal({ title: 'Mine' }));
+  assert.equal((await box.MargSteps.load()).length, 1);
+  assert.equal(box.MargSteps.syncing(), false);
+  box.currentUser = { id: 'b' };
+  assert.equal((await box.MargSteps.load()).length, 0);
+  box.isGuestMode = true;
+  assert.equal((await box.MargSteps.load()).length, 0);
+  const sql = fs.readFileSync(new URL('./supabase/migrations/20261228000100_simple_goals.sql', import.meta.url), 'utf8');
+  assert.match(sql, /enable row level security/);
+  assert.match(sql, /auth\.uid\(\)\) = user_id/);
+  assert.match(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /src="\/marg-steps\.js\?v=/);
+  assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /"marg-steps\.js"/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

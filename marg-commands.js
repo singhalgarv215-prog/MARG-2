@@ -13,6 +13,7 @@
     { id:'sheet', title:'Make a spreadsheet', hint:'Excel or CSV', starter:'Make a spreadsheet for ' },
     { id:'webpage', title:'Build a web page', hint:'A small page or tool to preview', starter:'Make a web page for ' },
     { id:'reel', title:'Plan a reel', hint:'Script, shots and captions', starter:'Plan a reel about ' },
+    { id:'goals', title:'My Goals', hint:'Your goals and next steps', starter:'' },
     { id:'file', title:'Add a photo or file', hint:'Ask about something you have', starter:'' }
   ];
 
@@ -67,6 +68,7 @@
     close();
     if (!field || !item) return;
     field.value = item.starter;
+    if (item.id === 'goals' && root.MargSteps) { field.dispatchEvent(new root.Event('input', { bubbles:true })); return root.MargSteps.open(); }
     field.dispatchEvent(new root.Event('input', { bubbles:true }));
     field.focus();
     if (item.id === 'file') { var picker = doc.getElementById('image-upload-input'); if (picker) picker.click(); }

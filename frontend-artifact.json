@@ -50,6 +50,7 @@
     "question-library.js",
     "slash-tools.js",
     "marg-commands.js",
+    "marg-steps.js",
     "study-context.js",
     "sw.js"
   ],
