@@ -1743,9 +1743,22 @@ function renderMentorStructuredText(text) {
   return '<div class="mentor-rich">' + blocks.join('') + interactive + canvasCards + '</div>';
 }
 
+// Code and file contents are the person's to copy. Clean-up steps that rewrite
+// prose run around them, never through them.
+function outsideCode(text, rewrite) {
+  var parts = String(text).split(/(```[\s\S]*?(?:```|$)|\[\[MARG_FILE\]\][\s\S]*?(?:\[\[\/MARG_FILE\]\]|$)|`[^`\n]+`)/);
+  if (parts.length === 1) return null;
+  return parts.map(function(part, index) {
+    if (index % 2 || !part.trim()) return part;
+    return part.match(/^\s*/)[0] + String(rewrite(part)).trim() + part.match(/\s*$/)[0];
+  }).join('').trim();
+}
+
 function convertLatexToPlainText(text) {
   if (text === null || text === undefined) return text;
   var value = String(text);
+  var around = typeof outsideCode === 'function' ? outsideCode(value, convertLatexToPlainText) : null;
+  if (around !== null) return around;
 
   // Remove display/inline math wrappers while preserving ordinary currency
   // such as "$100". Paired dollar signs are treated as math only when their
@@ -2061,6 +2074,8 @@ function repairInconsistentEqualityChains(text, corrections) {
 }
 
 function guardDeterministicArithmeticEqualities(text, studentText) {
+  var around = typeof outsideCode === 'function' ? outsideCode(String(text || ''), function(part) { return guardDeterministicArithmeticEqualities(part, studentText); }) : null;
+  if (around !== null) return around;
   var value = String(text || '');
   // Repair expanded score chains as one unit before the general chain pass.
   // Validating only the final net allowed "(8 × 3) − (2 × 1) = 22 − 2 = 22"
@@ -5435,6 +5450,7 @@ function isOwnFoodBusiness(message) {
 // Selling food without registration can hurt them, and the model leaves it out.
 function addFoodLicenceNote(reply, message, earlier) {
   var text = String(reply || '');
+  if (/\bFosCoST\b/i.test(text)) return text.replace(/\bFosCoST\b/gi, 'FoSCoS');
   // Ten lakh a day is only for some verified merchants, never the usual limit.
   if (/\bUPI\b/i.test(text)) {
     var capped = text.split('\n').map(function(line) {
@@ -8523,6 +8539,8 @@ function normalizeReferenceLinkKey(url) {
 // A link in a reference answer survives only if the live search returned that page
 // or the person pasted it themselves. Anything else is removed and said so.
 function guardUnverifiedLinks(reply, allowedUrls, userMessage) {
+  var around = typeof outsideCode === 'function' ? outsideCode(String(reply || ''), function(part) { return guardUnverifiedLinks(part, allowedUrls, userMessage); }) : null;
+  if (around !== null) return around;
   var allowed = {};
   (allowedUrls || []).forEach(function(url) { var key = normalizeReferenceLinkKey(url); if (key) allowed[key] = true; });
   (String(userMessage || '').match(/https?:\/\/[^\s<>"')\]]+/g) || []).forEach(function(url) { var key = normalizeReferenceLinkKey(url); if (key) allowed[key] = true; });
@@ -22846,6 +22864,8 @@ function removeMentorProcessMetaLanguage(text) {
 }
 
 function reduceAssistantStyleLanguage(text) {
+  var around = typeof outsideCode === 'function' ? outsideCode(String(text || ''), reduceAssistantStyleLanguage) : null;
+  if (around !== null) return around;
   var value = removeMentorProcessMetaLanguage(text);
   var emptyCheer = /^\s*(?:great question|great job|of course|i understand your concern|i understand your frustration|awesome|amazing|well done|you got this|nice one|fantastic|excellent question|real talk|now i get it)\s*[!.,:…—-]*\s*/i;
   for (var pass = 0; pass < 3; pass++) value = value.replace(emptyCheer, '');
