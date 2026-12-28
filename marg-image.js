@@ -130,6 +130,22 @@
       catch(_e){made=result(false,'network','Marg could not reach the picture service. Nothing was saved.');}
       finally{if(trigger)trigger.disabled=false;}
       if(!made||!made.ok){say(slot,made&&made.message||'The picture could not be made. Nothing was saved.','error');return made||result(false,'failed','');}
+      draw(slot,made,args);
+      var key=keyFor(slot);
+      if(key&&options.store){try{await options.store.put(key,{mime:made.mime,bytes:made.bytes,width:made.width,height:made.height,alt:String(args.alt||''),at:Date.now()});}catch(_e){}}
+      return result(true,'ok','');
+    }
+    function keyFor(slot){try{return typeof options.slotKey==='function'?options.slotKey(slot)||'':'';}catch(_e){return'';}}
+    /* A picture made earlier on this device is drawn again, without using another of the day's pictures. */
+    async function restore(slots){
+      for(var i=0;i<slots.length;i++){
+        var slot=slots[i],key=keyFor(slot);
+        if(!key||!options.store)continue;
+        try{var saved=await options.store.get(key);if(saved&&!(slot.childNodes||slot.children).length)draw(slot,Object.assign({ok:true,quotaText:''},saved),{slot:slot,alt:saved.alt,conversationId:key.split('|')[1]});}catch(_e){}
+      }
+    }
+    function draw(slot,made,args){
+      var client=options.client;
       clear(slot);
       var url=typeof options.makeUrl==='function'?options.makeUrl(made.bytes,made.mime):'';
       if(url)urls.push({slot:slot,url:url});
@@ -150,9 +166,22 @@
       }));
       fig.appendChild(bar);
       slot.appendChild(fig);
-      return result(true,'ok','');
     }
-    return{make:make,clear:function(slot){if(slot)clear(slot);}};
+    return{make:make,restore:restore,clear:function(slot){if(slot)clear(slot);}};
   }
-  return{LIMITS:LIMITS,LABEL:LABEL,NOTE:NOTE,createImageClient:createImageClient,createWorkerFetch:createWorkerFetch,createPictureMaker:createPictureMaker};
+  /* Made pictures kept on this device only, newest thirty. */
+  function createPictureStore(idb){
+    if(!idb)return null;
+    function run(mode,work){return new Promise(function(resolve,reject){
+      var open=idb.open('marg-pictures',1);
+      open.onupgradeneeded=function(){open.result.createObjectStore('pictures');};
+      open.onerror=function(){reject(open.error);};
+      open.onsuccess=function(){var db=open.result,tx=db.transaction('pictures',mode),request=work(tx.objectStore('pictures'));tx.oncomplete=function(){db.close();resolve(request&&request.result);};tx.onerror=function(){db.close();reject(tx.error);};};
+    });}
+    return{
+      get:function(key){return run('readonly',function(store){return store.get(key);});},
+      put:function(key,value){return run('readwrite',function(store){store.put(value,key);var keys=store.getAllKeys(),values=store.getAll();values.onsuccess=function(){var all=keys.result.map(function(k,i){return[k,values.result[i].at||0];}).sort(function(x,y){return y[1]-x[1];});all.slice(30).forEach(function(old){store.delete(old[0]);});};return null;});}
+    };
+  }
+  return{createPictureStore:createPictureStore,LIMITS:LIMITS,LABEL:LABEL,NOTE:NOTE,createImageClient:createImageClient,createWorkerFetch:createWorkerFetch,createPictureMaker:createPictureMaker};
 });
