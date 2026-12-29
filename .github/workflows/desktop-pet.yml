@@ -13,3 +13,7 @@ jobs:
       - name: Pet window loads
         shell: powershell
         run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File desktop-pet/marg-pet.ps1 -SmokeTest
+      - name: Pet starts, opens an app, and hears a recorded command
+        shell: powershell
+        timeout-minutes: 3
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File desktop-pet/marg-pet.ps1 -SelfTest

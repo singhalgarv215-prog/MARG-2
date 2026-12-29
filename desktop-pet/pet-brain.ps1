@@ -75,6 +75,44 @@ function ConvertFrom-PetAiReply {
     'youtube' { return New-PetSearch 'youtube' $target }
     'google' { return New-PetSearch 'google' $target }
     'say' { return New-PetAction 'say' '' $target }
+    'do' { return New-PetAction 'task' $target "Working on it" }
   }
   $no
+}
+
+# One step inside an app. Positions are 0 to 1000 across and down the screen.
+# Anything that is not exactly one of these steps ends the job.
+function ConvertTo-PetKeys([string]$Text) {
+  # SendKeys treats + ^ % ~ ( ) { } [ ] as commands unless they are wrapped.
+  $safe = [regex]::Replace($Text, '[+^%~(){}\[\]]', '{$0}')
+  $safe -replace "`r?`n", '{ENTER}'
+}
+
+function ConvertFrom-PetStep([string]$Reply) {
+  $bad = @{ Do = 'stop'; Why = 'I did not understand the next step' }
+  try { $s = ($Reply -replace '(?s)^[^{]*', '' -replace '(?s)[^}]*$', '') | ConvertFrom-Json } catch { return $bad }
+  if (-not $s) { return $bad }
+  $why = [string]$s.why
+  switch ([string]$s.do) {
+    { $_ -in 'click', 'double', 'drag' } {
+      $names = if ($_ -eq 'drag') { 'x', 'y', 'x2', 'y2' } else { 'x', 'y' }
+      $step = @{ Do = [string]$s.do; Why = $why }
+      foreach ($n in $names) {
+        $v = 0.0
+        if ($null -eq $s.$n -or -not [double]::TryParse([string]$s.$n, [ref]$v) -or $v -lt 0 -or $v -gt 1000) { return $bad }
+        $step[$n] = $v
+      }
+      return $step
+    }
+    'type' { if (-not $s.text) { return $bad }; return @{ Do = 'type'; Why = $why; Keys = (ConvertTo-PetKeys ([string]$s.text)); Text = [string]$s.text } }
+    'key' {
+      $keys = @{ 'enter' = '{ENTER}'; 'tab' = '{TAB}'; 'esc' = '{ESC}'; 'backspace' = '{BACKSPACE}'; 'ctrl+a' = '^a'; 'ctrl+c' = '^c'; 'ctrl+v' = '^v'; 'ctrl+s' = '^s'; 'ctrl+n' = '^n'; 'ctrl+z' = '^z' }
+      $k = ([string]$s.key).ToLower()
+      if (-not $keys.ContainsKey($k)) { return $bad }
+      return @{ Do = 'key'; Why = $why; Keys = $keys[$k]; Text = $k }
+    }
+    'done' { return @{ Do = 'done'; Why = $why } }
+    'stop' { return @{ Do = 'stop'; Why = $why } }
+  }
+  $bad
 }

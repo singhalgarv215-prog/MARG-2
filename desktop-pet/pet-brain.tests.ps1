@@ -34,5 +34,15 @@ Check 'ai file url refused' (ConvertFrom-PetAiReply '{"action":"url","target":"f
 Check 'ai command refused' (ConvertFrom-PetAiReply '{"action":"run","target":"del *"}' $apps).Type 'unknown'
 Check 'ai junk' (ConvertFrom-PetAiReply 'sorry' $apps).Type 'unknown'
 
+Check 'ai task' (ConvertFrom-PetAiReply '{"action":"do","target":"draw a house"}' $apps).Type 'task'
+Check 'step click' (ConvertFrom-PetStep '{"do":"click","x":500,"y":250,"why":"brush"}').x 500
+Check 'step drag' (ConvertFrom-PetStep '{"do":"drag","x":1,"y":2,"x2":3,"y2":4}').y2 4
+Check 'step off screen' (ConvertFrom-PetStep '{"do":"click","x":5000,"y":1}').Do 'stop'
+Check 'step missing point' (ConvertFrom-PetStep '{"do":"drag","x":1,"y":2}').Do 'stop'
+Check 'step unknown' (ConvertFrom-PetStep '{"do":"delete_all"}').Do 'stop'
+Check 'step bad key' (ConvertFrom-PetStep '{"do":"key","key":"alt+f4"}').Do 'stop'
+Check 'step key' (ConvertFrom-PetStep '{"do":"key","key":"Ctrl+S"}').Keys '^s'
+Check 'typed symbols' (ConvertTo-PetKeys '50% (a+b)') '50{%} {(}a{+}b{)}'
+
 Write-Host "$($script:total - $script:failed) of $($script:total) checks passed"
 if ($script:failed) { exit 1 }
