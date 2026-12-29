@@ -1269,6 +1269,14 @@ check('R107 the facts reach the model and the file is shipped', () => {
   assert.match(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /marg-india-facts\.js\?v=/);
   assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /marg-india-facts\.js/);
 });
+check('R108 a line with bold words is never shown as a code box with raw asterisks', () => {
+  const context = vm.createContext({});
+  vm.runInContext(functionSource(app, 'looksLikeMentorEquation'), context);
+  assert.equal(context.looksLikeMentorEquation('**Total Calculated Tax:** Rs 20,000 + Rs 30,000 = **Rs 50,000**'), false);
+  assert.equal(context.looksLikeMentorEquation('**Net Tax Payable:** Rs 50,000 − Rs 50,000 = **Rs 0**'), false);
+  assert.equal(context.looksLikeMentorEquation('Rs 20,000 + Rs 30,000 = Rs 50,000'), true);
+  assert.equal(context.looksLikeMentorEquation('2 ** 3 = 8 and 4 ** 2 = 16'), true);
+});
 
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

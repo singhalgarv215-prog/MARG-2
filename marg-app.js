@@ -1270,6 +1270,8 @@ function looksLikeMentorEquation(value) {
   var text = String(value || '').replace(/`/g, '').trim();
   if (!text || text.length > 220 || /[.!?]\s*$/.test(text) && text.split(/\s+/).length > 8) return false;
   if (/^#{1,3}\s/.test(text)) return false;
+  // A code box prints its text as typed, so bold markdown would show as raw asterisks.
+  if (/\*\*[^\s*][^*\n]*\*\*/.test(text)) return false;
   var words = text.split(/\s+/).filter(Boolean);
   var hasRelation = /[=<>≤≥]/.test(text) || /f\s*\(/.test(text);
   if (!hasRelation) return false;
