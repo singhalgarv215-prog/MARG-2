@@ -1222,7 +1222,7 @@ function renderMentorReadBlock(spec) {
   var read = String(spec && spec.read || '').trim().slice(0, 200), test = String(spec && spec.check || '').trim().slice(0, 240);
   if (!read || !test) return '';
   var because = String(spec.because || '').trim().slice(0, 240);
-  var options = (Array.isArray(spec.options) ? spec.options : []).map(function(item) { return String(item || '').trim().slice(0, 60); }).filter(Boolean).slice(0, 4);
+  var options = (Array.isArray(spec.options) ? spec.options : []).map(function(item) { return String(item || '').trim().slice(0, 140); }).filter(Boolean).slice(0, 4);
   if (options.length < 2) options = ['That\'s it', 'Partly', 'No, something else'];
   return '<div class="marg-read"><div class="marg-read-label">My read \u00b7 a guess until we check</div><div class="marg-read-text">' + escapeChatHtml(read) + '</div>' +
     (because ? '<div class="marg-read-line"><b>Why I think so:</b> ' + escapeChatHtml(because) + '</div>' : '') +
@@ -5655,6 +5655,10 @@ function addDistressSupport(reply, message) {
   if (!text || !isDistressMessage(message)) return reply;
   // No guess about marks and no buttons at a moment like this.
   text = text.replace(/\[\[MARG_(READ|ASK|CARDS)\]\][\s\S]*?\[\[\/MARG_\1\]\]/g, '').trim();
+  // Tele-MANAS listed a second time under its old name reads as two helplines.
+  if (/Tele-?MANAS/i.test(text)) text = text
+    .replace(/\n[ \t]*[-*•][ \t]*\*{0,2}KIRAN\b[^\n]*14416[^\n]*/gi, '')
+    .replace(/[ \t]+or KIRAN at 14416(?:[ \t]*\(KIRAN is now part of Tele-MANAS\))?/gi, '');
   return /14416/.test(text) ? text : text + '\n\nIf this feels bigger than one bad day, or you are thinking of hurting yourself, call Tele-MANAS on 14416 (free, any time) or 112, and tell someone near you today.';
 }
 
