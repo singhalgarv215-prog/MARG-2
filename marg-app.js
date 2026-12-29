@@ -5674,11 +5674,41 @@ function addDistressSupport(reply, message) {
 function turnSpecificGuidance(message) {
   var text = String(message || ''), notes = '';
   if (/^\s*(?:please\s+)?remember (?:this|that)\b/i.test(text) && text.indexOf('?') === -1) notes += '\n\nTHEY ONLY ASKED YOU TO REMEMBER THIS. Confirm in one or two short lines what you noted. No advice, steps, links or questions.';
+  if (typeof studentAskedForQuestions === 'function' && studentAskedForQuestions(text) && !/\b(?:solution|solved|with (?:the )?answers?|explain)\b/i.test(text)) notes += '\n\nTHEY WANT TO PRACTISE. Give the full question, ending with what exactly to find, and any options. Do not give the answer or the solution. Ask them to reply with their answer.';
+  if (/\bremind me\b|\bset (?:a |an )?(?:reminder|alarm)\b/i.test(text)) notes += '\n\nTHEY WANT A REMINDER. You cannot set reminders or alarms from this chat. Say that in the first line, never offer to set one or ask them to confirm it, then tell them the quickest way to set it on their phone.';
   if (/\bupi\b/i.test(text)) notes += '\n\nUPI LIMITS: ordinary payments are up to Rs 1 lakh a day; up to Rs 10 lakh applies only to some verified merchant categories; a bank may set less.';
   if (typeof isDistressMessage === 'function' && isDistressMessage(text)) notes += '\n\nTHEY SOUND AT THE END OF THEIR ROPE. Answer warmly in a few lines, ask directly and kindly whether they are safe or having thoughts of hurting themselves, and give no checklist, no analysis of their marks and no MARG_READ.';
   if (/\bcap\s?cut\b/i.test(text) && !/outside india|not in india/i.test(text)) notes += '\n\nCAPCUT IS NOT AVAILABLE IN INDIA. Say so in one line, then give the steps for VN only. Do not write any CapCut steps.';
   if (/\b(?:cv|resume|résumé|biodata)\b/i.test(text)) notes += '\n\nTHEY WANT A CV. Use only what they told you. Never invent an email, phone, address, project, certificate, achievement, employer, skill or percentage. Write blanks like [Your email], leave out sections you have nothing for, and end by asking for what is missing.';
   return notes;
+}
+
+// "Remember this: ..." is kept where the student can see, correct and delete it.
+function explicitMemoryText(message) {
+  var match = /^\s*(?:please\s+)?remember\s+(?:this\s*[:,.-]?\s*|that\s+)(\S[\s\S]*)$/i.exec(String(message || ''));
+  var value = match ? match[1].trim() : '';
+  return value.length >= 3 && value.length <= 600 && value.indexOf('?') === -1 ? value : '';
+}
+
+async function margMemoryNote(message) {
+  var fact = explicitMemoryText(message);
+  var asked = /\bwhat (?:do|did|can) you (?:remember|know|have saved)\b[^.?!]{0,40}\b(?:about me|of me)\b|\bwhat have you (?:saved|remembered)\b/i.test(String(message || ''));
+  if (!fact && !asked) return '';
+  var controller = getMargPersistentMemoryController();
+  if (!controller) return fact ? '\n\nNOT SAVED: this is a guest chat. Say you cannot keep it after this chat unless they sign in.' : '';
+  if (fact) {
+    var now = new Date().toISOString(), id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'fact-' + Date.now();
+    // They asked for it to be kept, which is the consent a sensitive fact needs.
+    var sensitivity = /\b(?:diabet|allerg|depress|anxi|medicine|pregnan|asthma|disorder)/i.test(fact) ? 'health' : /\b(?:salary|income|loan|debt|savings)\b/i.test(fact) ? 'financial' : 'ordinary';
+    var saved = await controller.remember({ id:id, category:'personal_fact', claim:{ subject:'user', predicate:'told_' + String(id).replace(/[^a-z0-9]/gi, '').slice(0, 24), value:fact, summary:fact }, confidence:1, sensitivity:sensitivity, consent:sensitivity === 'ordinary' ? 'not_required' : 'granted', source:{ kind:'user_message', ref:String(typeof margActiveThreadId !== 'undefined' && margActiveThreadId || 'chat'), observedAt:now }, createdAt:now, lastConfirmedAt:now, expiresAt:null, freshnessDays:null, appliesTo:{ domains:[], tasks:[], riskContexts:[] }, allowOnFirstUse:false, userDeletable:true, metadata:{} });
+    return saved && saved.state === 'ok'
+      ? '\n\nSAVED to their memory list. Confirm in one line and say they can see or delete it in Settings, under What Marg remembers.'
+      : '\n\nNOT SAVED (' + (saved && saved.state === 'excluded' ? 'memory is turned off for this chat' : 'saving failed') + '). Say plainly that it was not saved.';
+  }
+  var view = await controller.viewAll();
+  if (!view || view.state !== 'ok') return '';
+  var rows = view.sections.current.concat(view.sections.stale, view.sections.conflicted).slice(0, 20);
+  return '\n\nTHEIR SAVED MEMORY LIST (' + rows.length + '): ' + (rows.length ? rows.map(function(row) { return '- ' + row.summary; }).join('\n') : 'empty') + '\nAnswer from this list. Also say that you may use things said in their earlier chats, which are removed by deleting those chats.';
 }
 
 // Without this the reply to a check is a list, and the person is left there.
@@ -24797,6 +24827,10 @@ function mentorSentenceWordCount(sentence) {
   return String(sentence || '').split(/\s+/).filter(Boolean).length;
 }
 
+function studentAskedForQuestions(message) {
+  return /\b(?:give|ask|make|set|send|write|create|suggest|prepare)\b[^.?!]{0,60}\b(?:questions?|quiz|mcqs?|riddles?|sums)\b|\b(?:quiz|test) me\b/i.test(String(message || ''));
+}
+
 function mentorSentenceIsFollowUpQuestion(sentence) {
   var value = String(sentence || '').trim();
   if (!value) return false;
@@ -24859,6 +24893,15 @@ function enforceTurnQuestionBudget(text, diagnosis) {
   // The question limit still applies, including a result that should not ask again.
   if (diagnosis && diagnosis.preserveFullReply) return String(text || '');
   if (!diagnosis || (diagnosis.questionBudget !== 0 && diagnosis.questionBudget !== 1)) return String(text || '');
+  // A question that is the content itself is not a follow-up: one they asked
+  // for, or one with lettered options under it.
+  if (studentAskedForQuestions(diagnosis.submittedAnswerText) || /(?:^|\n)\s*\(?A[).]\s+\S[^\n]*\n\s*\(?B[).]\s/.test(String(text || ''))) return String(text || '');
+  // File, report and card blocks are data. Dropping a sentence breaks them.
+  var parts = String(text || '').split(/(\[\[MARG_(?:FILE|REPORT|READ|CARDS)\]\][\s\S]*?\[\[\/MARG_(?:FILE|REPORT|READ|CARDS)\]\])/);
+  if (parts.length > 1) return parts.map(function(part, index) {
+    if (index % 2 || !part.trim()) return part;
+    return part.match(/^\s*/)[0] + enforceTurnQuestionBudget(part, diagnosis) + part.match(/\s*$/)[0];
+  }).join('');
   if (diagnosis.rcProgressionReady || diagnosis.rcFunctionMapProgressionReady) return String(text || '');
   var separated = separateMentorControlTags(text);
   var kept = [];
@@ -24867,6 +24910,8 @@ function enforceTurnQuestionBudget(text, diagnosis) {
   }) ? 1 : 0;
   function keepsSentence(sentence) {
     if (!mentorSentenceIsFollowUpQuestion(sentence)) return true;
+    // Asking which of the views fits is how a personal problem is meant to end.
+    if (/\b(?:closest|closer|which of (?:these|those)|(?:sounds?|feels?) (?:the )?(?:most )?(?:like|true|right))\b[^?]*\?/i.test(sentence)) return true;
     if (diagnosis.questionBudget === 1 && questionsKept < 1) {
       questionsKept += 1;
       return true;
@@ -26603,6 +26648,22 @@ function margLiveFeedStatus(status) {
 function margLiveFeedReset() {
   var card = document.querySelector('#typing-wrap .mentor-work-card');
   if (card && window.MargLiveFeed && typeof window.MargLiveFeed.mount === 'function') window.MargLiveFeed.mount(card, { queries:[], sites:[] });
+}
+
+// Signed-in requests to the server's non-chat routes.
+async function margWorkerPost(path, body) {
+  if (!currentUser || isGuestMode || !SUPABASE_TOKEN) return { error:{ message:'Sign in to use this.' } };
+  if (path === '/tasks' && body.op === 'add' && window.MargAdultGate && !margAdultAccessGranted) { showMargAdultGate(); return { error:{ message:'Confirm your age, then send it again.' } }; }
+  var headers = { 'Content-Type':'application/json', Authorization:'Bearer ' + SUPABASE_TOKEN };
+  if (window.MargAdultGate && margAdultAccessGranted) { var proof = await margEnsureAdultWorkerAssertion(false); if (proof) headers['X-Marg-Adult-Confirmed'] = proof; }
+  var url = WORKER_URL.replace(/\/$/, '') + path;
+  try {
+    var response = await fetchWithTimeout(url, { method:'POST', headers:headers, body:JSON.stringify(body) }, 20000);
+    return await response.json();
+  } catch (error) {
+    // The helper raises the server's own sentence for a refused request.
+    return { error:{ message:error && error.name !== 'AbortError' && error.message || 'Marg could not be reached. Try again.' } };
+  }
 }
 
 async function fetchMargModelJson(request, timeoutMs, options) {
@@ -28342,6 +28403,7 @@ async function sendMessage(fromQueue, submissionOptions) {
   var reuseHomepageUserMessage = !!(homepageIntentForSend && submissionOptions && submissionOptions.reuseUserMessage);
   const input = document.getElementById('user-input');
   const typedText = input.value.trim();
+  if (!fromQueue && window.MargExtras && window.MargExtras.handle(typedText)) { input.value = ''; return; }
   const imageAttachments = pendingImageAttachments.filter(function(item) { return item && item.data; }).slice();
   const hasImages = imageAttachments.length > 0;
   margDataValidate();
@@ -28586,6 +28648,7 @@ async function sendMessage(fromQueue, submissionOptions) {
   if (margGoalsOn()) await margRefreshSharedFacts();
   profileContext = buildMargAdaptiveTurnContext(text, mentorAnalysis, { scope:margTurnScope(), surface:'chat', useWebGrounding:useWebGrounding });
   try {
+    profileContext += await margMemoryNote(text);
     const mentorMaxTokens = getMentorResponseMaxTokens(mentorAnalysis.diagnosis);
     const mentorTimeout = getMentorRequestTimeout(mentorAnalysis.diagnosis, useWebGrounding);
     await refreshMargPersistentContextForTurn(text, mentorAnalysis.diagnosis);

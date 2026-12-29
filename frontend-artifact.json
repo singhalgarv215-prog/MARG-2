@@ -53,6 +53,7 @@
     "marg-steps.js",
     "marg-india-facts.js",
     "marg-voice.js",
+    "marg-extras.js",
     "study-context.js",
     "sw.js"
   ],

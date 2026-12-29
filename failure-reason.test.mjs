@@ -1321,5 +1321,80 @@ check('R111 no mic is shown where the browser cannot listen, and the file is shi
   assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /marg-voice\.js/);
 });
 
+const guard = { MENTOR_HYPOTHESIS_TAG_PATTERN: /x^/g };
+vm.createContext(guard);
+vm.runInContext(['enforceTurnQuestionBudget', 'mentorSentenceIsFollowUpQuestion', 'studentAskedForQuestions', 'separateMentorControlTags', 'splitCompleteMentorSentences'].map((n) => functionSource(app, n)).join('\n'), guard);
+const budget = (text, asked) => guard.enforceTurnQuestionBudget(text, { questionBudget: 0, submittedAnswerText: asked || 'How do I improve?' });
+check('R112 a research report block is never edited by the question limit', () => {
+  const report = 'Shops now take UPI.\n\n[[MARG_REPORT]]{"title":"UPI","question":"How are UPI payments changing small shops in India?","bottomLine":[]}[[/MARG_REPORT]]';
+  assert.equal(budget(report), report);
+});
+check('R113 the question in a practice question is kept', () => {
+  const quiz = 'Men rise by 20% and the total by 25%.\nBy what percent do the women increase?\n\nA) 27.5%\nB) 30%\nC) 32.5%';
+  assert.equal(budget(quiz, 'Give me one quant question to practise percentages.'), quiz);
+  assert.equal(budget(quiz), quiz);
+  const list = '1. Why this role?\n2. What did you learn?';
+  assert.equal(budget(list, 'Give me 2 interview questions'), list);
+});
+check('R114 the closing question about which view fits is kept', () => {
+  const views = 'They may be busy. They may be hurt.\n\nWhich of these feels closest to you?';
+  assert.equal(budget(views), views);
+  assert.equal(budget('Do the first set today. Want me to make a plan?'), 'Do the first set today.');
+});
+
+const extra = { getMargPersistentMemoryController: () => extra.controller, margActiveThreadId: 't1', controller: null, isDistressMessage: () => false, isAnswerAboutSelf: () => false };
+vm.createContext(extra);
+vm.runInContext(['studentAskedForQuestions', 'turnSpecificGuidance', 'explicitMemoryText', 'margMemoryNote'].map((n) => functionSource(app, n)).join('\n'), extra);
+check('R115 practice gets no answer and a reminder is never offered', () => {
+  assert.match(extra.turnSpecificGuidance('Give me one quant question to practise percentages.'), /Do not give the answer/);
+  assert.doesNotMatch(extra.turnSpecificGuidance('Give me a question with the solution'), /Do not give the answer/);
+  assert.match(extra.turnSpecificGuidance('Remind me tomorrow at 9am to call the bank.'), /cannot set reminders/);
+});
+check('R116 "remember this" is saved where the student can see it', async () => {
+  const saved = [];
+  extra.controller = { remember: async (d) => { saved.push(d); return { state: 'ok' }; }, viewAll: async () => ({ state: 'ok', sections: { current: saved.map((d) => ({ summary: d.claim.summary })), stale: [], conflicted: [] } }) };
+  assert.match(await extra.margMemoryNote('Remember this: I am vegetarian.'), /SAVED to their memory list/);
+  assert.equal(saved[0].claim.value, 'I am vegetarian.');
+  assert.equal(saved[0].source.kind, 'user_message');
+  assert.match(await extra.margMemoryNote('What do you remember about me?'), /I am vegetarian/);
+  assert.equal(await extra.margMemoryNote('Do you remember this formula?'), '');
+  extra.controller = { remember: async () => ({ state: 'unavailable' }) };
+  assert.match(await extra.margMemoryNote('Remember that I like tea'), /NOT SAVED/);
+});
+
+const workerModule = await import('./cloudflare-worker.js');
+function memoryStore() {
+  const map = new Map(); const made = { alarms: 0 };
+  return { made, get: async (k) => structuredClone(map.get(k)), put: async (k, v) => { map.set(k, structuredClone(v)); }, setAlarm: async () => { made.alarms += 1; } };
+}
+const taskCall = async (ledger, op) => (await ledger.fetch(new Request('https://ledger.internal/', { method: 'POST', body: JSON.stringify(Object.assign({ action: 'task' }, op)) }))).json();
+check('R117 a background task is saved, run later and kept, three a day', async () => {
+  const storage = memoryStore();
+  const ledger = new workerModule.UsageLedger({ storage }, { GEMINI_API_KEY: 'test' });
+  const now = Date.now();
+  for (let i = 0; i < 3; i++) assert.equal((await taskCall(ledger, { op: 'add', prompt: 'Compare two study plans ' + i, now })).ok, true);
+  assert.equal((await taskCall(ledger, { op: 'add', prompt: 'One more please', now })).full, true);
+  assert.equal(storage.made.alarms, 3);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Plan A is better.' }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.org', title: 'x' } }] } }] }));
+  try { await ledger.alarm(); } finally { globalThis.fetch = realFetch; }
+  const tasks = (await taskCall(ledger, { op: 'list', now })).tasks;
+  assert.deepEqual(tasks.map((x) => x.status), ['done', 'queued', 'queued']);
+  assert.equal(tasks[0].result, 'Plan A is better.');
+  assert.equal(storage.made.alarms, 4);
+  assert.equal((await taskCall(ledger, { op: 'delete', id: tasks[0].id, now })).tasks.length, 2);
+});
+const extrasBox = vm.createContext({});
+vm.runInContext(fs.readFileSync(new URL('./marg-extras.js', import.meta.url), 'utf8'), extrasBox);
+check('R118 the video and task commands are read, and titles cannot inject markup', () => {
+  const extras = extrasBox.MargExtras;
+  assert.equal(extras.parse('/videos percentages').text, 'percentages');
+  assert.equal(extras.parse('/background compare two laptops').kind, 'background');
+  assert.equal(extras.parse('show me videos'), null);
+  assert.equal(extras.handle('hello'), false);
+  assert.doesNotMatch(extras.videoList([{ id: 'abcdefghijk', title: '<img onerror=1>', channel: 'c', published: '2026' }]), /<img/);
+  assert.doesNotMatch(extras.taskList([{ id: '1', prompt: '<b>', status: 'done', result: '<script>', sources: [{ uri: 'javascript:1', title: 't' }] }]), /<script|javascript:/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

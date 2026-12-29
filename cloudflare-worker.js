@@ -2382,10 +2382,161 @@ async function applyLedgerOp(storage, op) {
   return result;
 }
 
+// --- Video search and background tasks --------------------------------------
+async function readSmallJson(request) {
+  const body = await readBoundedBody(request);
+  if (body.tooLarge) return null;
+  const text = Object.prototype.hasOwnProperty.call(body, 'json') ? JSON.stringify(body.json) : String(body.text || '');
+  if (text.length > 6000) return null;
+  try { return JSON.parse(text); } catch (_error) { return null; }
+}
+
+function plainYouTubeText(value) {
+  return String(value || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').slice(0, 200);
+}
+
+async function videoRoute(context) {
+  const { request, env, caller, requestId, responseHeaders } = context;
+  const send = (status, body) => jsonResponse(Object.assign({ request_id:requestId }, body), status, responseHeaders);
+  if (request.method !== 'POST') return send(405, { error:{ message:'Use POST.' } });
+  if (!caller || caller.kind !== 'user') return send(403, { error:{ message:'Sign in to search videos.' } });
+  const payload = await readSmallJson(request);
+  const query = String(payload && payload.query || '').trim().slice(0, 200);
+  if (!query) return send(400, { error:{ message:'Type what you want to watch.' } });
+  if (!env || !env.YOUTUBE_API_KEY) return send(409, { error:{ message:'Video search is not switched on yet.' } });
+  try {
+    const url = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=6&safeSearch=strict&regionCode=IN&q=' + encodeURIComponent(query);
+    const found = await fetch(url, { headers:{ 'X-goog-api-key':env.YOUTUBE_API_KEY } });
+    if (!found.ok) return send(502, { error:{ message:found.status === 403 ? 'Video search has reached its limit for today.' : 'YouTube could not be searched just now.' } });
+    const data = await found.json();
+    const videos = (data.items || []).filter((item) => item && item.id && /^[\w-]{11}$/.test(item.id.videoId || '')).map((item) => ({
+      id:item.id.videoId,
+      title:plainYouTubeText(item.snippet && item.snippet.title),
+      channel:plainYouTubeText(item.snippet && item.snippet.channelTitle),
+      published:String(item.snippet && item.snippet.publishedAt || '').slice(0, 10)
+    }));
+    return send(200, { videos });
+  } catch (_error) {
+    return send(502, { error:{ message:'YouTube could not be searched just now.' } });
+  }
+}
+
+const TASKS_PER_DAY = 3;
+const TASKS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function taskStub(env, name, op) {
+  const namespace = env && env.MARG_USAGE_LEDGER;
+  if (!namespace) return { ok:false };
+  try {
+    const stub = namespace.get(namespace.idFromName(name));
+    const response = await stub.fetch(new Request('https://ledger.internal/', { method:'POST', body:JSON.stringify(Object.assign({ action:'task' }, op)) }));
+    return await response.json();
+  } catch (_error) {
+    return { ok:false };
+  }
+}
+
+async function taskRoute(context) {
+  const { request, env, caller, configuration, requestId, responseHeaders } = context;
+  const send = (status, body) => jsonResponse(Object.assign({ request_id:requestId }, body), status, responseHeaders);
+  if (request.method !== 'POST') return send(405, { error:{ message:'Use POST.' } });
+  if (!caller || caller.kind !== 'user' || !caller.subject) return send(403, { error:{ message:'Sign in to run tasks in the background.' } });
+  const payload = await readSmallJson(request);
+  const op = payload && payload.op;
+  const name = 'tasks:' + caller.subject;
+  if (op === 'list' || op === 'delete') {
+    const result = await taskStub(env, name, { op, id:String(payload.id || ''), now:Date.now() });
+    return result.ok ? send(200, { tasks:result.tasks }) : send(409, { error:{ message:'Your tasks could not be read just now.' } });
+  }
+  const prompt = String(payload && payload.prompt || '').trim().slice(0, 2000);
+  if (op !== 'add' || prompt.length < 8) return send(400, { error:{ message:'Describe the task in a sentence.' } });
+  if (servicePaused(env, caller) || !env.GEMINI_API_KEY) return send(409, { error:{ message:'Marg is paused, so the task was not started.' } });
+  if (!configuration.localDevelopment) {
+    const presented = String(request.headers && request.headers.get('X-Marg-Adult-Confirmed') || '');
+    const adult = await verifyAdultConfirmationToken(presented, String(env.MARG_GUEST_SIGNING_KEY || ''), env, caller.subject, Date.now());
+    if (!adult.ok) return send(403, { error:{ code:'ADULT_CONFIRMATION_REQUIRED', message:'Confirm that you are 18 or older, then try again.' } });
+  }
+  // Background runs have their own small caps, so cost stays bounded.
+  const shared = await taskStub(env, 'tasks:all', { op:'count', limit:configuredInt(env, 'MARG_TASKS_DAILY_GLOBAL', 30, true), now:Date.now() });
+  if (!shared.ok) return send(409, { error:{ message:'Background tasks are full for today. Try tomorrow.' } });
+  const added = await taskStub(env, name, { op:'add', prompt, now:Date.now() });
+  if (added.full) return send(409, { error:{ message:'You can run ' + TASKS_PER_DAY + ' background tasks a day.' } });
+  return added.ok ? send(200, { tasks:added.tasks }) : send(409, { error:{ message:'The task could not be saved.' } });
+}
+
+async function applyTaskOp(storage, op) {
+  const now = Number(op.now) || Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (op.op === 'count') {
+    const used = await storage.get('count') || {};
+    const count = used.day === day ? used.count : 0;
+    if (count >= op.limit) return { ok:false };
+    await storage.put('count', { day, count:count + 1 });
+    return { ok:true };
+  }
+  let tasks = (await storage.get('tasks') || []).filter((task) => now - task.created < TASKS_KEPT_MS);
+  if (op.op === 'add') {
+    const used = await storage.get('count') || {};
+    const count = used.day === day ? used.count : 0;
+    if (count >= TASKS_PER_DAY) return { ok:false, full:true };
+    await storage.put('count', { day, count:count + 1 });
+    tasks.push({ id:crypto.randomUUID(), prompt:String(op.prompt), status:'queued', created:now, attempts:0 });
+    tasks = tasks.slice(-10);
+  }
+  if (op.op === 'delete') tasks = tasks.filter((task) => task.id !== op.id);
+  await storage.put('tasks', tasks);
+  if (op.op === 'add') await storage.setAlarm(now + 500);
+  return { ok:true, tasks };
+}
+
+async function runNextTask(storage, env) {
+  const tasks = await storage.get('tasks') || [];
+  const task = tasks.find((item) => item.status === 'queued' || item.status === 'running');
+  if (!task) return;
+  const save = async (change) => {
+    // Read again, so a task added or deleted during the run is not lost.
+    const latest = await storage.get('tasks') || [];
+    await storage.put('tasks', latest.map((item) => item.id === task.id ? Object.assign({}, item, change) : item));
+  };
+  if (task.attempts >= 2 || String(env && env.MARG_GEMINI_PAUSED || '') === '1') {
+    await save({ status:'failed' });
+  } else {
+    await save({ status:'running', attempts:task.attempts + 1 });
+    try {
+      const response = await fetch(GEMINI_ENDPOINT, {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', 'x-goog-api-key':env.GEMINI_API_KEY },
+        signal:AbortSignal.timeout(120000),
+        body:JSON.stringify({
+          systemInstruction:{ parts:[{ text:'You are Marg. The person asked for this task to be done while they are away, so finish it completely in one reply: no questions back. Use plain headings and short paragraphs. Separate what a source says from your own view, and never invent numbers, sources or anything about the person.' }] },
+          contents:[{ role:'user', parts:[{ text:task.prompt }] }],
+          tools:[{ google_search:{} }],
+          generationConfig:{ maxOutputTokens:8192 }
+        })
+      });
+      const data = await response.json();
+      const candidate = data && data.candidates && data.candidates[0] || {};
+      const text = (candidate.content && candidate.content.parts || []).filter((part) => part && part.text && !part.thought).map((part) => part.text).join('').trim();
+      const chunks = candidate.groundingMetadata && candidate.groundingMetadata.groundingChunks || [];
+      const sources = chunks.map((chunk) => chunk && chunk.web).filter((web) => web && /^https:\/\//.test(web.uri || '')).slice(0, 8).map((web) => ({ uri:web.uri, title:String(web.title || 'Source').slice(0, 100) }));
+      await save(response.ok && text ? { status:'done', result:text.slice(0, 20000), sources } : { status:'failed' });
+    } catch (_error) {
+      await save({ status:'failed' });
+    }
+  }
+  const left = await storage.get('tasks') || [];
+  if (left.some((item) => item.status === 'queued')) await storage.setAlarm(Date.now() + 1000);
+}
+
 class UsageLedger {
-  constructor(state) {
+  constructor(state, env) {
+    this.env = env;
     this.storage = state && state.storage;
     this.operationQueue = Promise.resolve();
+  }
+
+  async alarm() {
+    await runNextTask(this.storage, this.env);
   }
 
   async fetch(request) {
@@ -2397,9 +2548,10 @@ class UsageLedger {
     }
     const execute = async () => {
       try {
-        const result = typeof storage.transaction === 'function'
-          ? await storage.transaction((tx) => applyLedgerOp(tx, op))
-          : await applyLedgerOp(storage, op);
+        const result = op.action === 'task' ? await applyTaskOp(storage, op)
+          : typeof storage.transaction === 'function'
+            ? await storage.transaction((tx) => applyLedgerOp(tx, op))
+            : await applyLedgerOp(storage, op);
         return new Response(JSON.stringify(result), { status:200, headers:{ 'Content-Type':'application/json' } });
       } catch (_error) {
         return new Response(JSON.stringify({ ok:false, unavailable:true }), { status:500, headers:{ 'Content-Type':'application/json' } });
@@ -2763,6 +2915,13 @@ export default {
 
     if (requestPath === '/image') {
       return finish(await imageRoute({ request, env, caller, configuration, requestId, responseHeaders }), { requestClass:'image' });
+    }
+
+    if (requestPath === '/videos') {
+      return finish(await videoRoute({ request, env, caller, requestId, responseHeaders }), { requestClass:'video' });
+    }
+    if (requestPath === '/tasks') {
+      return finish(await taskRoute({ request, env, caller, configuration, requestId, responseHeaders }), { requestClass:'task' });
     }
 
     let payload;

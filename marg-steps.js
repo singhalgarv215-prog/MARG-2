@@ -149,7 +149,7 @@
     if (doc.getElementById('marg-goals-style')) return;
     var css = el('style');
     css.id = 'marg-goals-style';
-    css.textContent = '#marg-goals-panel{position:fixed;inset:0;z-index:70;background:#0d0d0d;color:#eee;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px;box-sizing:border-box}'
+    css.textContent = '#marg-goals-panel{position:fixed;inset:0;z-index:1100;background:#0d0d0d;color:#eee;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px;box-sizing:border-box}'
       + '.marg-goal-card{border:1px solid #333;border-radius:14px;padding:14px;margin:12px 0;overflow-wrap:anywhere}'
       + '.marg-goal-card h3{margin:0 0 6px;font-size:16px}.marg-goal-card p{margin:4px 0;font-size:14px;color:#cfcbc2}'
       + '.marg-goal-btn{background:none;border:1px solid #6b5a2a;color:#e8c56a;border-radius:999px;padding:8px 14px;margin:8px 8px 0 0;font:inherit;font-size:13px;cursor:pointer}'
