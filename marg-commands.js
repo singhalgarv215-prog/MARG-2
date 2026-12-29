@@ -13,6 +13,9 @@
     { id:'sheet', title:'Make a spreadsheet', hint:'Excel or CSV', starter:'Make a spreadsheet for ' },
     { id:'webpage', title:'Build a web page', hint:'A small page or tool to preview', starter:'Make a web page for ' },
     { id:'reel', title:'Plan a reel', hint:'Script, shots and captions', starter:'Plan a reel about ' },
+    { id:'videos', title:'Find videos', hint:'YouTube videos on a topic', starter:'/videos ' },
+    { id:'background', title:'Run in the background', hint:'Marg finishes it while you are away', starter:'/background ' },
+    { id:'tasks', title:'My background tasks', hint:'See what is ready', starter:'/tasks' },
     { id:'goals', title:'My Goals', hint:'Your goals and next steps', starter:'' },
     { id:'file', title:'Add a photo or file', hint:'Ask about something you have', starter:'' }
   ];
