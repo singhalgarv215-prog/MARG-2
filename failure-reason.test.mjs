@@ -1237,5 +1237,38 @@ check('R104 a choice under a read is not cut off mid-word', () => {
   assert.match(functionSource(app, 'renderMentorReadBlock'), /slice\(0, 140\)/);
 });
 
+function loadIndiaFacts() {
+  const box = { window: {} };
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-india-facts.js', import.meta.url), 'utf8'), box);
+  return box.window.MargIndiaFacts;
+}
+check('R105 every India fact names an official source and the day it was checked', () => {
+  const { facts } = loadIndiaFacts();
+  assert.ok(facts.length >= 6);
+  for (const fact of facts) {
+    assert.match(new URL(fact.source).hostname, /\.(?:gov|org)\.in$/, fact.id);
+    assert.match(fact.checked, /^\d{4}-\d{2}-\d{2}$/, fact.id);
+    assert.ok(fact.text.length > 20, fact.id);
+  }
+});
+check('R106 a question gets only the facts about its subject', () => {
+  const { note } = loadIndiaFacts();
+  assert.match(note('What is the UPI limit per day?'), /Rs 1 lakh/);
+  assert.doesNotMatch(note('What is the UPI limit per day?'), /87A|Udyam/);
+  assert.match(note('How much income tax on a 14 lakh salary?'), /87A[\s\S]*incometax\.gov\.in/);
+  assert.match(note('Should I register my small business as MSME?'), /2\.5 crore/);
+  assert.match(note('The shop will not refund me for a broken mixer'), /1915/);
+  assert.match(note('Someone took money from my account with a fake UPI link'), /1930/);
+  assert.equal(note('Explain photosynthesis'), '');
+  assert.equal(note('Summarise this RC passage about income tax reform'), '');
+});
+check('R107 the facts reach the model and the file is shipped', () => {
+  assert.match(app, /body \+= indiaFactsNote\(message\);/);
+  assert.match(functionSource(app, 'indiaFactsNote'), /MargIndiaFacts\.note\(message\)/);
+  assert.match(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /marg-india-facts\.js\?v=/);
+  assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /marg-india-facts\.js/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

@@ -51,6 +51,7 @@
     "slash-tools.js",
     "marg-commands.js",
     "marg-steps.js",
+    "marg-india-facts.js",
     "study-context.js",
     "sw.js"
   ],

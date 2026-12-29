@@ -5361,6 +5361,7 @@ function buildMargGeneralTurnContext(message, mentorAnalysis, extras) {
   }
   body += indiaAvailabilityRule();
   body += indiaRuleChanges(message);
+  if (typeof indiaFactsNote === 'function') body += indiaFactsNote(message);
   body += namedBlockedAppRule(message);
   body += buildMargShowContract(diagnosis, plan);
   body += buildMargReadContract(diagnosis, plan);
@@ -5431,6 +5432,10 @@ function indiaRuleChanges(message) {
   // Rules that changed and that the model, and many pages it finds, still get wrong. Checked 26 Dec 2026.
   var updates = /\b(?:fssai|gst)\b/i.test(String(message || '')) || (typeof isOwnFoodBusiness === 'function' && isOwnFoodBusiness(message)) ? '\n\nINDIA RULE CHANGES, newer than many pages: since 1 April 2026 a new FSSAI registration has no expiry date (do not offer 1 to 5 year terms; an annual fee is still payable) and basic registration covers turnover up to Rs 1.5 crore. Since 1 October 2023 someone selling goods within one state can sell through e-commerce platforms without GST registration by taking an enrolment number (needs PAN, no inter-state sales). Tell them to confirm on the official portal.' : '';
   return updates;
+}
+
+function indiaFactsNote(message) {
+  return typeof MargIndiaFacts === 'object' ? MargIndiaFacts.note(message) : '';
 }
 
 function indiaAvailabilityRule() {
