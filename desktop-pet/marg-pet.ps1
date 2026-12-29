@@ -1,5 +1,5 @@
 # The Marg desktop pet. Start it with "Start Marg Pet.cmd". ASCII only.
-param([switch]$SmokeTest)
+param([switch]$SmokeTest, [switch]$SelfTest)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Speech, Microsoft.VisualBasic
 . (Join-Path $PSScriptRoot 'pet-brain.ps1')
@@ -39,7 +39,8 @@ try {
     $answer = [Microsoft.VisualBasic.Interaction]::InputBox('What do you want to call me?', 'Marg Pet', $Current)
     if ($answer.Trim()) { $answer.Trim() } else { $Current }
   }
-  if (Test-Path $nameFile) { $script:name = (Get-Content $nameFile -Raw).Trim() }
+  if ($SelfTest) { $script:name = 'Marg' }
+  elseif (Test-Path $nameFile) { $script:name = (Get-Content $nameFile -Raw).Trim() }
   else { $script:name = Read-PetName 'Marg'; Set-Content $nameFile $script:name }
 
   $script:appIds = @{}
@@ -48,7 +49,7 @@ try {
 
   # Optional. With a Gemini key in this file, Marg also understands other wordings.
   $keyFile = Join-Path $env:USERPROFILE '.marg-pet-key.txt'
-  $script:key = if (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim() } else { '' }
+  $script:key = if (-not $SelfTest -and (Test-Path $keyFile)) { (Get-Content $keyFile -Raw).Trim() } else { '' }
 
   $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
   function Show-Pet($Text) { $bubble.Text = $Text }
@@ -93,13 +94,8 @@ try {
   $sleepTimer.Interval = [TimeSpan]::FromSeconds(8)
   $sleepTimer.Add_Tick({ Stop-PetListening; Show-Pet "Say ""Hey $($script:name)""" })
 
-  function Start-PetEars {
-    $script:dictation = $null
-    $found = @([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -like 'en-*' })
-    if (-not $found.Count) { Show-Pet 'No English speech pack found. Double-click me to type.'; return }
-    $ears = New-Object System.Speech.Recognition.SpeechRecognitionEngine($found[0])
-    $ears.SetInputToDefaultAudioDevice()
-    function New-Builder { $b = New-Object System.Speech.Recognition.GrammarBuilder; $b.Culture = $found[0].Culture; $b }
+  function Add-PetGrammars($ears, $culture) {
+    function New-Builder { $b = New-Object System.Speech.Recognition.GrammarBuilder; $b.Culture = $culture; $b }
     $wake = [string[]]@("hey $($script:name)", "ok $($script:name)")
 
     $alone = New-Builder; $alone.Append((New-Object System.Speech.Recognition.Choices(, $wake)))
@@ -116,6 +112,15 @@ try {
     $script:dictation.Name = 'command'
     $ears.LoadGrammar($script:dictation)
     $script:dictation.Enabled = $false
+  }
+
+  function Start-PetEars {
+    $script:dictation = $null
+    $found = @([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -like 'en-*' })
+    if (-not $found.Count) { Show-Pet 'No English speech pack found. Double-click me to type.'; return }
+    $ears = New-Object System.Speech.Recognition.SpeechRecognitionEngine($found[0])
+    $ears.SetInputToDefaultAudioDevice()
+    Add-PetGrammars $ears $found[0].Culture
 
     $ears.add_SpeechRecognized({
       param($from, $heard)
@@ -152,7 +157,36 @@ try {
   $window.Left = [Windows.SystemParameters]::WorkArea.Right - 280
   $window.Top = [Windows.SystemParameters]::WorkArea.Bottom - 290
   $window.Add_Loaded({ Restart-PetEars })
+  if ($SelfTest) {
+    $window.Add_ContentRendered({
+      Write-Host "PASS window shown. $($script:apps.Count) installed apps found."
+      Write-Host "INFO bubble: $($bubble.Text)"
+      # Opens a real app the same way a spoken command does.
+      Invoke-PetCommand 'open notepad'
+      Start-Sleep -Seconds 6
+      if (Get-Process -Name notepad -ErrorAction SilentlyContinue) { Write-Host 'PASS "open notepad" opened Notepad' }
+      else { Write-Host "FAIL Notepad did not open. Bubble: $($bubble.Text)"; $script:selfFailed = $true }
+
+      $found = @([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | Where-Object { $_.Culture.Name -like 'en-*' })
+      if (-not $found.Count) { Write-Host 'NOT TESTED voice: this machine has no English speech recogniser' }
+      else {
+        try {
+          $wave = Join-Path $env:TEMP 'marg-pet-test.wav'
+          $voice.SetOutputToWaveFile($wave); $voice.Speak('Hey Marg, open Notepad'); $voice.SetOutputToNull()
+          $test = New-Object System.Speech.Recognition.SpeechRecognitionEngine($found[0])
+          Add-PetGrammars $test $found[0].Culture
+          $test.SetInputToWaveFile($wave)
+          $heard = $test.Recognize()
+          if ($heard -and $heard.Text -match 'notepad') { Write-Host "PASS voice heard: $($heard.Text)" }
+          else { Write-Host "FAIL voice heard: $($heard.Text)"; $script:selfFailed = $true }
+        } catch { Write-Host "FAIL voice setup: $($_.Exception.Message)"; $script:selfFailed = $true }
+      }
+      $window.Close()
+    })
+  }
   [void]$window.ShowDialog()
+  if ($SelfTest) { if ($script:selfFailed) { exit 1 }; exit 0 }
 } catch {
+  if ($SelfTest) { Write-Host "FAIL startup: $($_.Exception.Message)"; exit 1 }
   [void][Windows.MessageBox]::Show("Marg Pet could not start.`n$($_.Exception.Message)", 'Marg Pet')
 }
