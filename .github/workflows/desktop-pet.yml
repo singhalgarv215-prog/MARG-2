@@ -1,0 +1,15 @@
+name: Desktop pet (Windows)
+on:
+  push:
+    paths: ['desktop-pet/**', '.github/workflows/desktop-pet.yml']
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Command rules
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop-pet/pet-brain.tests.ps1
+      - name: Pet window loads
+        shell: powershell
+        run: powershell -NoProfile -STA -ExecutionPolicy Bypass -File desktop-pet/marg-pet.ps1 -SmokeTest
