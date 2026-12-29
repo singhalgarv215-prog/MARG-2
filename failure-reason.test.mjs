@@ -1277,6 +1277,49 @@ check('R108 a line with bold words is never shown as a code box with raw asteris
   assert.equal(context.looksLikeMentorEquation('Rs 20,000 + Rs 30,000 = Rs 50,000'), true);
   assert.equal(context.looksLikeMentorEquation('2 ** 3 = 8 and 4 ** 2 = 16'), true);
 });
+check('R109 a personal problem gets other views in plain talk, not a report or a guess about what they want', () => {
+  const context = vm.createContext({});
+  vm.runInContext(functionSource(app, 'buildMargReadContract'), context);
+  const rule = context.buildMargReadContract({}, {});
+  assert.match(rule, /PERSONAL PROBLEMS[\s\S]*said as a possibility[\s\S]*other person's side/);
+  assert.match(rule, /no headings such as Facts, Hypotheses/);
+  assert.match(rule, /Never tell them what they want or do not want/);
+  assert.match(rule, /Do not excuse someone who is hurting them/);
+  assert.match(rule, /No MARG_READ, cards or buttons for this/);
+  assert.match(rule, /Never say how likely a view is/);
+  assert.match(rule, /The last line is always one question/);
+  assert.equal(context.buildMargReadContract({ deliverableType:'email' }, {}), '');
+});
+function loadVoice(recogniser) {
+  const made = {};
+  const element = () => ({ style:{}, attrs:{}, listeners:{}, disabled:false, value:'', setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, f) { this.listeners[k] = f; }, dispatchEvent() {}, focus() {} });
+  const input = element(); const send = element();
+  send.parentNode = { insertBefore(node, before) { made.button = node; made.before = before; } };
+  const document = { readyState:'complete', getElementById:(id) => id === 'user-input' ? input : id === 'send-btn' ? send : null, createElement:() => element() };
+  const window = recogniser ? { webkitSpeechRecognition:recogniser } : {};
+  vm.runInContext(fs.readFileSync(new URL('./marg-voice.js', import.meta.url), 'utf8'), vm.createContext({ window, document, Event:class {} }));
+  return { made, input };
+}
+check('R110 the mic writes what was said into the box and never sends it', () => {
+  let live;
+  const { made, input } = loadVoice(function () { live = this; this.start = () => { this.started = true; }; this.stop = () => { this.stopped = true; }; });
+  input.value = 'Please';
+  made.button.listeners.click();
+  assert.equal(live.started, true);
+  assert.equal(live.lang, 'en-IN');
+  live.onresult({ results:[[{ transcript:'make a PDF about sleep' }]] });
+  assert.equal(input.value, 'Please make a PDF about sleep');
+  live.onresult({ results:[[{ transcript:'make a PDF about sleep' }], [{ transcript:' and water' }]] });
+  assert.equal(input.value, 'Please make a PDF about sleep and water');
+  made.button.listeners.click();
+  assert.equal(live.stopped, true);
+  assert.doesNotMatch(fs.readFileSync(new URL('./marg-voice.js', import.meta.url), 'utf8'), /sendMessage|\.click\(\)/);
+});
+check('R111 no mic is shown where the browser cannot listen, and the file is shipped', () => {
+  assert.equal(loadVoice(null).made.button, undefined);
+  assert.match(fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8'), /marg-voice\.js\?v=/);
+  assert.match(fs.readFileSync(new URL('./frontend-artifact.json', import.meta.url), 'utf8'), /marg-voice\.js/);
+});
 
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

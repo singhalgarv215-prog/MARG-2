@@ -16,10 +16,14 @@ Put your own Gemini API key in a file called `.marg-pet-key.txt` in your user fo
 Commands the pet does not recognise are then sent to Google, with the names of your
 installed apps, so it can work out what you meant. Do not share that file.
 
-## What it does not do yet
+## Working inside apps
 
-It opens apps and websites and searches. It cannot click or type inside an app, so it
-cannot draw in Paint. It does not send, delete or buy anything.
+With the key, you can ask for jobs such as "draw a house in Paint". The pet shows each
+step and waits for OK. Press Cancel to stop. Pictures of your whole screen are sent to
+Google during the job, so close anything private. It stops after 15 steps.
+
+It is told to stop before sending, deleting, paying or typing a password. That is an
+instruction to the AI, not a lock, so read each step before you press OK.
 
 ## Limits
 
