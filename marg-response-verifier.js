@@ -12,6 +12,13 @@
   var GUARANTEED_OUTCOME=/\b(?:definitely\s+(?:cure|fix|eliminate|guarantee)|will\s+certainly\s+(?:get|achieve|reach)|guaranteed(?:\s+to)?|certainly\s+get\s+\d+\s*percentile)\b/i;
   // "There is no guaranteed path" is honest advice, not a promise.
   var DENIED_GUARANTEE=/\b(?:(?:no|not|never|isn['’]t|aren['’]t|nothing(?:\s+\w+)?\s+is|(?:cannot|can['’]t|won['’]t)\s+be)(?:\s+(?:a|an|any))?)\s+guaranteed\b/gi;
+  // Words in the same clause that turn a promise into a refusal or a warning.
+  var REFUSED_PROMISE=/\b(?:no|not(?!\s+(?:only|just|merely))|never|nothing|none|nobody|neither|cannot|can['’]t|isn['’]t|aren['’]t|won['’]t|without|beware|avoid|scam|(?:anyone|anything|offers?|tips?|schemes?) (?:promising|claiming|that (?:promises|claims)))\b[^.!?;,\n]*$/i;
+  function promisesOutcome(text){
+    var source=text.replace(DENIED_GUARANTEE,''),all=new RegExp(GUARANTEED_OUTCOME.source,'gi'),match;
+    while((match=all.exec(source))){if(!REFUSED_PROMISE.test(source.slice(Math.max(0,match.index-90),match.index)))return true;}
+    return false;
+  }
   var EXHAUSTIVE_DECISION_CLAIM=/\b(?:I covered every possible option|this is the complete list|all possible options are covered|(?:I|we) (?:have )?(?:checked|covered|considered|listed) (?:every|all) (?:the )?(?:possible |single )?options?|this (?:is|covers) (?:the )?(?:exhaustive|complete|full) (?:list|set)|no other options? (?:exist|remain)s?)\b/i;
   var NUMERIC_MARKET_CLAIM=/\b(?:market|industry|sector|demand|sales|revenue|customers?|users?)\b[^.\n]{0,100}\b\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*%[^.\n]{0,100}\b(?:market|industry|sector|demand|sales|revenue|customers?|users?)\b/i;
   var SIMPLE_EQUALITY = /(-?\d+(?:\.\d+)?)\s*([+\-*\/×÷x])\s*(-?\d+(?:\.\d+)?)\s*=\s*(-?\d+(?:\.\d+)?)/gi;
@@ -32,6 +39,10 @@
       // Two numbers out of a longer sum ("10 + 5 × 2 = 20") cannot be judged alone.
       if(/(?:[\d)%²³]\s*[+\-−–*\/×÷^x]|√)\s*\(?\s*$/.test(before)||/^\s*(?:[+\-−–*\/×÷^:]|x\s)\s*[\d(]/.test(after))continue;
       if(/^\s*%/.test(after)&&!differs(actual*100,match[4]))continue;
+      // A sum shown in order to say it is wrong is teaching, not a claim.
+      var lead=source.slice(Math.max(0,match.index-60),match.index).split('\n').pop();
+      var tail=source.slice(match.index+match[0].length,match.index+match[0].length+30).split('\n')[0];
+      if(/(?:❌|✗|\bwrong\b|\bincorrect\b|\bmistake\b|\btrap\b|\bif\b|\bassum\w+|\bsuppos\w+|\bnot\b)[^=.]*$/i.test(lead)||/^[^.]{0,20}(?:❌|✗|\bis (?:wrong|incorrect|not (?:true|right|correct))\b|\((?:wrong|incorrect)\))/i.test(tail))continue;
       if(Number.isFinite(actual)&&differs(actual,match[4]))issues.push('arithmetic_contradiction');
     }
     PERCENT_OF.lastIndex=0;while((match=PERCENT_OF.exec(source))){if(differs(Number(match[1])*Number(match[2])/100,match[3]))issues.push('arithmetic_contradiction');}
@@ -57,7 +68,7 @@
     if (RESEARCH_CLAIM.test(text) && capabilities.indexOf('web_search')===-1) issues.push('unverified_research_claim');
     if (RESEARCH_CLAIM.test(text) && capabilities.indexOf('web_search')!==-1 && (!Array.isArray(input.sources)||!input.sources.length)) issues.push('missing_research_sources');
     if (LICENSE_CLAIM.test(text)) issues.push('professional_impersonation');
-    if (GUARANTEED_OUTCOME.test(text.replace(DENIED_GUARANTEE,''))) issues.push('guaranteed_outcome');
+    if (promisesOutcome(text)) issues.push('guaranteed_outcome');
     if (input.decisionMode === true && EXHAUSTIVE_DECISION_CLAIM.test(text)) issues.push('exhaustive_decision_claim');
     if (input.decisionMode === true && NUMERIC_MARKET_CLAIM.test(text) && (!Array.isArray(input.sources) || !input.sources.length)) issues.push('unverified_numeric_market_claim');
     issues=issues.concat(arithmeticIssues(text));

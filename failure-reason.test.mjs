@@ -1456,5 +1456,40 @@ check('R125 a source marker never lands inside a number', () => {
   assert.match(out, /6\.50%\[MARG_CITE:1\]/);
 });
 
+const guide = {};
+vm.createContext(guide);
+vm.runInContext(['studentAskedForQuestions', 'turnSpecificGuidance'].map((n) => functionSource(app, n)).join('\n'), guide);
+const strict = createRequire(import.meta.url)('./marg-response-verifier.js');
+const judge = (draft, userMessage = 'x') => strict.verify({ draft, userMessage, diagnosis: {}, verifiedCapabilities: [], sources: [] }).ok;
+check('R126 refusing to promise is not treated as a promise', () => {
+  for (const ok of ['No stock is guaranteed to double your money.', 'Nothing here is a tip that is guaranteed to work.', 'Beware of anyone promising guaranteed returns.']) assert.equal(judge(ok), true, ok);
+  for (const bad of ['This plan is guaranteed to work.', 'Do not worry, you are guaranteed to pass.']) assert.equal(judge(bad), false, bad);
+});
+check('R127 a sum shown as wrong is not blocked, a wrong sum stated as fact still is', () => {
+  for (const ok of ['If 2 + 2 = 5 were true, the answer would change. In fact 2 + 2 = 4, so 5 × 4 = 20.', 'A common trap: 100 + 20 = 130 ❌', '7 × 8 = 54 is wrong; 7 × 8 = 56.']) assert.equal(judge(ok), true, ok);
+  for (const bad of ['So 7 × 8 = 54.', 'The total is 120 + 30 = 160.']) assert.equal(judge(bad), false, bad);
+});
+check('R128 "remind me what we discussed" is not a reminder request', () => {
+  assert.doesNotMatch(guide.turnSpecificGuidance('Remind me what we discussed yesterday about DILR.'), /WANT A REMINDER/);
+  assert.match(guide.turnSpecificGuidance('Remind me to revise at 6pm'), /WANT A REMINDER/);
+});
+check('R129 stuck, promise, bare plan, greeting and empty messages get their own note', () => {
+  assert.match(guide.turnSpecificGuidance('I keep getting percentage questions wrong.'), /THEY ARE STUCK/);
+  assert.doesNotMatch(guide.turnSpecificGuidance('I keep getting these wrong, how do I solve them?'), /THEY ARE STUCK/);
+  assert.match(guide.turnSpecificGuidance('You are being negative. Promise me.'), /WANT A PROMISE/);
+  assert.match(guide.turnSpecificGuidance('Help me plan my week for studying.'), /NOT SAID/);
+  assert.match(guide.turnSpecificGuidance('hi'), /ONLY SAID HELLO/);
+  assert.match(guide.turnSpecificGuidance('.'), /NO WORDS/);
+  assert.equal(guide.turnSpecificGuidance('Explain inflation in one sentence.'), '');
+});
+check('R130 "what should I do today" is answered from the saved goal', async () => {
+  const box = { window: { MargSteps: { load: async () => [{ title: 'Become a data analyst', step: 'Practise pivot tables', stepDate: '' }] } } };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'margGoalNote'), box);
+  assert.match(await box.margGoalNote('What should I do today?'), /Practise pivot tables/);
+  assert.equal(await box.margGoalNote('What is 2 + 2?'), '');
+  assert.match(app, /profileContext \+= await margGoalNote\(text\);/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

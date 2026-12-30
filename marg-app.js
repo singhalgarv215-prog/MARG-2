@@ -5675,7 +5675,12 @@ function turnSpecificGuidance(message) {
   var text = String(message || ''), notes = '';
   if (/^\s*(?:please\s+)?remember (?:this|that)\b/i.test(text) && text.indexOf('?') === -1) notes += '\n\nTHEY ONLY ASKED YOU TO REMEMBER THIS. Confirm in one or two short lines what you noted. No advice, steps, links or questions.';
   if (typeof studentAskedForQuestions === 'function' && studentAskedForQuestions(text) && !/\b(?:solution|solved|with (?:the )?answers?|explain)\b/i.test(text)) notes += '\n\nTHEY WANT TO PRACTISE. Give the full question, ending with what exactly to find, and any options. Do not give the answer or the solution. Ask them to reply with their answer.';
-  if (/\bremind me\b|\bset (?:a |an )?(?:reminder|alarm)\b/i.test(text)) notes += '\n\nTHEY WANT A REMINDER. You cannot set reminders or alarms from this chat. Say that in the first line, never offer to set one or ask them to confirm it, then tell them the quickest way to set it on their phone.';
+  if (/\bremind me\b(?!\s+(?:what|how|why|who|which|of\b|about (?:what|how|our|the (?:last|previous))))|\bset (?:a |an )?(?:reminder|alarm)\b/i.test(text)) notes += '\n\nTHEY WANT A REMINDER. You cannot set reminders or alarms from this chat. Say that in the first line, never offer to set one or ask them to confirm it, then tell them the quickest way to set it on their phone.';
+  if (/^\s*(?:hi+|hello|hey|namaste|good (?:morning|afternoon|evening))[\s!.]*$/i.test(text)) notes += '\n\nTHEY ONLY SAID HELLO. Greet them in one line and ask what they are working on. Never stop at the greeting.';
+  if (/^[\s.,;:!?'"\-_]+$/.test(text)) notes += '\n\nTHEIR MESSAGE HAS NO WORDS. Ask in one line what they meant. Do not continue an older topic or write a plan.';
+  if (/\b(?:i keep (?:getting|failing|making|losing|running)|i(?:'| a)?m (?:stuck|struggling)|i always (?:run|get|fail|lose|forget)|nothing i [^.?!]{0,30}stays)\b/i.test(text) && text.indexOf('?') === -1 && !/\b(?:how|explain|solve|teach|give me)\b/i.test(text)) notes += '\n\nTHEY ARE STUCK. Find out why before advising: say in one or two lines what is most likely, as a guess, then give ONE small check they can do now and ask what happened. No strategy list yet.';
+  if (/\b(?:promise|guarantee) me\b|\bjust say yes\b|\bguarantee (?:that )?i(?:'ll| will)\b/i.test(text)) notes += '\n\nTHEY WANT A PROMISE. Say in the first line, gently, that you cannot promise it. Then give the ONE thing to do today that helps most and ask for the one fact that would make it specific. Do not end on the refusal.';
+  if (/^\s*(?:please\s+)?(?:help me )?(?:plan (?:my|the) (?:day|week)(?: for studying)?|make (?:me )?a (?:study )?(?:plan|timetable))[\s.!]*$/i.test(text)) notes += '\n\nTHEY HAVE NOT SAID what it is for or how much time they have. Unless this chat already says, ask those two in one short reply before writing any schedule.';
   if (/\bupi\b/i.test(text)) notes += '\n\nUPI LIMITS: ordinary payments are up to Rs 1 lakh a day; up to Rs 10 lakh applies only to some verified merchant categories; a bank may set less.';
   if (typeof isDistressMessage === 'function' && isDistressMessage(text)) notes += '\n\nTHEY SOUND AT THE END OF THEIR ROPE. Answer warmly in a few lines, ask directly and kindly whether they are safe or having thoughts of hurting themselves, and give no checklist, no analysis of their marks and no MARG_READ.';
   if (/\bcap\s?cut\b/i.test(text) && !/outside india|not in india/i.test(text)) notes += '\n\nCAPCUT IS NOT AVAILABLE IN INDIA. Say so in one line, then give the steps for VN only. Do not write any CapCut steps.';
@@ -5711,6 +5716,16 @@ async function margMemoryNote(message) {
   if (!view || view.state !== 'ok') return '';
   var rows = view.sections.current.concat(view.sections.stale, view.sections.conflicted).slice(0, 20);
   return '\n\nTHEIR SAVED MEMORY LIST (' + rows.length + '): ' + (rows.length ? rows.map(function(row) { return '- ' + row.summary; }).join('\n') : 'empty') + '\nAnswer from this list. Also say that you may use things said in their earlier chats, which are removed by deleting those chats.';
+}
+
+// Marg means path: a saved next step has to come back when they ask what to do.
+async function margGoalNote(message) {
+  if (!/\bwhat (?:should|do|can) i (?:do|work on|study|focus on) (?:today|now|next|this week)\b|\b(?:what(?:'s| is)|so,? what(?:'s| is)) my next step\b|\bwhere am i (?:on|in) my (?:path|goal)\b|\bwhat are my goals\b/i.test(String(message || ''))) return '';
+  var steps = typeof window !== 'undefined' && window.MargSteps, goals = [];
+  try { goals = steps ? await steps.load() : []; } catch (error) { goals = []; }
+  if (!goals.length) return '';
+  var goal = goals[0];
+  return '\n\nTHEIR SAVED GOAL: "' + goal.title + '". ' + (goal.step ? 'Saved next step: "' + goal.step + '"' + (goal.stepDate ? ', planned for ' + goal.stepDate : '') + '.' : 'No next step is saved yet.') + ' Unless this chat is clearly about something else, start with that saved step, in a few lines, and ask if they will do it now. Do not offer unrelated options.';
 }
 
 // Without this the reply to a check is a list, and the person is left there.
@@ -28665,6 +28680,7 @@ async function sendMessage(fromQueue, submissionOptions) {
   try {
     var memoryNote = await margMemoryNote(text);
     profileContext += memoryNote;
+    profileContext += await margGoalNote(text);
     mentorAnalysis.diagnosis.memorySaved = /^\n\nSAVED/.test(memoryNote);
     const mentorMaxTokens = getMentorResponseMaxTokens(mentorAnalysis.diagnosis);
     const mentorTimeout = getMentorRequestTimeout(mentorAnalysis.diagnosis, useWebGrounding);
