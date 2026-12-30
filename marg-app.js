@@ -28650,7 +28650,9 @@ async function sendMessage(fromQueue, submissionOptions) {
   if (margGoalsOn()) await margRefreshSharedFacts();
   profileContext = buildMargAdaptiveTurnContext(text, mentorAnalysis, { scope:margTurnScope(), surface:'chat', useWebGrounding:useWebGrounding });
   try {
-    profileContext += await margMemoryNote(text);
+    var memoryNote = await margMemoryNote(text);
+    profileContext += memoryNote;
+    mentorAnalysis.diagnosis.memorySaved = /^\n\nSAVED/.test(memoryNote);
     const mentorMaxTokens = getMentorResponseMaxTokens(mentorAnalysis.diagnosis);
     const mentorTimeout = getMentorRequestTimeout(mentorAnalysis.diagnosis, useWebGrounding);
     await refreshMargPersistentContextForTurn(text, mentorAnalysis.diagnosis);
@@ -28681,7 +28683,7 @@ async function sendMessage(fromQueue, submissionOptions) {
       reply = guardCleanSolvedQuestionResponse(guardDeterministicArithmeticEqualities(reply, mentorAnalysis.diagnosis.submittedAnswerText), mentorAnalysis.diagnosis);
     }
     if (!mentorAnalysis.diagnosis.replyUnfinished && typeof finaliseQuestionResponse === 'function') reply = finaliseQuestionResponse(reply, questionResolution);
-    var verifiedGroundingSources=getGeminiGroundingSources(data);reply = verifyMargFinalResponse(reply, text, mentorAnalysis.diagnosis,{verifiedCapabilities:verifiedGroundingSources.length?['web_search']:[],sources:verifiedGroundingSources});
+    var verifiedGroundingSources=getGeminiGroundingSources(data);reply = verifyMargFinalResponse(reply, text, mentorAnalysis.diagnosis,{verifiedCapabilities:verifiedGroundingSources.length?['web_search']:[],externalActionVerified:mentorAnalysis.diagnosis.memorySaved === true,sources:verifiedGroundingSources});
     hideTyping();
     var establishedFollowThroughProposal = extractMargFollowThroughProposal(reply, text, mentorAnalysis.diagnosis);
     reply = stripInternalMentorTags(reply);

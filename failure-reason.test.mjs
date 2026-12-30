@@ -1411,5 +1411,13 @@ check('R119 a remembered fact passes the real memory rules, and a refused one is
   assert.match(await own.margMemoryNote('Remember that I like tea'), /overrides[\s\S]*not saved/);
 });
 
+check('R120 after a real save, Marg saying it saved is not blocked', () => {
+  const Verifier = createRequire(import.meta.url)('./marg-response-verifier.js');
+  const reply = { draft: 'Noted. I have saved that you prefer short answers. You can see it in Settings.', userMessage: 'Remember this: I prefer short answers.', diagnosis: {}, decisionMode: false, verifiedCapabilities: [], sources: [] };
+  assert.equal(Verifier.verify(Object.assign({ externalActionVerified: true }, reply)).ok, true);
+  assert.match(app, /mentorAnalysis\.diagnosis\.memorySaved = \/\^\\n\\nSAVED\/\.test\(memoryNote\);/);
+  assert.match(app, /externalActionVerified:mentorAnalysis\.diagnosis\.memorySaved === true/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
