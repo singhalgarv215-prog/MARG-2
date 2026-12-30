@@ -75,6 +75,10 @@
       var end=at+needle.length;
       if(fences.some(function(r){return at>=r[0]&&at<r[1];}))return;
       var pos=/[.!?]/.test(text.charAt(end-1))?end-1:end;
+      // A quoted segment can stop half way through a number or a word. The marker
+      // must go after it, or "Rs 20,000" reads as a different figure.
+      var word=/[\p{L}\p{M}\p{N}]/u;
+      while(pos<text.length&&((word.test(text.charAt(pos-1))&&word.test(text.charAt(pos)))||(/\d/.test(text.charAt(pos-1))&&(/^[.,]\d/.test(text.slice(pos,pos+2))||text.charAt(pos)==='%'))||(/\d[.,]$/.test(text.slice(0,pos))&&/\d/.test(text.charAt(pos)))))pos++;
       var ids=(support.sources||[]).filter(function(n){return n>=1&&n<=info.sources.length;});
       if(!ids.length)return;
       byPos[pos]=(byPos[pos]||[]).concat(ids);

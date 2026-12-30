@@ -1419,5 +1419,42 @@ check('R120 after a real save, Marg saying it saved is not blocked', () => {
   assert.match(app, /externalActionVerified:mentorAnalysis\.diagnosis\.memorySaved === true/);
 });
 
+const faults = { window: {} };
+vm.createContext(faults);
+vm.runInContext(['splitCompleteMentorSentences', 'studentAskedForQuestions', 'mentorSentenceIsFollowUpQuestion', 'enforceTurnQuestionBudget'].map((n) => functionSource(app, n)).join('\n') + '\nfunction separateMentorControlTags(t) { return { visible: String(t), tags: [] }; }', faults);
+check('R121 a labelled point worded as a question keeps its content', () => {
+  const reply = '1. **Rows:** What do you want listed down the side?\n(e.g., Region)\n2. **Values:** What numbers are you adding up? (e.g., Sales)\n**Filters:** What should be hidden? (e.g., Year)';
+  for (const questionBudget of [0, 1]) assert.equal(faults.enforceTurnQuestionBudget(reply, { questionBudget }), reply);
+  assert.equal(faults.enforceTurnQuestionBudget('Here is the step.\n\nDid that help? Shall I go on?', { questionBudget: 0 }), 'Here is the step.');
+});
+check('R122 "Rs. 6,000" is not split into two sentences', () => {
+  const r = faults.splitCompleteMentorSentences('If A saves Rs. 6,000 and Dr. Rao saves Rs. 8,000, what is the total?');
+  assert.equal(r.sentences.concat(r.remainder ? [r.remainder] : []).length, 1);
+});
+check('R123 a helpline quoted with its old number is not listed twice', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(['correctCrisisHelplines', 'isDistressMessage', 'addDistressSupport'].map((n) => functionSource(app, n)).join('\n'), box);
+  const out = box.addDistressSupport('Please reach out:\n* **Tele-MANAS:** Call 14416\n* **KIRAN:** Call 1800-599-0019', 'I feel like giving up on everything.');
+  assert.equal((out.match(/14416/g) || []).length, 1);
+});
+check('R124 no "points above" when there is nothing above', () => {
+  const box = {};
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'dropMissingPointsPointer'), box);
+  const line = 'I cannot give a percentile from this. What the evidence does show is in the points above.';
+  assert.equal(box.dropMissingPointsPointer('No.\n' + line + '\nTen days is short.'), 'No.\nI cannot give a percentile from this.\nTen days is short.');
+  assert.equal(box.dropMissingPointsPointer('- 45 percentile today\n\n' + line), '- 45 percentile today\n\n' + line);
+  assert.match(app, /reply = dropMissingPointsPointer\(reply\);/);
+});
+check('R125 a source marker never lands inside a number', () => {
+  const box = { window: {} };
+  vm.createContext(box);
+  vm.runInContext(fs.readFileSync(new URL('./marg-sources.js', import.meta.url), 'utf8'), box);
+  const out = (box.MargSources || box.window.MargSources).annotate('The tax is Rs 20,000 and the rate is 6.50% today.', { sources: [{ uri: 'https://a.in' }], supports: [{ text: 'The tax is Rs 20,00', sources: [1] }, { text: 'and the rate is 6.', sources: [1] }] });
+  assert.match(out, /Rs 20,000\[MARG_CITE:1\]/);
+  assert.match(out, /6\.50%\[MARG_CITE:1\]/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

@@ -5665,7 +5665,7 @@ function addDistressSupport(reply, message) {
   text = text.replace(/\[\[MARG_(READ|ASK|CARDS)\]\][\s\S]*?\[\[\/MARG_\1\]\]/g, '').trim();
   // Tele-MANAS listed a second time under its old name reads as two helplines.
   if (/Tele-?MANAS/i.test(text)) text = text
-    .replace(/\n[ \t]*[-*•][ \t]*\*{0,2}KIRAN\b[^\n]*14416[^\n]*/gi, '')
+    .replace(/\n[ \t]*[-*•][ \t]*\*{0,2}KIRAN\b[^\n]*(?:14416|1800[-\s]?(?:599|500)[-\s]?0019)[^\n]*/gi, '')
     .replace(/[ \t]+or KIRAN at 14416(?:[ \t]*\(KIRAN is now part of Tele-MANAS\))?/gi, '');
   return /14416/.test(text) ? text : text + '\n\nIf this feels bigger than one bad day, or you are thinking of hurting yourself, call Tele-MANAS on 14416 (free, any time) or 112, and tell someone near you today.';
 }
@@ -9397,7 +9397,7 @@ async function margFilesReadText(file) {
     if (!extracted || !extracted.ok) throw new Error(margExtractionMessage(extracted && extracted.error));
     return extracted.text;
   }
-  if (!/\.(?:txt|md|markdown|json|html?)$/i.test(file.name || '') && !/^text\//i.test(file.type || '')) throw new Error('Marg can read TXT, Markdown, JSON, HTML, DOCX and text-based PDF files.');
+  if (!/\.(?:txt|md|markdown|json|html?)$/i.test(file.name || '') && !/^text\//i.test(file.type || '')) throw new Error('Marg can read TXT, Markdown, JSON, HTML, DOCX and text-based PDF files, as well as photos, XLSX, CSV and TSV.');
   var raw = await file.text();
   return /\.html?$/i.test(file.name || '') ? margFilesHtmlToText(raw) : raw;
 }
@@ -16345,6 +16345,14 @@ var PERCENTILE_REWRITES = {
   other:'I cannot give a percentile from this. What the evidence does show is in the points above.',
   cutoff:'I do not have a sourced cut-off for that, so I will not quote one. The institution\'s own admissions page is the reliable source.'
 };
+// The fixed percentile line points at evidence "above". Say that only when a
+// list of points really is above it.
+function dropMissingPointsPointer(text) {
+  var value = String(text || ''), pointer = ' What the evidence does show is in the points above.';
+  var at = value.indexOf(pointer);
+  if (at < 0 || /(?:^|\n)\s*(?:[-*•]|\d{1,2}[.)])\s+\S/.test(value.slice(0, at))) return value;
+  return value.slice(0, at) + value.slice(at + pointer.length);
+}
 var PERCENTILE_FORECAST_CUE = /\b(?:on track|within reach|achievable|achieve|reach|reachable|realistic|gettable|doable|possible|likely|can|could|should|will|would|expect(?:ed)?|aim(?:ing)?|projected|predict(?:ed|ion)?|forecast|land|end up|heading|trajectory|safely|comfortably|odds|chances?|guarantee[d]?|assure[d]?|good enough|enough (?:for|to)|pace)\b/i;
 var PERCENTILE_ATTRIBUTION = /\byou(?:['’]ve| have)?\s+(?:said|told|mentioned|reported|shared|wrote|got|scored|entered|noted|gave)\b|\baccording to you\b/i;
 var PERCENTILE_CUTOFF_CUE = /\bcut-?offs?\b|\bshortlist|\b(?:interview\s+)?calls?\b|\bconver(?:t|sion)|\badmissions?\b/i;
@@ -24797,6 +24805,7 @@ function splitCompleteMentorSentences(text) {
   value = value.replace(/(\d)\.(\d)/g, '$1\u0001$2');
   value = value.replace(/\b([ap])\.m\./gi, '$1\u0001m\u0001');
   value = value.replace(/\b([ei])\.([ge])\./gi, '$1\u0001$2\u0001');
+  value = value.replace(/\bRs\.(?=\s*\d)|\b(?:Mr|Mrs|Ms|Dr|Smt|Shri|vs)\.(?=\s)/g, function(word) { return word.slice(0, -1) + '\u0001'; });
   // youtube.com/watch?v=x: punctuation followed directly by text belongs to the word.
   value = value.replace(/[^\s.?!\u0002]*(?:[.?!]+(?=[A-Za-z0-9_\/=&%#~-])[^\s.?!\u0002]*)+/g, hold);
   // A title in italics, bold or quotes keeps its own full stops.
@@ -24930,7 +24939,11 @@ function enforceTurnQuestionBudget(text, diagnosis) {
     var split = splitCompleteMentorSentences(line.slice(lead.length));
     var parts = split.sentences.slice();
     if (split.remainder) parts.push(split.remainder);
-    var keptHere = parts.filter(keepsSentence);
+    // A heading, or a labelled point such as "**Rows:** What goes down the side?",
+    // is the answer itself. Removing it left numbered points with nothing in them.
+    var rest = line.slice(lead.length);
+    var labelled = /^\s*#/.test(line) || /^\s*\*\*/.test(rest) || (!!lead.trim() && /^[^.?!:]{1,40}:\s/.test(rest));
+    var keptHere = labelled ? parts : parts.filter(keepsSentence);
     if (!keptHere.length) return null;
     keptHere.forEach(function(sentence) { kept.push(sentence); });
     return lead + keptHere.join(' ').replace(/[ \t]{2,}/g, ' ');
@@ -28699,6 +28712,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = addFoodLicenceNote(reply, text, conversationHistory);
     reply = addDistressSupport(reply, text);
     reply = correctCrisisHelplines(reply);
+    reply = dropMissingPointsPointer(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
       reply = await refillBookQuestionList(reply, mentorRequest, mentorTimeout);
       reply = finalizeMentorSavedText(reply, mentorAnalysis.diagnosis);
