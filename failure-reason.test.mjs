@@ -1396,5 +1396,20 @@ check('R118 the video and task commands are read, and titles cannot inject marku
   assert.doesNotMatch(extras.taskList([{ id: '1', prompt: '<b>', status: 'done', result: '<script>', sources: [{ uri: 'javascript:1', title: 't' }] }]), /<script|javascript:/);
 });
 
+check('R119 a remembered fact passes the real memory rules, and a refused one is never confirmed', async () => {
+  const own = { getMargPersistentMemoryController: () => own.controller, margActiveThreadId: 't1' };
+  vm.createContext(own);
+  vm.runInContext(['explicitMemoryText', 'margMemoryNote'].map((n) => functionSource(app, n)).join('\n'), own);
+  const Memory = createRequire(import.meta.url)('./marg-memory.js');
+  let checked;
+  own.controller = { remember: async (d) => { checked = Memory.validateMemoryItem(Object.assign({}, d, { ownerId: 'u1', scope: { kind: 'general' }, assertion: 'explicit', status: 'active' })); return { state: checked.ok ? 'ok' : 'invalid' }; } };
+  for (const message of ['Remember this: I am vegetarian.', 'Remember that my salary is 40000', 'Remember that I have asthma']) {
+    assert.match(await own.margMemoryNote(message), /SAVED to their memory list/);
+    assert.deepEqual(checked.errors, []);
+  }
+  own.controller = { remember: async () => ({ state: 'invalid' }) };
+  assert.match(await own.margMemoryNote('Remember that I like tea'), /overrides[\s\S]*not saved/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));

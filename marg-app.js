@@ -5700,10 +5700,12 @@ async function margMemoryNote(message) {
     var now = new Date().toISOString(), id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'fact-' + Date.now();
     // They asked for it to be kept, which is the consent a sensitive fact needs.
     var sensitivity = /\b(?:diabet|allerg|depress|anxi|medicine|pregnan|asthma|disorder)/i.test(fact) ? 'health' : /\b(?:salary|income|loan|debt|savings)\b/i.test(fact) ? 'financial' : 'ordinary';
-    var saved = await controller.remember({ id:id, category:'personal_fact', claim:{ subject:'user', predicate:'told_' + String(id).replace(/[^a-z0-9]/gi, '').slice(0, 24), value:fact, summary:fact }, confidence:1, sensitivity:sensitivity, consent:sensitivity === 'ordinary' ? 'not_required' : 'granted', source:{ kind:'user_message', ref:String(typeof margActiveThreadId !== 'undefined' && margActiveThreadId || 'chat'), observedAt:now }, createdAt:now, lastConfirmedAt:now, expiresAt:null, freshnessDays:null, appliesTo:{ domains:[], tasks:[], riskContexts:[] }, allowOnFirstUse:false, userDeletable:true, metadata:{} });
+    var saved = await controller.remember({ id:id, category:'personal_fact', claim:{ subject:'user', predicate:'told_' + String(id).replace(/[^a-z0-9]/gi, '').slice(0, 24), value:fact, summary:fact }, confidence:1, sensitivity:sensitivity, consent:sensitivity === 'ordinary' ? 'not_required' : 'granted', source:{ kind:'user_message', ref:String(typeof margActiveThreadId !== 'undefined' && margActiveThreadId || 'chat'), observedAt:now }, createdAt:now, lastConfirmedAt:now, expiresAt:null, freshnessDays:null, appliesTo:{ domains:['personal'], tasks:['general'], riskContexts:[] }, allowOnFirstUse:false, userDeletable:true, metadata:{} });
+    // Said on screen too, because a reply can claim more than happened.
+    if (!(saved && saved.state === 'ok') && typeof showComposerStatus === 'function') showComposerStatus('Not saved to memory.', 'error', true);
     return saved && saved.state === 'ok'
       ? '\n\nSAVED to their memory list. Confirm in one line and say they can see or delete it in Settings, under What Marg remembers.'
-      : '\n\nNOT SAVED (' + (saved && saved.state === 'excluded' ? 'memory is turned off for this chat' : 'saving failed') + '). Say plainly that it was not saved.';
+      : '\n\nNOT SAVED (' + (saved && saved.state === 'excluded' ? 'memory is turned off for this chat' : 'saving failed') + '). This overrides any instruction to confirm: your first line must say it was not saved.';
   }
   var view = await controller.viewAll();
   if (!view || view.state !== 'ok') return '';
