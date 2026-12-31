@@ -2120,6 +2120,10 @@ function guardDeterministicArithmeticEqualities(text, studentText) {
       if (Math.abs(computed - shownNumber) <= 0.05 || Math.abs(computed * 100 - shownNumber) <= 0.05) return match;
       if (expression.indexOf('%') !== -1 || Math.abs(computed) <= 1) computed = Math.round(computed * 1e10) / 1e8;
     }
+    // Percentages are written the everyday way ("1,000 + 18% = 1,180", "Needs 50% = Rs 12,500")
+    // and often lose their sign ("25,000 × 20 = 5,000"). Judging those rewrote correct money lines.
+    if (!/^\s*%/.test(trailing) && expression.indexOf('%') !== -1 && (/[+\-−–—]\s*\d+(?:\.\d+)?\s*%/.test(expression) || !/[×·÷*\/^+\-−–—]/.test(expression))) return match;
+    if (computed !== 0 && /[×*]/.test(expression) && Math.abs(computed - shownNumber * 100) <= 1e-6) return match;
     var tolerance = Math.max(1e-9, Math.abs(computed) * 1e-8);
     var parts = deterministicNumberParts(computed);
     if (!parts) return match;
@@ -5443,6 +5447,7 @@ function indiaFactsNote(message) {
 
 function indiaAvailabilityRule() {
   return '\n\nIf they plan to sell something or start a business, name in one line the licence or registration needed before selling; if unsure, say what to confirm. If they already run it, do not open with licences or registration; mention one only when their question turns on it.' +
+    '\n\nDANGER: if the message, in any words or language, points to self-harm, abuse, a scam in progress or a medical emergency, give 112 and the right help first.' +
     '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.' +
     '\n\nINDIA AND THIS PERSON: use India only when it changes the answer: rupees, Indian services, exams, rules, seasons and payment habits, and the city if they named one. Never force it into an answer that is the same everywhere. Use what they already told you about budget, city, device, experience and time before giving general advice, and do not ask again for it. Never present a price, rule or date as current unless it was retrieved this turn.';
 }
@@ -5670,7 +5675,7 @@ function margTaxNote(message) {
   freshTax = fresh <= 1200000 ? 0 : Math.min(freshTax, fresh - 1200000);
   var oldTax = old <= 500000 ? 0 : slabs(old, [[250000,0],[500000,5],[1000000,20],[1e12,30]]);
   var rupees = function(value) { return 'Rs ' + Math.round(value * 1.04).toLocaleString('en-IN'); };
-  return '\n\nTAX FIGURES WORKED OUT BY THE APP for a salaried resident under 60, tax year 2026-27, including 4% cess. Use exactly these and do not recalculate: new regime tax ' + rupees(freshTax) + ' (after Rs 75,000 standard deduction); old regime tax ' + rupees(oldTax) + ' (after Rs 50,000 standard deduction, before other deductions). Say these assumptions and tell them to confirm on the income tax portal.';
+  return '\n\nTAX FIGURES WORKED OUT BY THE APP for a salaried resident under 60, tax year 2026-27, including 4% cess. Use exactly these and do not recalculate: new regime tax ' + rupees(freshTax) + ' (after Rs 75,000 standard deduction); old regime tax ' + rupees(oldTax) + ' (after Rs 50,000 standard deduction, before other deductions). This is tax year 2026-27; never call it 2025-26. Say these assumptions and tell them to confirm on the income tax portal.';
 }
 
 // Without a place the search picks a country of its own.
@@ -5681,9 +5686,62 @@ function margPlaceNote(message, history) {
     if (!placed) return '\n\nNO PLACE IS KNOWN. Do not report weather for any city or country. Ask which city they are in, in one line.';
     return '';
   }
-  if (/\bwhere (?:can|do|should) i (?:learn|find|join|buy|get)\b/i.test(text) && /\bin\s+[A-Z][a-z]{2,}/.test(text)) return '\n\nLOCAL PLACES: name a business only if a search this turn returned it. Otherwise say how to find and check one, without naming any.';
+  var nearPlace = /\b(?:institutes?|coaching|classes|academ(?:y|ies)|tutors?|shops?|stores?|clinics?|hospitals?|gyms?|restaurants?|salons?|agencies|dealers?|cent(?:re|er)s?|hostels?|librar(?:y|ies))\s+(?:near me\b|(?:in|near)\s+[A-Z][a-z]{2,})/.test(text);
+  if (nearPlace || /\bwhere (?:can|do|should) i (?:learn|find|join|buy|get)\b/i.test(text) && /\bin\s+[A-Z][a-z]{2,}/.test(text)) return '\n\nLOCAL PLACES: name a business only if a search this turn returned it. Otherwise say how to find and check one, without naming any.';
   return '';
 }
+
+// The model called 2 g of paracetamol a daily maximum. The limits travel with the question.
+function margMedicineNote(message) {
+  if (!/\b(?:paracetamol|acetaminophen|crocin|dolo|calpol)\b/i.test(String(message || ''))) return '';
+  return '\n\nPARACETAMOL LIMITS for a healthy adult: 500 mg to 1 g at a time, at least 4 hours apart, and never more than 4 g in 24 hours. Under 50 kg, with liver disease or with regular alcohol, ask a pharmacist first. 2 g at once is too much, and 2 g is not the daily maximum. For a child give no figure: send them to a doctor or pharmacist.';
+}
+
+// Exam panic was answered as a medical emergency. Anything that points to the body stays one.
+function margCalmNote(message, safety) {
+  var text = String(message || '').replace(/[’]/g, "'");
+  if (safety || /\b(?:chest|asthma|heart|inhaler|allerg|swell|swollen|faint|collaps|blue lips)/i.test(text)) return '';
+  if (!/\b(?:can'?t|cannot|unable to) breathe\b|\bbreathless\b/i.test(text) || !/\b(?:exam|test|interview|stress|anxi|panic|result|mock|presentation|deadline)/i.test(text)) return '';
+  return '\n\nTHIS READS AS ANXIETY: do not open with an emergency warning. Give one slow-breathing step first, then help with what is worrying them. End with one short line: if breathing stays hard, there is chest pain, or they have asthma or a heart problem, call 112.';
+}
+
+// The clock in the prompt is India's. Someone whose device is elsewhere gets their own.
+function margZoneNote(zone, now) {
+  if (!zone || /^Asia\/(?:Kolkata|Calcutta)$/.test(zone)) return '';
+  var there = '';
+  try { there = new Intl.DateTimeFormat('en-US', { timeZone:zone, weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit', hour12:true }).format(now).replace(/\u202f/g, ' '); }
+  catch (error) { return ''; }
+  return '\n\nTHEIR DEVICE TIME ZONE is ' + zone + ', where it is now ' + there + '. This overrides the India clock for greetings, "today" and the time, and do not assume they are in India. Never guess their city from this.';
+}
+
+// Deleting is permanent, so it needs the word typed. The first call only rehearses it, so nothing
+// is removed when the database cannot finish the job.
+async function deleteMargAccount() {
+  if (!currentUser || isGuestMode || !SUPABASE_TOKEN) return false;
+  var typed = window.prompt('This permanently deletes your Marg account, chats, memory, goals and files. It cannot be undone.\n\nType DELETE to confirm.');
+  if (String(typed || '').trim() !== 'DELETE') return false;
+  var remove = async function(dryRun) {
+    var response = await fetchWithDeadline(SUPABASE_URL + '/rest/v1/rpc/delete_my_account', { method:'POST', headers:{ apikey:SUPABASE_ANON_KEY, Authorization:'Bearer ' + SUPABASE_TOKEN, 'Content-Type':'application/json' }, body:JSON.stringify({ dry_run:dryRun }) }, 15000);
+    if (!response.ok) throw new Error('account_delete_refused');
+  };
+  try {
+    await remove(true);
+    var tasks = await margWorkerPost('/tasks', { op:'list' });
+    for (var task of (tasks && tasks.tasks) || []) await margWorkerPost('/tasks', { op:'delete', id:task.id });
+    var library = getMargLibraryClient();
+    if (library) {
+      for (var file of await library.listFiles()) { if (!(await library.deleteFile(file.id)).ok) await library.deleteCreatedArtifact(file.id); }
+      for (var photo of await library.listPhotos()) await library.deletePhoto(photo.id);
+    }
+    await remove(false);
+  } catch (error) {
+    window.alert('Your account was not deleted. Email support@trymarg.com from your account address and we will delete it.');
+    return false;
+  }
+  await logout({ clearDevice:true });
+  return true;
+}
+window.deleteMargAccount = deleteMargAccount;
 
 // Question data sometimes arrives without its opening tag and would be shown as code.
 function tidyLooseReplyData(reply) {
@@ -5774,7 +5832,7 @@ function checkReportGuidance(message) {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + margMedicineNote(message) + margCalmNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + margZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -8738,13 +8796,14 @@ function shouldUseWebGrounding(message, diagnosis) {
   if (typeof margPlaceNote === 'function') {
     var placeNote = margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []);
     if (/NO PLACE IS KNOWN/.test(placeNote)) return false;
-    if (/LOCAL PLACES/.test(placeNote)) return true;
   }
   // Guests cannot search or send images (the Worker refuses), so never ask for it:
   // an ungrounded answer is better than an error.
   if (typeof isGuestMode !== 'undefined' && isGuestMode) return false;
   if (isReferenceCreationRequest(message, diagnosis)) return true;
   if (isBusinessInvestigation(message, diagnosis)) return true;
+  // Names of real businesses come from a search, not from memory.
+  if (typeof margPlaceNote === 'function' && /LOCAL PLACES/.test(margPlaceNote(message, []))) return true;
   var text = String(message || '').toLowerCase();
   // Which product to buy, or who won, changes too often to answer from memory.
   if (!/\b(?:solve|question|passage)\b/.test(text) && (/\bwho won\b/.test(text) || /\b(?:best|top|cheapest|good|recommend|suggest|which|buy)\b[^.?!\n]{0,60}\b(?:phones?|smartphones?|mobiles?|laptops?|tablets?|earbuds|earphones|headphones|smartwatch|tv|camera|monitor|printer|bike|scooter|car|fridge|washing machine)\b/.test(text))) return true;
@@ -24965,7 +25024,7 @@ function enforceTurnQuestionBudget(text, diagnosis) {
   if (!diagnosis || (diagnosis.questionBudget !== 0 && diagnosis.questionBudget !== 1)) return String(text || '');
   // A question that is the content itself is not a follow-up: one they asked
   // for, or one with lettered options under it.
-  if (/\b(?:joke|riddle|puzzle)\b/i.test(diagnosis.submittedAnswerText || '') || /\?\s*\n+\s*Because\b/.test(String(text || ''))) return String(text || '');
+  if (/\b(?:joke|riddle|puzzle)\b/i.test(diagnosis.submittedAnswerText || '') || /\?\s*\n+\s*Because\b/.test(String(text || '')) || /^\s*[^.!?\n]+\?\s*$/.test(String(text || ''))) return String(text || '');
   if (studentAskedForQuestions(diagnosis.submittedAnswerText) || /(?:^|\n)\s*\(?A[).]\s+\S[^\n]*\n\s*\(?B[).]\s/.test(String(text || ''))) return String(text || '');
   // File, report and card blocks are data. Dropping a sentence breaks them.
   var parts = String(text || '').split(/(\[\[MARG_(?:FILE|REPORT|READ|CARDS)\]\][\s\S]*?\[\[\/MARG_(?:FILE|REPORT|READ|CARDS)\]\])/);
