@@ -5744,8 +5744,23 @@ async function deleteMargAccount() {
 window.deleteMargAccount = deleteMargAccount;
 
 // Question data sometimes arrives without its opening tag and would be shown as code.
-function tidyLooseReplyData(reply) {
-  return String(reply || '').replace(/\s*(?:\{[^\n{}]*)?,\s*"why"\s*:[^\n]*"options"\s*:\s*\[[^\]\n]*\]\s*\}\s*(?:\[\])?\s*$/, '');
+// The model wrote "Rs 14,000,000 (Rs 14 Lakh)" and labelled this year's tax with last year.
+// The person's own lakh amount decides which figure is wrong; nothing else is touched.
+function tidyReplyFigures(reply, message) {
+  var asked = String(message || '');
+  var theirs = (asked.match(/\d+(?:\.\d+)?(?=\s*(?:lakhs?|lacs?)\b)/gi) || []).map(Number);
+  var text = String(reply || '').replace(/((?:₹|Rs\.?)\s*)(\d[\d,]*)(\**\s*\(\s*(?:(?:₹|Rs\.?)\s*)?(\d+(?:\.\d+)?)\s*(?:lakhs?|lacs?)\b)/gi, function(match, currency, figure, rest, lakhs) {
+    var meant = Math.round(Number(lakhs) * 100000);
+    if (theirs.indexOf(Number(lakhs)) === -1 || Number(figure.replace(/,/g, '')) === meant) return match;
+    return currency + meant.toLocaleString('en-IN') + rest;
+  });
+  if (!/\btax\b/i.test(asked) || /\b20(?:23|24|25)\b/.test(asked)) return text;
+  return text.replace(/(2026\s*[-–—]\s*(?:20)?27)\s*\((?:FY|AY)\s*2025[^)]*\)/gi, '$1')
+    .replace(/\b(?:FY|Financial Year)\s*2025\s*[-–—]\s*(?:20)?26(?:\s*\(AY[^)]*\))?/gi, 'tax year 2026-27');
+}
+
+function tidyLooseReplyData(reply, message) {
+  return tidyReplyFigures(reply, message).replace(/\s*(?:\{[^\n{}]*)?,\s*"why"\s*:[^\n]*"options"\s*:\s*\[[^\]\n]*\]\s*\}\s*(?:\[\])?\s*$/, '');
 }
 
 // Words that can mean more than a bad day. A false alarm costs one extra line.
@@ -20351,7 +20366,7 @@ async function regenerateAssistantMessage(wrap) {
     regenerated = guardInventedCvDetails(regenerated, conversationHistory);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = addFoodLicenceNote(regenerated, userMessage, conversationHistory.filter(function(turn) { return turn !== historyItem; }));
-    regenerated = addDistressSupport(tidyLooseReplyData(regenerated), userMessage);
+    regenerated = addDistressSupport(tidyLooseReplyData(regenerated, userMessage), userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
@@ -20986,7 +21001,7 @@ function deliverAskMargQuestion() {
           reply = guardInventedCvDetails(reply, conversationHistory);
           reply = addAvailabilityNote(reply, question);
           reply = addFoodLicenceNote(reply, question, conversationHistory);
-          reply = addDistressSupport(tidyLooseReplyData(reply), question);
+          reply = addDistressSupport(tidyLooseReplyData(reply, question), question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
@@ -28830,7 +28845,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = guardInventedCvDetails(reply, conversationHistory);
     reply = addAvailabilityNote(reply, text);
     reply = addFoodLicenceNote(reply, text, conversationHistory);
-    reply = addDistressSupport(tidyLooseReplyData(reply), text);
+    reply = addDistressSupport(tidyLooseReplyData(reply, text), text);
     reply = correctCrisisHelplines(reply);
     reply = dropMissingPointsPointer(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -33273,7 +33288,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = guardInventedCvDetails(response, conversationHistory);
       response = addAvailabilityNote(response, userMessage);
       response = addFoodLicenceNote(response, userMessage, conversationHistory);
-      response = addDistressSupport(tidyLooseReplyData(response), userMessage);
+      response = addDistressSupport(tidyLooseReplyData(response, userMessage), userMessage);
       response = correctCrisisHelplines(response);
 
       var cleanResponse = response
