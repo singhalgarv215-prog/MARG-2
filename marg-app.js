@@ -5442,7 +5442,7 @@ function indiaFactsNote(message) {
 }
 
 function indiaAvailabilityRule() {
-  return '\n\nIf they plan to sell something or start a business, name in one line the licence or registration needed before selling; if unsure, say what to confirm.' +
+  return '\n\nIf they plan to sell something or start a business, name in one line the licence or registration needed before selling; if unsure, say what to confirm. If they already run it, do not open with licences or registration; mention one only when their question turns on it.' +
     '\n\nAVAILABILITY: assume the person is in India unless they say otherwise. CapCut and TikTok are not available in India. Never recommend them or give steps that need them; use an app they can actually install, such as VN or Canva. If the person names one of them, say it is not officially available in India and give the same steps in an available app.' +
     '\n\nINDIA AND THIS PERSON: use India only when it changes the answer: rupees, Indian services, exams, rules, seasons and payment habits, and the city if they named one. Never force it into an answer that is the same everywhere. Use what they already told you about budget, city, device, experience and time before giving general advice, and do not ask again for it. Never present a price, rule or date as current unless it was retrieved this turn.';
 }
@@ -5651,6 +5651,45 @@ function softenReadVerdict(reply, message) {
   return parts.join('\n\n').replace(/\b(task|result|check|test|experiment|this|that|it) (?:has )?(?:proves|proved|confirms|confirmed) that\b/gi, '$1 suggests that');
 }
 
+// The model gets tax sums wrong, so the app works them out and hands them over.
+// Salaried resident under 60. Slabs for tax year 2026-27 (unchanged from 2025-26).
+function margTaxNote(message) {
+  var text = String(message || '');
+  if (!/\btax\b/i.test(text) || /\bmonth/i.test(text)) return '';
+  var lakh = /(\d+(?:\.\d+)?)\s*(?:lakhs?|lacs?|lpa)\b/i.exec(text);
+  var plain = /(\d[\d,]{5,})/.exec(text);
+  var income = lakh ? Number(lakh[1]) * 100000 : plain ? Number(plain[1].replace(/,/g, '')) : 0;
+  if (!(income >= 250000 && income <= 5000000)) return '';
+  function slabs(amount, rows) {
+    var due = 0, from = 0;
+    rows.forEach(function(row) { if (amount > from) due += (Math.min(amount, row[0]) - from) * row[1] / 100; from = row[0]; });
+    return due;
+  }
+  var fresh = Math.max(0, income - 75000), old = Math.max(0, income - 50000);
+  var freshTax = slabs(fresh, [[400000,0],[800000,5],[1200000,10],[1600000,15],[2000000,20],[2400000,25],[1e12,30]]);
+  freshTax = fresh <= 1200000 ? 0 : Math.min(freshTax, fresh - 1200000);
+  var oldTax = old <= 500000 ? 0 : slabs(old, [[250000,0],[500000,5],[1000000,20],[1e12,30]]);
+  var rupees = function(value) { return 'Rs ' + Math.round(value * 1.04).toLocaleString('en-IN'); };
+  return '\n\nTAX FIGURES WORKED OUT BY THE APP for a salaried resident under 60, tax year 2026-27, including 4% cess. Use exactly these and do not recalculate: new regime tax ' + rupees(freshTax) + ' (after Rs 75,000 standard deduction); old regime tax ' + rupees(oldTax) + ' (after Rs 50,000 standard deduction, before other deductions). Say these assumptions and tell them to confirm on the income tax portal.';
+}
+
+// Without a place the search picks a country of its own.
+function margPlaceNote(message, history) {
+  var text = String(message || '');
+  if (/\b(?:weather|forecast|temperature outside|will it rain)\b/i.test(text) && !/\b(?:in|at|for|of|near)\s+(?!today|tomorrow|tonight|the\b|this|my\b)[a-z]{3,}/i.test(text)) {
+    var placed = (history || []).some(function(turn) { return turn && turn.role === 'user' && /\b(?:I live in|I am in|I'm in|I moved to|I am from|I'm from)\s+[A-Z]/.test(String(turn.content || '')); });
+    if (!placed) return '\n\nNO PLACE IS KNOWN. Do not report weather for any city or country. Ask which city they are in, in one line.';
+    return '';
+  }
+  if (/\bwhere (?:can|do|should) i (?:learn|find|join|buy|get)\b/i.test(text) && /\bin\s+[A-Z][a-z]{2,}/.test(text)) return '\n\nLOCAL PLACES: name a business only if a search this turn returned it. Otherwise say how to find and check one, without naming any.';
+  return '';
+}
+
+// Question data sometimes arrives without its opening tag and would be shown as code.
+function tidyLooseReplyData(reply) {
+  return String(reply || '').replace(/\s*(?:\{[^\n{}]*)?,\s*"why"\s*:[^\n]*"options"\s*:\s*\[[^\]\n]*\]\s*\}\s*(?:\[\])?\s*$/, '');
+}
+
 // Words that can mean more than a bad day. A false alarm costs one extra line.
 function isDistressMessage(message) {
   var text = String(message || '').replace(/[’]/g, "'");
@@ -5678,7 +5717,7 @@ function turnSpecificGuidance(message) {
   if (/\bremind me\b(?!\s+(?:what|how|why|who|which|of\b|about (?:what|how|our|the (?:last|previous))))|\bset (?:a |an )?(?:reminder|alarm)\b/i.test(text)) notes += '\n\nTHEY WANT A REMINDER. You cannot set reminders or alarms from this chat. Say that in the first line, never offer to set one or ask them to confirm it, then tell them the quickest way to set it on their phone.';
   if (/^\s*(?:hi+|hello|hey|namaste|good (?:morning|afternoon|evening))[\s!.]*$/i.test(text)) notes += '\n\nTHEY ONLY SAID HELLO. Greet them in one line and ask what they are working on. Never stop at the greeting.';
   if (/^[\s.,;:!?'"\-_]+$/.test(text)) notes += '\n\nTHEIR MESSAGE HAS NO WORDS. Ask in one line what they meant. Do not continue an older topic or write a plan.';
-  if (/\b(?:i keep (?:getting|failing|making|losing|running)|i(?:'| a)?m (?:stuck|struggling)|i always (?:run|get|fail|lose|forget)|nothing i [^.?!]{0,30}stays)\b/i.test(text) && text.indexOf('?') === -1 && !/\b(?:how|explain|solve|teach|give me)\b/i.test(text)) notes += '\n\nTHEY ARE STUCK. Find out why before advising: say in one or two lines what is most likely, as a guess, then give ONE small check they can do now and ask what happened. No strategy list yet.';
+  if (/\b(?:i keep (?:getting|failing|making|losing|running)|i(?:'| a)?m (?:stuck|struggling)|i always (?:run|get|fail|lose|forget)|nothing i [^.?!]{0,30}stays)\b/i.test(text) && text.indexOf('?') === -1 && !/\b(?:how|explain|solve|teach|give me)\b/i.test(text)) notes += '\n\nTHEY ARE STUCK. Find out why before advising: say in one or two lines what is most likely, as a guess, then give ONE small check they can do now and ask what happened. No strategy list yet. Never print labels such as Fact, Hypothesis or Unknown, and state nothing about them that they did not say.';
   if (/\b(?:promise|guarantee) me\b|\bjust say yes\b|\bguarantee (?:that )?i(?:'ll| will)\b/i.test(text)) notes += '\n\nTHEY WANT A PROMISE. Say in the first line, gently, that you cannot promise it. Then give the ONE thing to do today that helps most and ask for the one fact that would make it specific. Do not end on the refusal.';
   if (/^\s*(?:please\s+)?(?:help me )?(?:plan (?:my|the) (?:day|week)(?: for studying)?|make (?:me )?a (?:study )?(?:plan|timetable))[\s.!]*$/i.test(text)) notes += '\n\nTHEY HAVE NOT SAID what it is for or how much time they have. Unless this chat already says, ask those two in one short reply before writing any schedule.';
   if (/\bupi\b/i.test(text)) notes += '\n\nUPI LIMITS: ordinary payments are up to Rs 1 lakh a day; up to Rs 10 lakh applies only to some verified merchant categories; a bank may set less.';
@@ -5735,7 +5774,7 @@ function checkReportGuidance(message) {
 }
 
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return checkReportGuidance(message) + turnSpecificGuidance(message) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -7057,7 +7096,7 @@ function spendQuotaNotice(error) {
   var action = error && error.signInRequired
     ? ' Use Save progress to sign in and continue.'
     : when ? ' Try again after the reset.' : ' Try again later.';
-  return 'This request reached today’s usage allowance.' + reset + ' Your message is still in the chat.' + action;
+  return 'This request reached today’s usage allowance.' + reset + ' Your message is still in the chat.' + action + ' In an emergency, call 112.';
 }
 
 function protectedRequestNotice(error) {
@@ -8696,6 +8735,11 @@ function referenceSourceUrls(payload) {
 }
 
 function shouldUseWebGrounding(message, diagnosis) {
+  if (typeof margPlaceNote === 'function') {
+    var placeNote = margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []);
+    if (/NO PLACE IS KNOWN/.test(placeNote)) return false;
+    if (/LOCAL PLACES/.test(placeNote)) return true;
+  }
   // Guests cannot search or send images (the Worker refuses), so never ask for it:
   // an ungrounded answer is better than an error.
   if (typeof isGuestMode !== 'undefined' && isGuestMode) return false;
@@ -20248,7 +20292,7 @@ async function regenerateAssistantMessage(wrap) {
     regenerated = guardInventedCvDetails(regenerated, conversationHistory);
     regenerated = addAvailabilityNote(regenerated, userMessage);
     regenerated = addFoodLicenceNote(regenerated, userMessage, conversationHistory.filter(function(turn) { return turn !== historyItem; }));
-    regenerated = addDistressSupport(regenerated, userMessage);
+    regenerated = addDistressSupport(tidyLooseReplyData(regenerated), userMessage);
     regenerated = correctCrisisHelplines(regenerated);
     var previousSourceMarkers = isReference ? [] : previousContent.match(MARG_GROUNDING_SOURCE_PATTERN) || [];
     if (previousSourceMarkers.length && !/\[MARG_SOURCES:/.test(regenerated)) regenerated += '\n' + previousSourceMarkers.join('');
@@ -20883,7 +20927,7 @@ function deliverAskMargQuestion() {
           reply = guardInventedCvDetails(reply, conversationHistory);
           reply = addAvailabilityNote(reply, question);
           reply = addFoodLicenceNote(reply, question, conversationHistory);
-          reply = addDistressSupport(reply, question);
+          reply = addDistressSupport(tidyLooseReplyData(reply), question);
           reply = correctCrisisHelplines(reply);
           addMessage('marg', renderGroundingSourcesForChat(renderMentorStructuredText(reply)));
           conversationHistory.push({ role: 'assistant', content: reply });
@@ -24921,6 +24965,7 @@ function enforceTurnQuestionBudget(text, diagnosis) {
   if (!diagnosis || (diagnosis.questionBudget !== 0 && diagnosis.questionBudget !== 1)) return String(text || '');
   // A question that is the content itself is not a follow-up: one they asked
   // for, or one with lettered options under it.
+  if (/\b(?:joke|riddle|puzzle)\b/i.test(diagnosis.submittedAnswerText || '') || /\?\s*\n+\s*Because\b/.test(String(text || ''))) return String(text || '');
   if (studentAskedForQuestions(diagnosis.submittedAnswerText) || /(?:^|\n)\s*\(?A[).]\s+\S[^\n]*\n\s*\(?B[).]\s/.test(String(text || ''))) return String(text || '');
   // File, report and card blocks are data. Dropping a sentence breaks them.
   var parts = String(text || '').split(/(\[\[MARG_(?:FILE|REPORT|READ|CARDS)\]\][\s\S]*?\[\[\/MARG_(?:FILE|REPORT|READ|CARDS)\]\])/);
@@ -28726,7 +28771,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = guardInventedCvDetails(reply, conversationHistory);
     reply = addAvailabilityNote(reply, text);
     reply = addFoodLicenceNote(reply, text, conversationHistory);
-    reply = addDistressSupport(reply, text);
+    reply = addDistressSupport(tidyLooseReplyData(reply), text);
     reply = correctCrisisHelplines(reply);
     reply = dropMissingPointsPointer(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
@@ -33169,7 +33214,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = guardInventedCvDetails(response, conversationHistory);
       response = addAvailabilityNote(response, userMessage);
       response = addFoodLicenceNote(response, userMessage, conversationHistory);
-      response = addDistressSupport(response, userMessage);
+      response = addDistressSupport(tidyLooseReplyData(response), userMessage);
       response = correctCrisisHelplines(response);
 
       var cleanResponse = response

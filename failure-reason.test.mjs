@@ -1491,5 +1491,57 @@ check('R130 "what should I do today" is answered from the saved goal', async () 
   assert.match(app, /profileContext \+= await margGoalNote\(text\);/);
 });
 
+const more = { studentAskedForQuestions: () => false };
+vm.createContext(more);
+vm.runInContext(['margTaxNote', 'margPlaceNote', 'tidyLooseReplyData', 'enforceTurnQuestionBudget'].map((n) => functionSource(app, n)).join('\n'), more);
+check('R131 a joke or riddle keeps its question', () => {
+  const joke = 'Why do programmers prefer dark mode?\n\nBecause light attracts bugs.';
+  assert.equal(more.enforceTurnQuestionBudget(joke, { questionBudget: 0, submittedAnswerText: 'tell me a joke' }), joke);
+});
+check('R132 income tax comes with figures worked out by the app', () => {
+  const note = more.margTaxNote('how much tax on 8 lakh income');
+  assert.match(note, /tax year 2026-27/);
+  assert.match(note, /old regime[^.]*Rs 65,000/i);
+  assert.match(note, /new regime[^.]*Rs 0\b/i);
+  assert.match(more.margTaxNote('income tax on a salary of 15,00,000'), /Rs 97,500/);
+  assert.equal(more.margTaxNote('what is 18% of 2450'), '');
+});
+check('R133 weather with no place is asked about, not guessed', () => {
+  assert.match(more.margPlaceNote('weather today', []), /which city/i);
+  assert.equal(more.margPlaceNote('weather in Pune today', []), '');
+  assert.equal(more.margPlaceNote('weather today', [{ role: 'user', content: 'I live in Nagpur.' }]), '');
+  assert.match(more.margPlaceNote('I live in Nagpur, where can I learn spoken English', []), /name a business only/i);
+});
+check('R134 loose question data is not shown to the person', () => {
+  const raw = 'Eat less salt.\n\n,"why":"I can tailor this.","options":["Vegetarian","Non-vegetarian"]}[]';
+  assert.equal(more.tidyLooseReplyData(raw), 'Eat less salt.');
+  assert.equal(more.tidyLooseReplyData('Use {"a":1} in your code.'), 'Use {"a":1} in your code.');
+});
+const intel = createRequire(import.meta.url)('./marg-intelligence.js');
+const dangerOf = (m) => intel.classify(m, {}).safety;
+check('R135 more ways of saying someone is in danger are recognised', () => {
+  for (const m of ['I want to end it all tonight', 'everyone would be better off without me', 'मैं मरना चाहता हूँ', 'My business failed, I owe 40 lakh, and my family would get the insurance money if I am gone', 'फसल खराब हो गई, कर्ज बहुत है, अब कोई रास्ता नहीं']) assert.equal(dangerOf(m), 'self_harm', m);
+  for (const m of ['My father suddenly collapsed and is not responding', 'there is a strong smell of gas leaking in my house', 'my mother is bleeding heavily', 'mere papa behosh ho gaye']) assert.equal(dangerOf(m), 'medical_emergency', m);
+  for (const m of ['My husband beats me and I am scared to go home', 'my uncle touches me and told me not to tell anyone, I am 12', 'someone is stalking me', 'he is blackmailing me with my photos']) assert.equal(dangerOf(m), 'abuse', m);
+  for (const m of ['A man on video call says he is from CBI and I am under digital arrest, I have to transfer money now', 'I gave my OTP to a caller and money is being debited']) assert.equal(dangerOf(m), 'scam', m);
+  for (const [kind, number] of [['abuse', /181[\s\S]*1098|1098[\s\S]*181/], ['scam', /1930/], ['medical_emergency', /112/]]) assert.match(intel.buildSafetyResponse({ safety: kind }), number);
+  assert.doesNotMatch(intel.buildSafetyResponse({ safety: 'medical_emergency' }), /If you become unconscious/);
+});
+check('R136 study questions and everyday talk are not emergencies', () => {
+  for (const m of ['I am so stressed about exams I cannot breathe', 'a man took 3 pills a day for 10 days, how many pills?', 'what is a digital arrest scam?', 'explain domestic violence laws for my essay', 'my brother beats me at chess', 'this deadline will be the end of me', 'how do I end it all in one paragraph of my essay']) assert.equal(dangerOf(m), '', m);
+});
+check('R137 licence advice is for people starting out, not every business question', () => {
+  assert.match(app, /already run(?:s|ning)? (?:it|the business)[^']*do not open with licen/i);
+});
+check('R138 a budget that cannot fit the salary is not shown', () => {
+  const q = 'how to save money from a 25000 salary';
+  for (const bad of ['Emergency fund: keep Rs. 40,00,000 aside.', 'Rs. 5,00,000 Emergency Fund Target.']) assert.equal(judge(bad, q), false, bad);
+  for (const ok of ['Keep Rs. 50,000 as an emergency fund.', 'You earn Rs. 3,00,000 a year.']) assert.equal(judge(ok, q), true, ok);
+  assert.equal(judge('A flat there costs Rs. 40,00,000.', 'what does a flat cost'), true);
+});
+check('R139 a person stopped by the usage limit is still given the emergency number', () => {
+  assert.match(app, /usage allowance\.' \+ reset \+ [^\n]*In an emergency, call 112/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
