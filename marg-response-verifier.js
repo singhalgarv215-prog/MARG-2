@@ -39,6 +39,8 @@
       // Two numbers out of a longer sum ("10 + 5 × 2 = 20") cannot be judged alone.
       if(/(?:[\d)%²³]\s*[+\-−–*\/×÷^x]|√)\s*\(?\s*$/.test(before)||/^\s*(?:[+\-−–*\/×÷^:]|x\s)\s*[\d(]/.test(after))continue;
       if(/^\s*%/.test(after)&&!differs(actual*100,match[4]))continue;
+      // "25,000 × 20 = 5,000" is a percentage that lost its sign, and the result is right.
+      if(/[×x*]/i.test(match[2])&&actual===Number(match[4])*100)continue;
       // A sum shown in order to say it is wrong is teaching, not a claim.
       var lead=source.slice(Math.max(0,match.index-60),match.index).split('\n').pop();
       var tail=source.slice(match.index+match[0].length,match.index+match[0].length+30).split('\n')[0];

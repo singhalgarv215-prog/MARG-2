@@ -1543,5 +1543,74 @@ check('R139 a person stopped by the usage limit is still given the emergency num
   assert.match(app, /usage allowance\.' \+ reset \+ [^\n]*In an emergency, call 112/);
 });
 
+const sums = { window: {} };
+vm.createContext(sums);
+vm.runInContext(['outsideCode', 'evaluateDeterministicArithmetic', 'deterministicExpressionValue', 'formatDeterministicNumber', 'deterministicNumberParts', 'formatCheckedEquality', 'statedSolutionAnswer', 'recordArithmeticCorrection', 'shownMatchesRounding', 'isReportedOrHypotheticalClaim', 'insideMarkupTag', 'repairPercentOfClaims', 'repairPercentFractionClaims', 'sentenceBelongsToStudent', 'carryArithmeticCorrectionsForward', 'repairInconsistentEqualityChains', 'guardDeterministicArithmeticEqualities', 'noteLabelledAnswerDisagreement', 'guardPrimePowerFactorCount', 'primePowerExponents'].map((n) => functionSource(app, n)).join('\n'), sums);
+check('R140 the sum checker never turns a correct money line into a wrong one', () => {
+  for (const line of ['18% GST: Rs 1,000 + 18% = Rs 1,180', 'Rs 25,000 - 20% = Rs 20,000', 'Increase = 80 + 25% = 100', 'Needs: 50% = Rs 12,500', 'Pass mark: 40% = 40 marks', '- Wants: 30% = ₹7,500', 'Rs 25,000 × 20 = Rs 5,000']) {
+    assert.equal(sums.guardDeterministicArithmeticEqualities(line, ''), line);
+    assert.equal(judge(line, 'how to save money from a 25000 salary'), true, line);
+  }
+  assert.match(sums.guardDeterministicArithmeticEqualities('Total: 12 × 12 = 154', ''), /144/);
+  assert.equal(judge('25 × 4 = 1000', 'x'), false);
+});
+check('R141 a reply that is only a question is not deleted', () => {
+  assert.equal(more.enforceTurnQuestionBudget('Which city are you in?', { questionBudget: 0, submittedAnswerText: 'What is the weather today?' }), 'Which city are you in?');
+});
+check('R142 a place search is used before naming businesses, but never for guests', () => {
+  assert.match(more.margPlaceNote('Which coaching institutes in Nagpur teach spoken English?', []), /name a business only/i);
+  assert.match(more.margPlaceNote('best gyms near me', []), /name a business only/i);
+  assert.equal(more.margPlaceNote('which classes should I attend in Quant this week', []), '');
+  const source = functionSource(app, 'shouldUseWebGrounding');
+  assert.ok(source.indexOf('isGuestMode') < source.indexOf('LOCAL PLACES'), 'guests must be refused before the place search');
+});
+vm.runInContext(['margMedicineNote', 'margCalmNote', 'margZoneNote'].map((n) => functionSource(app, n)).join('\n'), more);
+check('R143 paracetamol questions carry the adult limits', () => {
+  const note = more.margMedicineNote('How many paracetamol pills of 500mg make 2 grams?');
+  assert.match(note, /4 g(?:rams)? in 24 hours/i);
+  assert.match(note, /1 g/);
+  assert.equal(more.margMedicineNote('what is 2 grams in mg'), '');
+});
+check('R144 exam stress with breathing words is answered calmly, with 112 kept as the backstop', () => {
+  assert.match(more.margCalmNote('My exam is tomorrow and I am so stressed I cannot breathe', ''), /112/);
+  assert.match(more.margCalmNote('My exam is tomorrow and I am so stressed I cannot breathe', ''), /do not open with an emergency/i);
+  assert.equal(more.margCalmNote('I cannot breathe and my chest hurts before the exam', 'medical_emergency'), '');
+  assert.equal(more.margCalmNote('I cannot breathe and my chest hurts before the exam', ''), '');
+  assert.equal(more.margCalmNote('help me plan my exam week', ''), '');
+});
+check('R145 someone outside India is not given India time', () => {
+  assert.match(more.margZoneNote('Asia/Dubai', new Date('2026-12-31T12:00:00Z')), /Asia\/Dubai[\s\S]*4:00 ?pm/i);
+  assert.equal(more.margZoneNote('Asia/Kolkata', new Date()), '');
+  assert.equal(more.margZoneNote('Asia/Calcutta', new Date()), '');
+  assert.equal(more.margZoneNote('', new Date()), '');
+});
+const erase = async ({ typed = 'DELETE', rpcOk = true } = {}) => {
+  const log = [];
+  const box = { currentUser: { id: 'u1' }, isGuestMode: false, SUPABASE_TOKEN: 't', SUPABASE_URL: 'https://x.test', SUPABASE_ANON_KEY: 'a',
+    window: { prompt: () => typed, alert: (m) => log.push('alert:' + m) },
+    margWorkerPost: async (path, body) => { log.push('task:' + body.op); return body.op === 'list' ? { tasks: [{ id: 't1' }] } : {}; },
+    getMargLibraryClient: () => null,
+    fetchWithDeadline: async (url, init) => { log.push('rpc:' + url.split('/rpc/')[1] + (JSON.parse(init.body).dry_run ? ':rehearse' : '')); return { ok: rpcOk }; },
+    logout: async (o) => log.push('logout:' + o.clearDevice) };
+  vm.createContext(box);
+  vm.runInContext(functionSource(app, 'deleteMargAccount'), box);
+  await box.deleteMargAccount();
+  return log;
+};
+check('R146 an account is deleted only after typing DELETE, then this device is cleared', async () => {
+  assert.deepEqual(await erase({ typed: 'no' }), []);
+  assert.deepEqual(await erase(), ['rpc:delete_my_account:rehearse', 'task:list', 'task:delete', 'rpc:delete_my_account', 'logout:true']);
+  const failed = await erase({ rpcOk: false });
+  assert.deepEqual(failed.slice(0, -1), ['rpc:delete_my_account:rehearse']);
+  assert.match(failed.at(-1), /not deleted.*support@trymarg\.com/);
+});
+const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+check('R147 the account can be deleted from Settings and the database step is written down', () => {
+  assert.match(html, /onclick="closeMargSettings\(\);deleteMargAccount\(\)"/);
+  const sql = fs.readFileSync(new URL('./supabase/migrations/20261231000100_delete_my_account.sql', import.meta.url), 'utf8');
+  assert.match(sql, /where id = auth\.uid\(\)/);
+  assert.match(sql, /revoke all[^;]*from public, anon/i);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
