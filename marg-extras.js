@@ -29,7 +29,61 @@
   }
   function pending(tasks) { return tasks.some(function (t) { return t.status === 'queued' || t.status === 'running'; }); }
 
-  root.MargExtras = { parse:parse, videoList:videoList, taskList:taskList, handle:handle };
+  // Coming back from another app, the address holds a one-time code. It is taken off the address at once and
+  // finished after the person's sign-in has loaded.
+  var RETURN = 'marg_connect_return';
+  (function capture() {
+    var found = root.location && /^\/connect\/([a-z]{2,20})\/?$/.exec(root.location.pathname || '');
+    if (!found) return;
+    var query = new root.URLSearchParams(root.location.search || '');
+    try { root.sessionStorage.setItem(RETURN, JSON.stringify({ provider:found[1], code:query.get('code') || '', state:query.get('state') || '' })); } catch (e) {}
+    root.history.replaceState({}, '', '/');
+  })();
+  function takeReturn() {
+    try {
+      var saved = root.sessionStorage.getItem(RETURN);
+      if (saved) root.sessionStorage.removeItem(RETURN);
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) { return null; }
+  }
+  function appList(apps) {
+    return apps.map(function (app) {
+      var name = escape(app.name), id = escape(app.id), action;
+      if (app.connected) action = '<small>Connected</small> <button type="button" data-disconnect="' + id + '">Disconnect</button>';
+      else if (app.ready) action = '<button type="button" data-connect="' + id + '">Connect</button>';
+      else action = '<small>Not switched on yet</small>';
+      return '<section><p><strong>' + name + '</strong></p>' + action + '</section>';
+    }).join('') + '<p><small>Connecting only links the account for now. Marg does not yet read from or write to these apps. Disconnect deletes the key Marg saved; to remove access fully, also remove Marg inside that app.</small></p>';
+  }
+  function connections(note) {
+    var area = panel('Connected apps');
+    area.innerHTML = '<p>One moment…</p>';
+    post('/connect', { op:'list' }).then(function (reply) {
+      area.innerHTML = (note ? '<p><strong>' + escape(note) + '</strong></p>' : '') + (reply.apps ? appList(reply.apps) : failure(reply));
+    });
+  }
+  function connect(id) {
+    post('/connect', { op:'start', provider:id }).then(function (reply) {
+      if (!reply.url) { panel('Connected apps').innerHTML = failure(reply); return; }
+      if (!reply.check) { root.location.assign(reply.url); return; }
+      panel('Connected apps').innerHTML = '<p>1. <a href="' + escape(reply.url) + '" target="_blank" rel="noopener noreferrer">Open the Marg bot in Telegram</a> and press Start.</p>'
+        + '<p>2. Come back and press this.</p><button type="button" data-check="' + escape(id) + '">I pressed Start</button>';
+    });
+  }
+  function finishReturn(tries) {
+    var saved = takeReturn();
+    if (!saved) return;
+    if (!saved.code) { connections('The app was not connected.'); return; }
+    (function attempt(left) {
+      post('/connect', { op:'finish', provider:saved.provider, code:saved.code, state:saved.state }).then(function (reply) {
+        // The app may still be loading the person's sign-in.
+        if (reply.error && reply.error.message === 'Sign in to use this.' && left > 0) { root.setTimeout(function () { attempt(left - 1); }, 1000); return; }
+        connections(reply.connected ? 'Connected.' : reply.error && reply.error.message || 'The app was not connected.');
+      });
+    })(tries);
+  }
+
+  root.MargExtras = { parse:parse, videoList:videoList, taskList:taskList, handle:handle, connections:connections, appList:appList, takeReturn:takeReturn };
 
   var doc = root.document, timer = null, WAIT = 'marg_tasks_waiting';
   function store(value) { try { if (value) root.localStorage.setItem(WAIT, '1'); else root.localStorage.removeItem(WAIT); } catch (e) {} }
@@ -62,6 +116,12 @@
         if (target.getAttribute('data-close')) return box.remove();
         var id = target.getAttribute('data-delete');
         if (id) post('/tasks', { op:'delete', id:id }).then(showTasks);
+        var app = target.getAttribute('data-connect');
+        if (app) connect(app);
+        app = target.getAttribute('data-disconnect');
+        if (app && root.confirm('Disconnect this app?')) post('/connect', { op:'disconnect', provider:app }).then(function (reply) { connections(reply.error ? reply.error.message : 'Disconnected.'); });
+        app = target.getAttribute('data-check');
+        if (app) post('/connect', { op:'check', provider:app }).then(function (reply) { connections(reply.connected ? 'Connected.' : reply.error && reply.error.message || 'Not found yet. Press Start in Telegram, then Connect again.'); });
       });
       doc.body.appendChild(box);
     }
@@ -124,4 +184,5 @@
   }
 
   if (doc && waiting()) root.setTimeout(check, 8000);
+  if (doc) root.setTimeout(function () { finishReturn(60); }, 1500);
 })(typeof window !== 'undefined' ? window : globalThis);

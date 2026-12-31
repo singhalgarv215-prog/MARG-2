@@ -2923,6 +2923,11 @@ export default {
     if (requestPath === '/tasks') {
       return finish(await taskRoute({ request, env, caller, configuration, requestId, responseHeaders }), { requestClass:'task' });
     }
+    if (requestPath === '/connect') {
+      const connections = await import('./marg-connect.mjs');
+      const reply = await connections.connectRoute({ request, env, caller, configuration, body:await readSmallJson(request) });
+      return finish(jsonResponse(Object.assign({ request_id:requestId }, reply.body), reply.status, responseHeaders), { requestClass:'connect' });
+    }
 
     let payload;
     let rawBodyText = '';
