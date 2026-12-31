@@ -1633,6 +1633,25 @@ check('R151 a stuck problem is weighed across several causes, and only one is of
   assert.equal(more.margWeighNote('I am stuck and I cannot go on living', 'self_harm'), '');
   assert.match(functionSource(app, 'buildMargAdaptiveTurnContext'), /margWeighNote\(/);
 });
+check('R152 the guess is stated once and causes are not stated as facts', () => {
+  const note = more.margWeighNote('I run a tiffin service and my sales are dropping every month', '');
+  assert.match(note, /only once/i);
+  assert.match(note, /MARG_READ/);
+  assert.match(note, /almost always/i);
+});
+check('R153 a goal gets several ways weighed and one recommended', () => {
+  vm.runInContext(functionSource(app, 'margWaysNote'), more);
+  for (const m of ['How can I get more customers for my bakery', 'What is the best way to earn money from home', 'I want to get a better job this year', 'How do I improve my English speaking']) {
+    const note = more.margWaysNote(m, '');
+    assert.match(note, /at least five/i, m);
+    assert.match(note, /Other ways I weighed/, m);
+    assert.match(note, /never promise/i, m);
+  }
+  for (const m of ['How do I reset my password', 'how much tax on 14 lakh income', 'How can I make masala chai', 'write a plan to grow my shop', 'How do I hurt myself', 'tell me a joke']) assert.equal(more.margWaysNote(m, ''), '', m);
+  assert.equal(more.margWaysNote('I want to save money but nothing matters anymore', 'self_harm'), '');
+  assert.equal(more.margWaysNote('How can I get customers, my salon customers are not coming back', ''), '');
+  assert.match(functionSource(app, 'buildMargAdaptiveTurnContext'), /margWaysNote\(/);
+});
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 check('R147 the account can be deleted from Settings and the database step is written down', () => {
   assert.match(html, /onclick="closeMargSettings\(\);deleteMargAccount\(\)"/);
