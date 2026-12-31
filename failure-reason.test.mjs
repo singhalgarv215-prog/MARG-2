@@ -1493,7 +1493,7 @@ check('R130 "what should I do today" is answered from the saved goal', async () 
 
 const more = { studentAskedForQuestions: () => false };
 vm.createContext(more);
-vm.runInContext(['margTaxNote', 'margPlaceNote', 'tidyLooseReplyData', 'enforceTurnQuestionBudget'].map((n) => functionSource(app, n)).join('\n'), more);
+vm.runInContext(['margTaxNote', 'margPlaceNote', 'tidyReplyFigures', 'tidyLooseReplyData', 'enforceTurnQuestionBudget'].map((n) => functionSource(app, n)).join('\n'), more);
 check('R131 a joke or riddle keeps its question', () => {
   const joke = 'Why do programmers prefer dark mode?\n\nBecause light attracts bugs.';
   assert.equal(more.enforceTurnQuestionBudget(joke, { questionBudget: 0, submittedAnswerText: 'tell me a joke' }), joke);
@@ -1603,6 +1603,22 @@ check('R146 an account is deleted only after typing DELETE, then this device is 
   const failed = await erase({ rpcOk: false });
   assert.deepEqual(failed.slice(0, -1), ['rpc:delete_my_account:rehearse']);
   assert.match(failed.at(-1), /not deleted.*support@trymarg\.com/);
+});
+check('R148 a figure that contradicts the person’s own lakh amount is corrected', () => {
+  const asked = 'I earn 14 lakh a year salaried. How much income tax do I pay in the old regime?';
+  assert.equal(more.tidyReplyFigures('Gross Salary: Rs 14,000,000 (Rs 14 Lakh)', asked), 'Gross Salary: Rs 14,00,000 (Rs 14 Lakh)');
+  assert.equal(more.tidyReplyFigures('**₹1,40,000** (₹14 lakh)', asked), '**₹14,00,000** (₹14 lakh)');
+  for (const ok of ['Rs 14,00,000 (Rs 14 Lakh)', 'Rs 1,400,000 (Rs 14 lakh)', 'Rs 1,400,000 (Rs 1.4 Lakh)', 'Rs 2,26,200 (about 2.3 lakh)']) assert.equal(more.tidyReplyFigures(ok, asked), ok);
+});
+check('R149 this year’s tax is not labelled with last year', () => {
+  const asked = 'how much tax on 14 lakh income';
+  assert.equal(more.tidyReplyFigures('Assumptions: tax year 2026–27 (FY 2025–26), salaried.', asked), 'Assumptions: tax year 2026–27, salaried.');
+  assert.equal(more.tidyReplyFigures('For FY 2025-26 (AY 2026-27) you pay Rs 2,26,200.', asked), 'For tax year 2026-27 you pay Rs 2,26,200.');
+  const old = 'For FY 2025-26 you pay Rs 1,000.';
+  assert.equal(more.tidyReplyFigures(old, 'what was my income tax for 2025-26 on 14 lakh'), old);
+  assert.equal(more.tidyReplyFigures(old, 'explain this passage'), old);
+  assert.match(functionSource(app, 'tidyLooseReplyData'), /tidyReplyFigures\(/);
+  assert.equal((app.match(/tidyLooseReplyData\(\w+, \w+\)/g) || []).length, 5);
 });
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 check('R147 the account can be deleted from Settings and the database step is written down', () => {
