@@ -1628,5 +1628,14 @@ check('R147 the account can be deleted from Settings and the database step is wr
   assert.match(sql, /revoke all[^;]*from public, anon/i);
 });
 
+check('R150 the phone menu gives past chats the free space', () => {
+  const footer = html.slice(html.indexOf('<div class="app-menu-account">'), html.indexOf('</aside>', html.indexOf('<div class="app-menu-account">')));
+  assert.equal((footer.match(/<button /g) || []).length, 1);
+  assert.match(footer, /openMargSettings\(\)/);
+  const css = fs.readFileSync(new URL('./pilot-ui.css', import.meta.url), 'utf8');
+  assert.match(css, /\.app-menu-items>\.mobile-chat-list\{flex:1 0 150px;max-height:none;/);
+  assert.doesNotMatch(css, /\.mobile-chat-list\{max-height:156px/);
+});
+
 await Promise.all(pending);
 console.log('MARG_STANDALONE_RESULT' + JSON.stringify({ version: 1, status: 'passed', assertionCount: checks }));
