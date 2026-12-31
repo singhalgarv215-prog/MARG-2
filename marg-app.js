@@ -5846,8 +5846,18 @@ function checkReportGuidance(message) {
   return '\n\nTHEY ARE REPORTING A CHECK. In one or two sentences say what this result tells you. Then give the next small thing to try, one step further than the last, as a new [[MARG_READ]] block with its own check and results. Never end with a tick-box list, a menu or "something else".';
 }
 
+// One first idea is often the obvious one. For a stuck problem, weigh several causes before naming one.
+function margWeighNote(message, safety) {
+  var text = String(message || '').replace(/[’]/g, "'");
+  if (safety || text.length < 20 || /\b(?:breathe|chest|pain|fever|bleed|medicine|tablet|dose)\b/i.test(text)) return '';
+  if (/^\s*(?:please\s+)?(?:write|draft|make|create|translate|summari[sz]e)\b/i.test(text) || /\b(?:password|log ?in|sign ?in|download|install|upload)\b/i.test(text)) return '';
+  if (!/\b(?:i|i'm|im|my|we|our)\b/i.test(text)) return '';
+  if (!/\b(?:stuck|struggl\w*|procrastinat\w*|fail(?:ing|ed)|losing|not (?:improving|working|growing|getting)|no (?:customers|sales|progress|response|interviews)|(?:customers|sales|scores?|marks|views)\b[^.?!\n]{0,40}\b(?:not|fall\w*|drop\w*|declin\w*|stopped)|(?:can'?t|cannot|unable to) (?:finish|focus|study|sleep|decide|start|stay|manage|sell|grow)|keep (?:procrastinating|failing|quitting|putting off))\b/i.test(text)) return '';
+  return '\n\nWEIGH BEFORE YOU ANSWER: think through at least five different possible causes from different sides (skill, method, time, money, other people, health, feelings, circumstances) and pick the one that best fits their own words. Give it as your best guess, not a fact, with the check that would test it. Then add one short line starting "I also considered:" with two other causes in a few words each, so they can say if one fits better. Never say you compared them with other people or past cases.';
+}
+
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + margMedicineNote(message) + margCalmNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + margZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + margMedicineNote(message) + margCalmNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + (checkReportGuidance(message) ? '' : margWeighNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '')) + margZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {

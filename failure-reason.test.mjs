@@ -1620,6 +1620,19 @@ check('R149 this year’s tax is not labelled with last year', () => {
   assert.match(functionSource(app, 'tidyLooseReplyData'), /tidyReplyFigures\(/);
   assert.equal((app.match(/tidyLooseReplyData\(\w+, \w+\)/g) || []).length, 5);
 });
+check('R151 a stuck problem is weighed across several causes, and only one is offered as a guess', () => {
+  vm.runInContext(functionSource(app, 'margWeighNote'), more);
+  for (const m of ['My salon customers are not coming back, what do I do', 'I keep procrastinating and cannot finish anything', 'I am stuck in my job search, no interviews for months', 'My scores are not improving even after practice']) {
+    const note = more.margWeighNote(m, '');
+    assert.match(note, /at least five/i, m);
+    assert.match(note, /I also considered/, m);
+    assert.match(note, /guess/i, m);
+    assert.match(note, /never say you compared/i, m);
+  }
+  for (const m of ['how much tax on 14 lakh income', 'tell me a joke', 'write an email saying I cannot attend the meeting', 'I cannot log in to my account', 'My exam is tomorrow and I cannot breathe', 'I have chest pain and cannot sleep']) assert.equal(more.margWeighNote(m, ''), '', m);
+  assert.equal(more.margWeighNote('I am stuck and I cannot go on living', 'self_harm'), '');
+  assert.match(functionSource(app, 'buildMargAdaptiveTurnContext'), /margWeighNote\(/);
+});
 const html = fs.readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 check('R147 the account can be deleted from Settings and the database step is written down', () => {
   assert.match(html, /onclick="closeMargSettings\(\);deleteMargAccount\(\)"/);
