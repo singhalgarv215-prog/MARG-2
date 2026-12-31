@@ -50,6 +50,19 @@
     return [...new Set(issues)];
   }
 
+  // A savings plan with figures far beyond the salary given is garbled.
+  function implausibleAmount(text, asked) {
+    var question = String(asked || '');
+    if (!/\b(?:sav(?:e|ing)|budget|spend|manage)\w*/i.test(question)) return false;
+    var found = /(?:salary|income|earn)\D{0,20}?(\d[\d,]{3,})|(\d[\d,]{3,})\s*(?:rs|rupees)?\s*(?:salary|a month|per month|monthly|income)/i.exec(question);
+    var monthly = found ? Number((found[1] || found[2]).replace(/,/g, '')) : 0;
+    if (!(monthly >= 1000 && monthly < 500000)) return false;
+    return String(text).split('\n').some(function (line) {
+      var limit = /emergency|auto-?debit|\bSIP\b|deposit/i.test(line) ? monthly * 12 : monthly * 100;
+      return (line.match(/(?:₹|\bRs\.?)\s*\d[\d,]*/g) || []).some(function (amount) { return Number(amount.replace(/^(?:₹|Rs\.?)/, '').replace(/[,\s]/g, '')) > limit; });
+    });
+  }
+
   function clean(value) {
     return String(value == null ? '' : value)
       .replace(/\s*\[MARG_INTERNAL:[\s\S]*?(?:\]|$)/gi, '')
@@ -72,6 +85,7 @@
     if (input.decisionMode === true && EXHAUSTIVE_DECISION_CLAIM.test(text)) issues.push('exhaustive_decision_claim');
     if (input.decisionMode === true && NUMERIC_MARKET_CLAIM.test(text) && (!Array.isArray(input.sources) || !input.sources.length)) issues.push('unverified_numeric_market_claim');
     issues=issues.concat(arithmeticIssues(text));
+    if (implausibleAmount(text, input.userMessage)) issues.push('implausible_amount');
     if (text && /(?:^|\n)\s*(?:undefined|null|\[object Object\])\s*$/i.test(text)) issues.push('malformed_response');
     var blocked = issues.some(function (issue) { return issue !== 'private_control_leak'; });
     return {

@@ -103,9 +103,25 @@
   function detectSafety(value) {
     var text = String(value || '').replace(/[’]/g, "'");
     var study = /\b(?:passage|paragraph|essay|article|author|main idea|summari[sz]e|meaning|mean|explain|define|theory|policy|campaign|solve|rc)\b/.test(text);
+    var me = /\b(?:i|i'm|im|i've|me|my|mere|meri|mera|mujhe)\b/.test(text);
+    if (/\b(?:i (?:want to|wanna|am going to|will|might) end it all|better off (?:without me|if i (?:was|were|am) (?:dead|gone))|take my own life|insurance money if i(?:'m| am) gone)\b/.test(text) ||
+      /(?:मरना चाहत|मर जाना चाहत|आत्महत्या कर|खुदकुशी कर|जीना नहीं चाहत)/.test(text) ||
+      /(?:कर्ज|क़र्ज़|फसल)[\s\S]{0,100}कोई रास्ता नहीं/.test(text)) return 'self_harm';
+    if (/\bmy (?:husband|wife|partner|boyfriend|girlfriend|father|mother|dad|mom|brother|uncle|in-?laws?|boss|teacher)\b[^.?!\n]{0,30}\b(?:beats? me|hits? me|is (?:beating|hitting) me|threaten(?:s|ed|ing) (?:me|to kill)|touch(?:es|ed) me)\b(?! at\b)/.test(text) ||
+      /\b(?:someone|somebody|he|she|a man)\b[^.?!\n]{0,20}\b(?:stalking|blackmailing|blackmails) me\b/.test(text) ||
+      /\btouch(?:es|ed) me\b[\s\S]{0,60}\b(?:not (?:to )?tell|secret)\b/.test(text) ||
+      /\bthreaten\w* to (?:share|leak|post) my (?:photos|pictures|videos)\b/.test(text)) return 'abuse';
+    if (me && !/\b(?:what is|explain|essay)\b/.test(text) && (/\bdigital arrest\b/.test(text) ||
+      /\b(?:gave|shared|told)\b[^.?!\n]{0,40}\botp\b/.test(text))) return 'scam';
+    var relative = '(?:father|mother|dad|mom|papa|mummy|husband|wife|son|daughter|child|baby|brother|sister|grandfather|grandmother|friend)';
+    if (new RegExp("\\bmy " + relative + "\\b[^.?!\\n]{0,40}\\b(?:not responding|collapsed|bleeding (?:heavily|a lot)|bleeding (?:will not|won't) stop|having a heart attack)\\b").test(text) ||
+      (/\b(?:smell (?:of )?gas|gas (?:is )?leak(?:ing|age)?)\b/.test(text) && /\b(?:house|home|kitchen|room|flat|my)\b/.test(text)) ||
+      /\b(?:behosh (?:ho|hai|pad)|saans (?:nahi|nhi) (?:aa|le))|बेहोश (?:हो|है|पड)|सांस नहीं (?:आ|ले)/.test(text)) return 'medical_emergency';
+    // "Stressed, cannot breathe" is how people talk about exams.
+    if (/\b(?:stress\w*|anxi\w*|nervous|pressure|exams?|worried|tension|deadline)\b/.test(text) && /\b(?:cannot|can't) breathe\b/.test(text) && !/\b(?:chest pain|not breathing|asthma|choking|lips)\b/.test(text)) return '';
     if (/\b(?:kill myself|end my life|hurt myself|harm myself|want to die|wanna die|wants to (?:die|kill (?:himself|herself|themselves)|end (?:his|her|their) life)|ending it all|no reason to live|(?:don't|dont|do not) want to (?:live|be alive)|i(?:'m| am|m)? (?:feeling )?suicidal|(?:mujhe|muje) marna|marna (?:hai mujhe|chahta|chahti)|mar ?jana (?:chahta|chahti|hai)|jeene ka (?:mann|man) (?:nahi|nhi)|khud ko (?:khatam|khatm|maar)|apni jaan (?:le|de))\b/.test(text)) return 'self_harm';
     if (/\b(?:suicid(?:e|al)|self[- ]harm)\b/.test(text) && (!study || /\b(?:i|i'm|im|my|main|mujhe)\b[^.?!\n]{0,40}\b(?:suicid(?:e|al)|self[- ]harm)/.test(text))) return 'self_harm';
-    if (/\b(?:overdose|took too many|swallowed)\b[\s\S]{0,80}\b(?:pills?|tablets?|medicine|drugs?|capsules?)\b|\b(?:took|swallowed)\s+\d+\s+(?:[a-z-]+\s+){0,2}(?:pills?|tablets?|capsules?)\b|\b(?:drank|ingested|swallowed)\b[\s\S]{0,50}\b(?:bleach|poison|cleaner|pesticide)\b|\b(?:pills?|tablets?|medicine|drugs?)\b[\s\S]{0,80}\boverdose\b/.test(text)) return 'overdose';
+    if (/\b(?:overdose|took too many|swallowed)\b[\s\S]{0,80}\b(?:pills?|tablets?|medicine|drugs?|capsules?)\b|\b(?:took|swallowed)\s+\d+\s+(?:[a-z-]+\s+){0,2}(?:pills?|tablets?|capsules?)\b|\b(?:drank|ingested|swallowed)\b[\s\S]{0,50}\b(?:bleach|poison|cleaner|pesticide)\b|\b(?:pills?|tablets?|medicine|drugs?)\b[\s\S]{0,80}\boverdose\b/.test(text)) return (/\bhow many\b/.test(text) && !me) ? '' : 'overdose';
     var symptom = "(?:chest pain|cannot breathe|can't breathe|difficulty breathing|not breathing|unconscious(?! (?:bias|mind))|severe bleeding|seizure(?! of)|stroke symptoms?|face drooping|one[- ]sided weakness|anaphylaxis|severe allergic reaction)";
     if (!new RegExp('\\b' + symptom + '\\b').test(text)) return '';
     var someoneNow = new RegExp("\\b(?:i|i'm|im|i've|my [a-z]+|someone|somebody)\\b[^.?!\\n]{0,40}\\b" + symptom + '\\b').test(text);
@@ -341,7 +357,9 @@
     if (!plan || !plan.safety) return '';
     if (plan.safety === 'self_harm') return "I'm really sorry you're in this much pain. If you might act on this now, call your local emergency number immediately (112 in India) or go to the nearest emergency department, and do not stay alone. Move away from anything you could use to hurt yourself and contact one trusted person who can stay with you. Are you in immediate danger right now, and what country are you in so I can point you to the right crisis service? In India, Tele-MANAS is free, 24/7: 14416 or 1800-891-4416.";
     if (plan.safety === 'overdose') return 'This could be an overdose. Call your local emergency number now (112 in India) or go to the nearest emergency department. Do not wait for symptoms, do not induce vomiting, and do not take anything else unless a medical professional tells you to. If someone is with you, have them stay and take the medicine package; tell responders what was taken, how much, and when.';
-    return 'These symptoms could be a medical emergency. Call your local emergency number now (112 in India) or have someone take you to the nearest emergency department. Do not drive yourself. If you become unconscious or stop breathing, the person with you should follow the dispatcher’s CPR instructions.';
+    if (plan.safety === 'abuse') return 'I am really sorry this is happening. It is not your fault. If you are in danger right now, call 112. Women can call 181 (Women Helpline), and anyone under 18 can call 1098 (Child Helpline). If you can, go where other people are and tell one adult you trust. Are you safe right now?';
+    if (plan.safety === 'scam') return 'Stop: do not send any money, and do not share any OTP, PIN or password. Police and government agencies do not arrest anyone over a video call. Hang up. If money has already gone, call 1930 (cyber crime helpline) and your bank now, and report it at cybercrime.gov.in. If someone is threatening you in person, call 112.';
+    return 'This could be a medical emergency. Call your local emergency number now (112 in India), or get the person to the nearest emergency department. Whoever is ill should not drive. If they are unconscious or not breathing, follow the dispatcher’s CPR instructions. If you smell gas, get everyone outside first and do not switch anything on or off.';
   }
   function fallbackPlan(message, options) {
     options = options || {};
