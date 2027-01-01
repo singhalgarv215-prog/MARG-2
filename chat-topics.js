@@ -87,6 +87,7 @@ function initialiseTopicChats(rows) {
   conversationHistory=margAllChatMessages.filter(function(item){return item.threadId===margActiveThreadId;});
   if(typeof margApplyThreadScope==='function')margApplyThreadScope(margActiveThreadId);
   renderTopicChatToolbar();
+  if(typeof window!=='undefined'&&window.MargChatMenu)window.MargChatMenu.load().then(renderTopicChatToolbar).catch(function(){});
   if(typeof loadConversationQuestionState==='function')loadConversationQuestionState().catch(function(){});
 }
 
@@ -103,6 +104,8 @@ function renderTopicChatToolbar() {
     var safeId=escapeChatHtml(t.id),safeTitle=escapeChatHtml(t.title);
     return '<div class="sidebar-chat-row'+active+'"><button type="button" class="sidebar-chat-item'+active+'" onclick="openTopicChatFromSidebar(\''+safeId+'\')" aria-current="'+(active?'page':'false')+'"><span class="sidebar-chat-title">'+safeTitle+'</span></button><button type="button" class="sidebar-chat-delete" onclick="event.stopPropagation();requestDeleteTopicChat(\''+safeId+'\')" aria-label="Delete chat: '+safeTitle+'" title="Delete chat"'+(topicChatDeletionInFlight?' disabled':'')+'>×</button></div>';
   }).join('');
+  /* the chat menu (pin, rename, archive and the rest) draws the list when it is loaded */
+  if(typeof window!=='undefined'&&window.MargChatMenu&&window.MargChatMenu.listHtml)html=window.MargChatMenu.listHtml(shownThreads,margActiveThreadId,topicChatDeletionInFlight);
   lists.forEach(function(list){if(list)list.innerHTML=html;});
 }
 
@@ -206,6 +209,7 @@ async function deleteTopicChat(id) {
     margAllChatMessages=filterRowsOutsideTopicChat(margAllChatMessages,id);
     margChatThreads=margChatThreads.filter(function(thread){return thread.id!==id;});
     delete margThreadStates[id];clearTopicChatLocalState(userId,id);
+    if(typeof window!=='undefined'&&window.MargChatMenu)window.MargChatMenu.forget(id);
     if(typeof clearMargThreadContext==='function')clearMargThreadContext(userId,id);
     if(!margChatThreads.length)margChatThreads.push({id:crypto.randomUUID(),title:'New chat'});
     if(wasActive){
@@ -249,7 +253,7 @@ function topicChatIsBlank(thread) {
  * reused, as Claude and ChatGPT do, so repeated taps never stack blank chats. */
 function createQuickTopicChat() {
   if(isLoading||responseRegenerationInFlight||topicChatDeletionInFlight)return false;
-  var blank=margChatThreads.find(function(t){return /^New chat(?: \d+)?$/.test(t.title)&&topicChatIsBlank(t);});
+  var blank=margChatThreads.find(function(t){return !(typeof window!=='undefined'&&window.MargChatMenu&&window.MargChatMenu.isArchived(t.id))&&/^New chat(?: \d+)?$/.test(t.title)&&topicChatIsBlank(t);});
   var id;
   if(blank)id=blank.id;
   else{
@@ -295,7 +299,7 @@ function maybeRenameActiveTopicFromMessage(message) {
   captureActiveTopicChat();renderTopicChatToolbar();return true;
 }
 
-function openTopicChatFromSidebar(id){closeAppMenu();if(typeof closeMargLibrary==='function')closeMargLibrary();switchTab('chat');return switchTopicChat(id);}
+function openTopicChatFromSidebar(id){closeAppMenu();if(typeof closeMargLibrary==='function')closeMargLibrary();switchTab('chat');if(typeof window!=='undefined'&&window.MargChatMenu)window.MargChatMenu.opened(id);var opened=switchTopicChat(id);renderTopicChatToolbar();return opened;}
 
 function openTopicChatCreator(){var panel=document.getElementById('new-chat-panel');if(panel){panel.hidden=false;document.getElementById('new-chat-title').focus();}}
 function closeTopicChatCreator(){var panel=document.getElementById('new-chat-panel');if(panel)panel.hidden=true;}

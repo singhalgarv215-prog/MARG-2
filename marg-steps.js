@@ -34,7 +34,47 @@
   function done(goal, nextStep, nextDate) {
     var history = goal.history.slice(-29);
     if (goal.step) history.push({ step:goal.step, on:day(new Date()) });
-    return Object.assign({}, goal, { history:history, step:clean(nextStep, 240), stepDate:isDay(nextDate) ? nextDate : '' });
+    var next = clean(nextStep, 240), out = Object.assign({}, goal, { history:history, step:next, stepDate:isDay(nextDate) ? nextDate : '' });
+    if (goal.steps && goal.steps.length) {
+      var ticked = false;
+      out.steps = goal.steps.map(function (item) { if (!ticked && !item.d && item.t === goal.step) { ticked = true; return { t:item.t, d:true }; } return item; });
+      if (next && !out.steps.some(function (item) { return item.t === next && !item.d; }) && out.steps.length < MAX_STEPS) out.steps.push({ t:next, d:false });
+      if (!next) out.step = firstOpen(out.steps);
+    }
+    return out;
+  }
+  // The small steps under a goal. Progress counts only what the person ticked.
+  var MAX_STEPS = 30;
+  function firstOpen(steps) { var open = steps.filter(function (item) { return !item.d; })[0]; return open ? open.t : ''; }
+  function listOf(goal) { return goal.steps && goal.steps.length ? goal.steps.slice() : goal.step ? [{ t:goal.step, d:false }] : []; }
+  function addStep(goal, text) {
+    var t = clean(text, 200), steps = listOf(goal);
+    if (!t || steps.length >= MAX_STEPS) return goal;
+    steps.push({ t:t, d:false });
+    return Object.assign({}, goal, { steps:steps, step:goal.step || firstOpen(steps) });
+  }
+  function toggleStep(goal, index) {
+    var steps = listOf(goal);
+    if (!steps[index]) return goal;
+    var item = { t:steps[index].t, d:!steps[index].d }, history = (goal.history || []).slice(-29);
+    steps[index] = item;
+    if (item.d) history.push({ step:item.t, on:day(new Date()) });
+    else for (var i = history.length - 1; i >= 0; i--) if (history[i].step === item.t) { history.splice(i, 1); break; }
+    var next = firstOpen(steps);
+    return Object.assign({}, goal, { steps:steps, history:history, step:next, stepDate:next === goal.step ? goal.stepDate : '' });
+  }
+  function removeStep(goal, index) {
+    var steps = listOf(goal);
+    if (!steps[index]) return goal;
+    steps.splice(index, 1);
+    var next = firstOpen(steps);
+    return Object.assign({}, goal, { steps:steps, step:next, stepDate:next === goal.step ? goal.stepDate : '' });
+  }
+  function progress(goal) {
+    var steps = goal.steps || [];
+    if (!steps.length) return null;
+    var count = steps.filter(function (item) { return item.d; }).length;
+    return { done:count, total:steps.length, pct:Math.round(count / steps.length * 100) };
   }
   // One question a day, only between 9 am and 9 pm, and not after two that went unanswered.
   function dueCheckIn(goals, now, state) {
@@ -44,7 +84,7 @@
     var away = state.lastOpen ? daysBetween(state.lastOpen, today) : 0;
     for (var i = 0; i < goals.length; i++) {
       var goal = goals[i];
-      if (!goal.step || (state.ignored && state.ignored[goal.id] >= 2)) continue;
+      if (goal.paused || !goal.step || (state.ignored && state.ignored[goal.id] >= 2)) continue;
       var left = goal.byDate ? daysBetween(today, goal.byDate) : null;
       if (goal.stepDate && goal.stepDate <= today) return { goal:goal, why:'You planned this for ' + (goal.stepDate === today ? 'today.' : goal.stepDate + '.') };
       if (left !== null && left >= 0 && left <= 3) return { goal:goal, why:'Your date, ' + goal.byDate + ', is close.' };
@@ -79,7 +119,8 @@
 
   // What a new chat says about the road, before anything is typed.
   function homeView(goals) {
-    var goal = goals[0];
+    var goal = goals.filter(function (item) { return !item.paused; })[0];
+    if (!goal && goals.length) return { label:'Your path', title:'Your goals are paused', note:'Resume one when you are ready.', buttons:['See my path'] };
     if (!goal) return { label:'Your path', title:'Where do you want to get to?', note:'Set a destination and Marg keeps your next step in front of you.', buttons:['Set my destination'] };
     var steps = goal.history.length;
     return { label:'You are here', title:goal.step || 'Pick your next step', note:'On the way to: ' + goal.title + (steps ? ' · ' + steps + (steps === 1 ? ' step done' : ' steps done') : ''), buttons:goal.step ? ['I did it', 'I got stuck', 'See my path'] : ['See my path'] };
@@ -130,7 +171,7 @@
     return true;
   }
 
-  var api = { homeView:homeView, pathOf:pathOf, looksLikeGoal:looksLikeGoal, titleFrom:titleFrom, makeGoal:makeGoal, done:done, dueCheckIn:dueCheckIn, calendarLink:calendarLink, icsText:icsText, load:load, save:save, remove:remove, syncing:function () { return synced; }, open:function () {} };
+  var api = { addStep:addStep, toggleStep:toggleStep, removeStep:removeStep, progress:progress, homeView:homeView, pathOf:pathOf, looksLikeGoal:looksLikeGoal, titleFrom:titleFrom, makeGoal:makeGoal, done:done, dueCheckIn:dueCheckIn, calendarLink:calendarLink, icsText:icsText, load:load, save:save, remove:remove, syncing:function () { return synced; }, open:function () {} };
   root.MargSteps = api;
 
   var doc = root.document;
@@ -154,6 +195,8 @@
       + '.marg-goal-card h3{margin:0 0 6px;font-size:16px}.marg-goal-card p{margin:4px 0;font-size:14px;color:#cfcbc2}'
       + '.marg-goal-btn{background:none;border:1px solid #6b5a2a;color:#e8c56a;border-radius:999px;padding:8px 14px;margin:8px 8px 0 0;font:inherit;font-size:13px;cursor:pointer}'
       + '.marg-goal-field{display:block;font-size:13px;color:#9a968e;margin:8px 0}.marg-goal-field input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:10px;border:1px solid #333;background:#161616;color:#eee;font:inherit}'
+      + '.marg-goal-bar{height:8px;border-radius:8px;background:#222;overflow:hidden;margin:8px 0 4px}.marg-goal-bar div{height:100%;background:#4caf7d}'
+      + '.marg-goal-step{display:flex;align-items:center;gap:8px}.marg-goal-step label{display:flex;gap:10px;align-items:center;flex:1;min-width:0;min-height:40px;font-size:14px;cursor:pointer}.marg-goal-step.done span{text-decoration:line-through;opacity:.6}.marg-goal-step .marg-goal-drop{margin:0;border:0;min-width:40px}'
       + '.marg-path{list-style:none;margin:12px 0;padding:0}.marg-path li{position:relative;padding:0 0 16px 28px;font-size:14px}.marg-path small{display:block;color:#9a968e;font-size:12px;margin-top:2px}'
       + '.marg-path li:before{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid #e8c56a;background:#0d0d0d}'
       + '.marg-path li:after{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:#6b5a2a}.marg-path li:last-child{padding-bottom:0}.marg-path li:last-child:after{display:none}'
@@ -208,6 +251,22 @@
     card.appendChild(button('Cancel', show));
     box.appendChild(card);
   }
+  function stepList(card, goal) {
+    (goal.steps || []).forEach(function (item, index) {
+      var row = el('div', 'marg-goal-step' + (item.d ? ' done' : '')), label = el('label'), tick = el('input');
+      tick.type = 'checkbox'; tick.checked = item.d;
+      tick.addEventListener('change', async function () { await save(toggleStep(goal, index)); answered(goal.id); show(); });
+      label.appendChild(tick); label.appendChild(el('span', '', item.t));
+      var drop = button('×', async function () { await save(removeStep(goal, index)); show(); }, 'marg-goal-drop');
+      drop.setAttribute('aria-label', 'Remove step: ' + item.t);
+      row.appendChild(label); row.appendChild(drop); card.appendChild(row);
+    });
+    var add = field('Add a small step', 'text', '');
+    var put = async function () { if (!clean(add.input.value, 200)) return add.input.focus(); await save(addStep(goal, add.input.value)); show(); };
+    add.input.addEventListener('keydown', function (event) { if (event.key === 'Enter') put(); });
+    card.appendChild(add.wrap);
+    card.appendChild(button('Add step', put));
+  }
   async function show() {
     var box = panel();
     if (!owner()) return void box.appendChild(el('p', '', 'Sign in to keep goals.'));
@@ -219,6 +278,15 @@
     goals.forEach(function (goal) {
       var card = el('div', 'marg-goal-card');
       card.appendChild(el('h3', '', goal.title));
+      if (goal.paused) card.appendChild(el('p', 'marg-goal-field', 'Paused. Marg will not ask about it.'));
+      var bar = progress(goal);
+      if (bar) {
+        var track = el('div', 'marg-goal-bar'), fill = el('div');
+        track.setAttribute('role', 'progressbar'); track.setAttribute('aria-valuenow', String(bar.pct)); track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', '100');
+        fill.style.width = bar.pct + '%'; track.appendChild(fill); card.appendChild(track);
+        card.appendChild(el('p', 'marg-goal-field', bar.done + ' of ' + bar.total + ' steps done'));
+      }
+      stepList(card, goal);
       var road = el('ol', 'marg-path');
       pathOf(goal).forEach(function (stop) {
         var item = el('li', 'marg-path-' + stop.kind);
@@ -238,7 +306,8 @@
           doc.body.appendChild(link); link.click(); link.remove();
         }));
       } else card.appendChild(button('Ask Marg for a step', function () { ask('Give me one small next step for my goal: ' + goal.title); }));
-      card.appendChild(button('Change', function () { form(goal, 'edit'); }));
+      card.appendChild(button('Change goal or date', function () { form(goal, 'edit'); }));
+      card.appendChild(button(goal.paused ? 'Resume' : 'Pause', async function () { await save(Object.assign({}, goal, { paused:!goal.paused })); answered(goal.id); show(); }));
       var removing = button('Remove', async function () {
         if (removing.textContent !== 'Tap again to delete') { removing.textContent = 'Tap again to delete'; return; }
         await remove(goal.id); show();
@@ -298,7 +367,7 @@
     drawing = false;
     if (messages.querySelector('.msg-wrap') || doc.getElementById('marg-path-home')) return;
     style();
-    var view = homeView(goals), goal = goals[0];
+    var view = homeView(goals), goal = goals.filter(function (item) { return !item.paused; })[0];
     card = el('div', 'marg-goal-card');
     card.id = 'marg-path-home';
     card.appendChild(el('p', 'marg-path-label', view.label));
