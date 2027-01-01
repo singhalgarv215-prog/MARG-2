@@ -1,0 +1,41 @@
+/* The new design's public pages: About, How it works, Features. */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#12291F;background:#F9F7E8}
+a{color:inherit}
+.top{display:flex;align-items:center;gap:10px 24px;padding:12px 40px;border-bottom:1.5px solid #12291F}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:22px;letter-spacing:.12em}
+.mark{width:54px;height:32px}
+.tagline{flex:1;margin:0;border:1.5px solid #12291F;border-radius:30px;background:#fff;padding:9px 16px;font-size:15px;text-align:center}
+.pages,.account{display:flex;gap:10px}
+.pill{display:inline-flex;align-items:center;min-height:40px;padding:8px 18px;border:1.5px solid #12291F;border-radius:30px;background:#fff;font-size:15px;font-weight:500;text-decoration:none;white-space:nowrap;transition:transform .18s,box-shadow .18s}
+.pill:hover{transform:translate(-2px,-2px);box-shadow:3px 3px 0 #17402C}
+.pill.main{background:#FFE58A}
+.pill[aria-current="page"]{background:#DDEBCF}
+a:focus-visible{outline:3px solid #2F6B4F;outline-offset:2px}
+main{width:100%;max-width:880px;margin:0 auto;padding:44px 60px 60px;overflow-wrap:anywhere}
+h1,h2{font-family:Fraunces,Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:52px}
+h2{font-size:28px;margin:36px 0 12px}
+main p{margin:0 0 14px;font-size:17px;line-height:1.65}
+main .lead{margin:10px 0 24px;font-size:16px;color:#5b7366}
+h1+h2{margin-top:56px}
+footer{margin-top:auto;border-top:1.5px solid #12291F;padding:22px 40px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;font-size:14.5px}
+footer strong{letter-spacing:.12em}
+footer nav{display:flex;gap:16px 20px;flex-wrap:wrap}
+footer a{text-decoration:none}
+footer a:hover{text-decoration:underline}
+@media (max-width:720px){
+  .top{flex-wrap:wrap;padding:12px 16px;justify-content:space-between}
+  .brand{order:1;font-size:18px}
+  .mark{width:44px;height:26px}
+  .account{order:2;gap:8px}
+  .tagline{order:3;flex-basis:100%;font-size:14.5px;padding:8px 14px}
+  .pages{order:4;flex-basis:100%;gap:8px;overflow-x:auto}
+  .pill{min-height:36px;padding:6px 13px;font-size:14px}
+  main{padding:26px 18px 40px}
+  h1{font-size:38px}
+  h2{font-size:24px;margin:30px 0 10px}
+  main p{font-size:16px}
+  footer{padding:22px 18px}
+}
+@media (prefers-reduced-motion:reduce){.pill{transition:none}}
