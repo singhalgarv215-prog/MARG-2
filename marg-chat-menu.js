@@ -169,21 +169,27 @@
     change(id, { title:title }, 'Chat renamed.');
   }
 
-  async function duplicate(id) {
+  function goalsOn() { return !!(root.MargGoalChats && root.MargGoals && root.MargGoals.isEnabled(root)); }
+
+  // goal: copy into this goal's chats. Without one, a copy stays wherever the original is.
+  async function duplicate(id, goal) {
     var source = find(id), userId = signedIn();
     if (!source || !userId || busy()) return;
     captureActiveTopicChat();
+    var scope = goalsOn() ? margGoalScopes[id] || '' : '';
     var thread = { id:root.crypto.randomUUID(), title:copyTitle(source.title) };
     var rows = copyRows(margAllChatMessages, id, thread, userId, encodeTopicChatContent, function () { return root.crypto.randomUUID(); });
     if (!rows.length) return say('There is nothing to copy in this chat yet.');
-    var result = await sbFetch('chats', 'POST', rows);
+    var ok = goal ? await root.MargGoalChats.copyInto(goal, thread, rows)
+      : scope ? await root.MargGoalChats.copyToScope(scope, thread, rows)
+      : !!(await sbFetch('chats', 'POST', rows) || {}).ok;
     if (signedIn() !== userId) return;
-    if (!result || !result.ok) return say('This chat could not be copied. Check your connection and try again.', 'error');
+    if (!ok) return say('This chat could not be copied. Check your connection and try again.', 'error');
     margChatThreads.push(thread);
     margAllChatMessages = margAllChatMessages.concat(rows.map(decodeTopicChatRow));
     persistTopicChatIndex();
     openTopicChatFromSidebar(thread.id);
-    say('Chat copied.');
+    say(goal ? 'Copied into “' + goal.title + '”. The original stays where it was.' : 'Chat copied.');
   }
 
   async function copyLink(id) {
@@ -197,9 +203,14 @@
     try { list = root.MargSteps ? await root.MargSteps.load() : []; } catch (e) {}
     var box = menuBox(anchor), pref = read()[id] || {};
     list.forEach(function (goal) {
+      // With goal memory on, a chat's goal is fixed when it starts, so this makes a copy inside the goal.
+      if (goalsOn()) {
+        if (!goal.dbId || margGoalScopes[id] !== goal.dbId) entry(box, goal.title, '', function () { close(); duplicate(id, goal); });
+        return;
+      }
       entry(box, goal.title, pref.goalId === goal.id ? '✓' : '', function () { close(); change(id, { goalId:goal.id, goalName:goal.title }, 'Moved to “' + goal.title + '”.'); });
     });
-    if (pref.goalId) entry(box, 'Remove from goal', '', function () { close(); change(id, { goalId:'', goalName:'' }, 'Removed from the goal.'); });
+    if (pref.goalId && !goalsOn()) entry(box, 'Remove from goal', '', function () { close(); change(id, { goalId:'', goalName:'' }, 'Removed from the goal.'); });
     if (!list.length) entry(box, signedIn() ? 'No goals yet. Add one' : 'Sign in to keep goals', '', function () { close(); if (root.MargSteps) root.MargSteps.open(); });
     place(box);
   }
@@ -229,7 +240,7 @@
       archive:function () { close(); archive(id); },
       delete:function () { close(); requestDeleteTopicChat(id); }
     };
-    items(pref).forEach(function (item) { entry(box, item.label, item.key, run[item.id]); });
+    items(pref).forEach(function (item) { entry(box, item.id === 'goal' && goalsOn() ? 'Copy to goal' : item.label, item.key, run[item.id]); });
     box._keys = { p:run.pin, u:run.unread, r:run.rename, c:run.link, a:run.archive, backspace:run.delete, delete:run.delete };
     place(box);
   }
@@ -253,7 +264,12 @@
   api.listHtml = function (threads, activeId, blocked) {
     style();
     var prefs = read(), out = arrange(threads, prefs, activeId);
-    var row = function (thread) { return rowHtml(thread, prefs[thread.id] || {}, thread.id === activeId, blocked); };
+    // with goal memory on, the name under a chat is the goal it really belongs to
+    var named = function (thread) {
+      var pref = prefs[thread.id] || {};
+      return goalsOn() ? Object.assign({}, pref, { goalName:root.MargGoalChats.nameFor(thread.id) }) : pref;
+    };
+    var row = function (thread) { return rowHtml(thread, named(thread), thread.id === activeId, blocked); };
     var html = out.shown.map(row).join('');
     if (out.archived.length) html += '<button type="button" class="chat-archive-toggle" data-chat-archived="1">' + (showArchived ? 'Hide archived' : 'Archived (' + out.archived.length + ')') + '</button>'
       + (showArchived ? out.archived.map(row).join('') : '');

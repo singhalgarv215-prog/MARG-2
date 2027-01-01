@@ -49,7 +49,7 @@
     "marg-training.js",
     "question-library.js",
     "slash-tools.js",
-    "marg-chat-menu.js",
+    "marg-chat-menu.js", "marg-goal-chats.js",
     "marg-commands.js",
     "marg-steps.js",
     "marg-india-facts.js",
