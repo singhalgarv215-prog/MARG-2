@@ -205,10 +205,13 @@
       + '#marg-goal-checkin{position:fixed;z-index:65;left:12px;right:12px;bottom:88px;max-width:520px;margin:0 auto;background:#161616}';
     doc.head.appendChild(css);
   }
-  function ask(text) {
+  function goalsOn() { return !!(root.MargGoalChats && root.MargGoals && root.MargGoals.isEnabled(root)); }
+  // A question about a goal belongs in that goal's chat, so it is remembered there.
+  async function ask(text, goal) {
     var input = doc.getElementById('user-input');
     closePanel();
     if (typeof switchTab === 'function') switchTab('chat');
+    if (goal && goalsOn() && !root.MargGoalChats.chatsOf(goal).some(function (thread) { return thread.id === margActiveThreadId; })) await root.MargGoalChats.start(goal);
     if (!input) return;
     input.value = text;
     input.dispatchEvent(new root.Event('input', { bubbles:true }));
@@ -274,6 +277,7 @@
     if (doc.getElementById('marg-goals-panel') !== box) return;
     if (!synced) box.appendChild(el('p', 'marg-goal-field', 'Saved on this device only for now.'));
     box.appendChild(button('+ New goal', function () { form(makeGoal({}), 'edit'); }));
+    if (goalsOn()) { root.MargGoalChats.remember(goals); box.appendChild(el('p', 'marg-goal-field', 'Each goal keeps its own chats and memory.')); }
     if (!goals.length) box.appendChild(el('p', '', 'Where do you want to get to? Say it in chat, or add it here, and your path starts.'));
     goals.forEach(function (goal) {
       var card = el('div', 'marg-goal-card');
@@ -287,6 +291,13 @@
         card.appendChild(el('p', 'marg-goal-field', bar.done + ' of ' + bar.total + ' steps done'));
       }
       stepList(card, goal);
+      if (goalsOn()) {
+        if (root.MargGoalChats.chatsOf(goal).length) card.appendChild(el('p', 'marg-goal-field', 'Chats in this goal'));
+        root.MargGoalChats.chatsOf(goal).slice(0, 5).forEach(function (thread) {
+          card.appendChild(button(thread.title, async function () { closePanel(); if (typeof switchTab === 'function') switchTab('chat'); switchTopicChat(thread.id); }, 'marg-goal-chat'));
+        });
+        card.appendChild(button('New chat in this goal', async function () { if (await root.MargGoalChats.start(goal)) closePanel(); }));
+      }
       var road = el('ol', 'marg-path');
       pathOf(goal).forEach(function (stop) {
         var item = el('li', 'marg-path-' + stop.kind);
@@ -297,7 +308,7 @@
       card.appendChild(road);
       if (goal.step) {
         card.appendChild(button('I did it', function () { form(goal, 'done'); }));
-        card.appendChild(button('I got stuck', function () { answered(goal.id); ask('I got stuck on this step of my goal "' + goal.title + '": ' + goal.step + '. Help me find why.'); }));
+        card.appendChild(button('I got stuck', function () { answered(goal.id); ask('I got stuck on this step of my goal "' + goal.title + '": ' + goal.step + '. Help me find why.', goal); }));
         card.appendChild(button('Add to Google Calendar', function () { root.open(calendarLink(goal), '_blank', 'noopener'); }));
         card.appendChild(button('Other calendar', function () {
           var link = el('a');
@@ -305,12 +316,13 @@
           link.download = 'marg-step.ics';
           doc.body.appendChild(link); link.click(); link.remove();
         }));
-      } else card.appendChild(button('Ask Marg for a step', function () { ask('Give me one small next step for my goal: ' + goal.title); }));
+      } else card.appendChild(button('Ask Marg for a step', function () { ask('Give me one small next step for my goal: ' + goal.title, goal); }));
       card.appendChild(button('Change goal or date', function () { form(goal, 'edit'); }));
       card.appendChild(button(goal.paused ? 'Resume' : 'Pause', async function () { await save(Object.assign({}, goal, { paused:!goal.paused })); answered(goal.id); show(); }));
       var removing = button('Remove', async function () {
         if (removing.textContent !== 'Tap again to delete') { removing.textContent = 'Tap again to delete'; return; }
-        await remove(goal.id); show();
+        if (await remove(goal.id) && root.MargGoalChats) await root.MargGoalChats.drop(goal);
+        show();
       });
       card.appendChild(removing);
       box.appendChild(card);
@@ -350,7 +362,7 @@
     card.appendChild(el('h3', '', due.goal.step));
     card.appendChild(el('p', '', due.why + ' How did it go?'));
     card.appendChild(button('I did it', function () { answered(due.goal.id); form(due.goal, 'done'); }));
-    card.appendChild(button('I got stuck', function () { answered(due.goal.id); ask('I got stuck on this step of my goal "' + due.goal.title + '": ' + due.goal.step + '. Help me find why.'); }));
+    card.appendChild(button('I got stuck', function () { answered(due.goal.id); ask('I got stuck on this step of my goal "' + due.goal.title + '": ' + due.goal.step + '. Help me find why.', due.goal); }));
     card.appendChild(button('Later', function () { card.remove(); }));
     doc.body.appendChild(card);
   }
@@ -376,7 +388,7 @@
     var actions = {
       'Set my destination':function () { form(makeGoal({}), 'edit'); },
       'I did it':function () { form(goal, 'done'); },
-      'I got stuck':function () { answered(goal.id); ask('I got stuck on this step of my goal "' + goal.title + '": ' + goal.step + '. Help me find why.'); },
+      'I got stuck':function () { answered(goal.id); ask('I got stuck on this step of my goal "' + goal.title + '": ' + goal.step + '. Help me find why.', goal); },
       'See my path':show
     };
     view.buttons.forEach(function (name) { card.appendChild(button(name, actions[name])); });

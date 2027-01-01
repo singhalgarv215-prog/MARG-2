@@ -1,6 +1,6 @@
 // Persistent goals: read-only client (P4.2). Nothing here writes to the database.
-// Off by default. It turns on only on the staging environment AND after an explicit local opt-in,
-// so production pages can never reach it. Goal-agnostic: no exam names appear in this file.
+// On for the live site: each goal keeps its own chats and memory. On staging it still needs the local opt-in.
+// Goal-agnostic: no exam names appear in this file.
 (function (root) {
   'use strict';
 
@@ -8,13 +8,20 @@
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var COUNT_KEYS = ['diagnoses', 'tasks', 'attempts', 'evidence'];
 
-  // The flag. Production (no staging config) is always off, whatever is in storage.
+  // The switch. A page with no known environment, or a blocked one, is always off.
   function isEnabled(win) {
     try {
       var w = win || root;
-      if (!w || !w.MARG_ENV || w.MARG_ENV.name !== 'staging') return false;
+      if (!w || !w.MARG_ENV || w.MARG_ENV.blocked) return false;
+      if (w.MARG_ENV.name === 'production') return true;
+      if (w.MARG_ENV.name !== 'staging') return false;
       return !!(w.localStorage && w.localStorage.getItem(FLAG_KEY) === 'on');
     } catch (e) { return false; }
+  }
+  // The older goal screens (read-only preview, adoption, sharing, archive) are not finished for the live site.
+  function panelsEnabled(win) {
+    var w = win || root;
+    return isEnabled(w) && w.MARG_ENV.name === 'staging';
   }
 
   // ---- scope: which data a read may see. 'general' = rows not attached to any goal.
@@ -151,7 +158,7 @@
     return '\n\n' + lines.join('\n') + '\n';
   }
 
-  var api = { MEMORY_KEYS: MEMORY_KEYS, isMemoryKey: isMemoryKey, scopedSuffix: scopedSuffix, requireScope: requireScope, sameScope: sameScope, quoteGoalForPrompt: quoteGoalForPrompt, FLAG_KEY: FLAG_KEY, isEnabled: isEnabled, generalScope: generalScope, goalScope: goalScope, scopeFilter: scopeFilter, cleanGoal: cleanGoal, cleanPreview: cleanPreview, createClient: createClient, panelHtml: panelHtml };
+  var api = { MEMORY_KEYS: MEMORY_KEYS, isMemoryKey: isMemoryKey, scopedSuffix: scopedSuffix, requireScope: requireScope, sameScope: sameScope, quoteGoalForPrompt: quoteGoalForPrompt, FLAG_KEY: FLAG_KEY, isEnabled: isEnabled, panelsEnabled: panelsEnabled, generalScope: generalScope, goalScope: goalScope, scopeFilter: scopeFilter, cleanGoal: cleanGoal, cleanPreview: cleanPreview, createClient: createClient, panelHtml: panelHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.MargGoals = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

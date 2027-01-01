@@ -3047,6 +3047,7 @@ async function margLoadGoalThreads() {
     Object.keys(latestLocal).forEach(function(id) { if (!(id in margGoalScopes)) margGoalScopes[id] = latestLocal[id]; });
     try { localStorage.setItem(margGoalThreadsKey(), JSON.stringify(margGoalScopes)); } catch (e) {}
   }
+  if (window.MargGoalChats) await window.MargGoalChats.sync(); // the goal's words, before its first turn
   if (typeof margActiveThreadId !== 'undefined') margApplyThreadScope(margActiveThreadId);
   return res.state === 'ok';
 }
@@ -3101,6 +3102,7 @@ async function margGoalsNewChat(goalId) {
 var margGoalsClient = null;
 async function renderPersistentGoalsPanel() {
   if (typeof window === 'undefined' || !window.MargGoals || !window.MargGoals.isEnabled(window)) return;
+  if (!window.MargGoals.panelsEnabled(window)) return;
   var host = document.getElementById('goals-content');
   if (!host) return;
   if (!margGoalsClient) margGoalsClient = window.MargGoals.createClient({
@@ -3183,7 +3185,7 @@ function margBuildJourneyForScope(scope, loop, adapterKey) {
 }
 async function margRenderJourneyPicker() {
   var tab = document.getElementById('progress-tab'), host = document.getElementById('journey-log');
-  if (!tab || !host || !margGoalsOn() || !window.MargGoalsHome) return;
+  if (!tab || !host || !margGoalsOn() || !window.MargGoalsHome || !window.MargGoals.panelsEnabled(window)) return;
   var picker = document.getElementById('journey-view-picker');
   if (!picker) { picker = document.createElement('div'); picker.id = 'journey-view-picker'; host.parentNode.insertBefore(picker, host); }
   var goals = await margGoalsListForUi();
@@ -30545,7 +30547,7 @@ function renderMentorHome() {
   if (copy) copy.textContent = recommendation.copy;
   if (cta) cta.textContent = recommendation.cta;
   try { renderHomeJourneyLine(); } catch (error) { console.error('Home journey line failed:', error && error.message || error); }
-  if (margGoalsOn()) margRenderHomeGoals().catch(function(error) { console.error('Home goal cards failed:', error && error.message || error); });
+  if (margGoalsOn() && window.MargGoals.panelsEnabled(window)) margRenderHomeGoals().catch(function(error) { console.error('Home goal cards failed:', error && error.message || error); });
   renderHomePriorityStrip();
 }
 
