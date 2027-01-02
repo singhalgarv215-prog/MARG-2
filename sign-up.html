@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create account · MARG</title>
+<meta name="description" content="Create a MARG account.">
+<link rel="icon" href="/logo-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,800&amp;family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="/marg-pages.css?v=20270102-auth1">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><svg class="mark" viewBox="0 0 1000 573" aria-hidden="true"><path d="M108 383 C150 240 300 230 362 316" fill="none" stroke="#2F6B4F" stroke-width="14" opacity=".4" stroke-linecap="round"/><path d="M108 383 C200 330 300 316 362 316 C460 322 540 250 618 172 C670 110 710 72 765 80 C810 85 845 110 875 140" fill="none" stroke="#2F6B4F" stroke-width="44" stroke-linecap="round"/><circle cx="875" cy="140" r="38" fill="#7CC795"/></svg><span>MARG</span></a>
+<p class="tagline">Let MARG find your way.</p>
+<nav class="pages" aria-label="Pages"><a class="pill" href="/how-it-works">How it works</a><a class="pill" href="/features">Features</a><a class="pill" href="/about">About</a></nav>
+<div class="account"><a class="pill" href="/sign-in">Sign in</a><a class="pill main" href="/sign-up">Get started</a></div>
+</header>
+<main>
+<div class="card">
+<h1>Create account</h1>
+<p class="lead">Start with your name and email.</p>
+<button type="button" class="pill wide" id="auth-google">Continue with Google</button>
+<p class="or">or use your email</p>
+<form id="auth-form" data-page="signup" novalidate>
+<label for="auth-name">Name</label>
+<input id="auth-name" type="text" autocomplete="name" required maxlength="80">
+<label for="auth-email">Email</label>
+<input id="auth-email" type="email" autocomplete="email" required >
+<label for="auth-password">Password (8 characters or more)</label>
+<input id="auth-password" type="password" autocomplete="new-password" required minlength="8">
+<p class="small">MARG is for people aged 18 or older. By creating an account you agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy Policy</a>.</p>
+<button class="pill go" id="auth-submit" type="submit">Create account</button>
+</form>
+<div id="auth-verify" hidden>
+<h2>Check your email</h2>
+<p>We sent a link to <strong id="auth-verify-email"></strong>. Open it to finish creating your account. If you already have an account with this email, sign in instead.</p>
+<button class="pill" id="auth-resend" type="button">Send it again</button>
+</div>
+<p class="alt"><a href="/sign-in">Already have an account? Sign in</a></p>
+<p class="status" id="auth-status" role="status"></p>
+</div>
+</main>
+<footer><strong>MARG</strong><nav aria-label="Footer"><a href="/how-it-works">How it works</a><a href="/features">Features</a><a href="/about">About</a><a href="/help">Help</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="mailto:hello@trymarg.com">hello@trymarg.com</a></nav></footer>
+<script src="/marg-env.js?v=20261107-env2"></script>
+<script src="/marg-auth.js?v=20270102-auth1"></script>
+</body>
+</html>

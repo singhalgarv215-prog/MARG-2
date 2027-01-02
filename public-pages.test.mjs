@@ -34,7 +34,7 @@ check('P3 each page has one heading, the top line, and fits a phone', () => {
   assert.match(read('marg-pages.css'), /@media \(max-width: ?720px\)/);
 });
 check('P4 every link leads somewhere that exists', () => {
-  const known = new Set(['/', '/about', '/how-it-works', '/features', '/privacy', '/terms', 'mailto:hello@trymarg.com']);
+  const known = new Set(['/', '/about', '/how-it-works', '/features', '/privacy', '/terms', '/help', '/sign-in', '/sign-up', 'mailto:hello@trymarg.com']);
   for (const slug of Object.keys(pages)) {
     const links = [...read(slug + '.html').matchAll(/<a\b[^>]*\shref="([^"]+)"/g)].map((m) => m[1]);
     assert.ok(links.length >= 6, slug);
