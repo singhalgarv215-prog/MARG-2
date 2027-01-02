@@ -177,7 +177,7 @@
       '<p style="' + NOTE + '">Archived goals keep all their history and are not shown on Home or recommended. You can restore one at any time. Permanent deletion is a separate step, below an archived goal.</p>';
     if (!goals.length) return h + '<p style="' + NOTE + '">No archived goals.</p></section>';
     goals.forEach(function (g) {
-      h += '<div class="goal-archive-row" style="border-top:1px solid var(--border,#444);padding:10px 0"><div style="font-size:16px"><strong>' + esc(g.title) + '</strong></div>' +
+      h += '<div class="goal-archive-row" style="border-top:1px solid var(--border,#D9D8C4);padding:10px 0"><div style="font-size:16px"><strong>' + esc(g.title) + '</strong></div>' +
         '<div style="' + NOTE + '">Archived ' + esc(shortDate(g.archivedAt) || 'earlier') + '</div>' +
         '<button type="button" style="' + BTN + '" onclick="margLifeRestore(\'' + esc(g.id) + '\')">Restore</button>' +
         '<button type="button" style="' + BTN + '" onclick="margLifeOpenDelete(\'' + esc(g.id) + '\')">Delete permanently\u2026</button>';
@@ -196,7 +196,7 @@
   }
 
   function deleteScreenHtml(goal, previewResult) {
-    var h = '<div class="goal-delete" role="group" aria-label="Delete ' + esc(goal.title) + ' permanently" style="border:1px solid var(--border,#444);border-radius:12px;padding:14px;margin:10px 0">' +
+    var h = '<div class="goal-delete" role="group" aria-label="Delete ' + esc(goal.title) + ' permanently" style="border:1px solid var(--border,#D9D8C4);border-radius:12px;padding:14px;margin:10px 0">' +
       '<div style="font-size:16px"><strong>Delete \u201c' + esc(goal.title) + '\u201d permanently</strong></div>';
     if (!previewResult || previewResult.state !== 'ok') {
       return h + '<p style="' + NOTE + '">' + (previewResult ? 'Could not check what would be deleted right now. Nothing has changed.' : 'Checking what would be deleted\u2026') + '</p></div>';
@@ -219,7 +219,7 @@
     if (!sources.length) return h + '<p style="' + NOTE + '">You have no other active goal to bring progress from.</p></section>';
     sources.forEach(function (s) { h += '<button type="button" style="' + BTN + '" onclick="margLifeBringInPreview(\'' + esc(s.id) + '\')">Preview progress from ' + esc(s.title) + '</button>'; });
     if (draft) {
-      h += '<div class="goal-bring-in-draft" style="border:1px solid var(--border,#444);border-radius:12px;padding:14px;margin:10px 0"><div style="' + NOTE + '">This is exactly what will be added to this conversation:</div>' +
+      h += '<div class="goal-bring-in-draft" style="border:1px solid var(--border,#D9D8C4);border-radius:12px;padding:14px;margin:10px 0"><div style="' + NOTE + '">This is exactly what will be added to this conversation:</div>' +
         '<div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.5;margin:0 0 10px">' + esc(draft.text) + '</div>' +
         '<button type="button" style="' + BTN + '" onclick="margLifeBringInConfirm()">Add to this conversation</button>' +
         '<button type="button" style="' + BTN + '" onclick="margLifeBringInCancel()">Cancel</button></div>';

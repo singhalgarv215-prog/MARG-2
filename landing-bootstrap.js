@@ -12,7 +12,7 @@
   var MARG_IS_STAGING = typeof window !== 'undefined' && !!window.MARG_ENV && window.MARG_ENV.name === 'staging';
   var SUPABASE_URL = MARG_IS_STAGING ? window.MARG_ENV.supabaseUrl : 'https://kduqtrumhveteyjkyltf.supabase.co';
   var SUPABASE_ANON_KEY = MARG_IS_STAGING ? window.MARG_ENV.anonKey : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYXNlIiwicmVmIjoia2R1cXRydW1odmV0ZXlqa3lsdGYiLCJyb2xlIjoiYW5vbiIsImlhdCI6MTc3OTE2NzQzMywiZXhwIjoyMDk0NzQzNDMzfQ.iUmZLf_GaeTyv2xD0VYY7sYEiTgavQVbITmc-KC6ZPo';
-  var APP_BUNDLE_URL = '/marg-app.js?v=20270101-goals1';
+  var APP_BUNDLE_URL = '/marg-app.js?v=20270101-design1';
   var INTELLIGENCE_URL = '/marg-intelligence.js?v=20261231-safety2';
   var THREAD_CONTEXT_URL = '/marg-thread-context.js?v=20261129-context1';
   var MODEL_ROUTER_URL = '/marg-model-router.js?v=20261201-routing1';
@@ -250,7 +250,7 @@
     var status = document.getElementById('homepage-chat-status');
     if (!status) return;
     status.textContent = message || '';
-    status.style.color = type === 'error' ? '#E58A8A' : type === 'success' ? '#70C295' : '#D9B95B';
+    status.style.color = type === 'error' ? '#A4382F' : type === 'success' ? '#2F6B4F' : '#2F6B4F';
   }
 
   function resizeHomepageChatInput(input) {
@@ -349,7 +349,7 @@
     var index = 0;
     homepagePlaceholderTimer = window.setInterval(function() {
       var input = document.getElementById('homepage-chat-input');
-      if (!input || document.activeElement === input || normalizeIntentText(input.value)) return;
+      if (!input || input.hasAttribute('data-fixed-placeholder') || document.activeElement === input || normalizeIntentText(input.value)) return;
       index = (index + 1) % HOMEPAGE_CHAT_PLACEHOLDERS.length;
       input.placeholder = HOMEPAGE_CHAT_PLACEHOLDERS[index];
     }, 2800);
@@ -763,12 +763,12 @@
       notice = document.createElement('div');
       notice.id = 'marg-load-notice';
       notice.setAttribute('role', 'status');
-      notice.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px;max-width:300px;padding:0 16px;text-align:center;font:400 14px/1.5 DM Sans,sans-serif;color:#d8d4cc;';
+      notice.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:12px;max-width:300px;padding:0 16px;text-align:center;font:400 14px/1.5 Inter,system-ui,sans-serif;color:#12291F;';
       var text = document.createElement('div');
       var retry = document.createElement('button');
       retry.type = 'button';
       retry.textContent = 'Retry';
-      retry.style.cssText = 'min-height:44px;padding:10px 24px;border:1px solid rgba(201,168,76,.45);border-radius:10px;background:rgba(201,168,76,.1);color:#E8C96A;font:600 14px DM Sans,sans-serif;cursor:pointer;';
+      retry.style.cssText = 'min-height:44px;padding:10px 24px;border:1px solid rgba(47,107,79,0.45);border-radius:10px;background:rgba(47,107,79,0.1);color:#2F6B4F;font:600 14px Inter,system-ui,sans-serif;cursor:pointer;';
       retry.addEventListener('click', function() { window.location.reload(); });
       notice.appendChild(text);
       notice.appendChild(retry);
@@ -857,8 +857,8 @@
     var intent = readIntent();
     var destination = readDestination();
     if (intent && intent.handoffType === 'homepage_chat') restoreHomepageChatDraft(intent);
-    else if (destination) renderDestinationPreview(destination);
-    else if (intent && intent.problemKey && PATTERNS[intent.problemKey]) selectProblem(intent.problemKey, { restoring:true });
+    else if (destination && document.getElementById('homepage-entry')) renderDestinationPreview(destination);
+    else if (document.getElementById('homepage-diagnostic-entry') && intent && intent.problemKey && PATTERNS[intent.problemKey]) selectProblem(intent.problemKey, { restoring:true });
     startHomepagePlaceholderRotation();
     window.__MARG_LANDING_VISIBLE_TRACKED__ = true;
     sendAcquisitionEvent('homepage_chat_visible', { campaign_match:campaignKey || null });

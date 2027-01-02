@@ -1,0 +1,5 @@
+/* The new design's shapes on top of the app: ink outlines, pill buttons, serif titles. */
+h1,h2,.home-greeting,.destination-title,.app-menu-title{font-family:Fraunces,Georgia,serif;font-style:italic;font-weight:800;letter-spacing:-.01em}
+#desktop-nav{border-right:1.5px solid #12291F}
+.desktop-nav-logo{background:transparent}
+.sidebar-new-chat,#send-btn{border:1.5px solid #12291F!important;box-shadow:3px 3px 0 #17402C}

@@ -39,3 +39,6 @@ footer a:hover{text-decoration:underline}
   footer{padding:22px 18px}
 }
 @media (prefers-reduced-motion:reduce){.pill{transition:none}}
+main h3{font-size:18px;margin:24px 0 8px}
+main li{font-size:17px;line-height:1.65;margin-bottom:6px}
+main .card,main .box{background:#fff;border:1.5px solid #12291F;border-radius:18px;padding:16px 18px}
