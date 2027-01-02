@@ -97,10 +97,10 @@
     if (doc.getElementById('marg-extras-style')) return;
     var css = doc.createElement('style');
     css.id = 'marg-extras-style';
-    css.textContent = '#marg-extras{position:fixed;inset:0;z-index:1150;background:#0d0d0d;color:#eee;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px;box-sizing:border-box;line-height:1.55;overflow-wrap:anywhere}'
-      + '#marg-extras a{color:#e2c275}#marg-extras button{min-height:40px;border:1px solid #444;border-radius:999px;background:none;color:#eee;padding:6px 16px;font:inherit;cursor:pointer}'
-      + '#marg-extras section{border-top:1px solid #262626;padding:8px 0 14px}.marg-extra-result{white-space:pre-wrap;margin:10px 0}'
-      + '#marg-extras-ready{position:fixed;right:16px;bottom:90px;z-index:1100;min-height:44px;border:1px solid #e2c275;border-radius:999px;background:#161616;color:#eee;padding:8px 18px;font:inherit;cursor:pointer}';
+    css.textContent = '#marg-extras{position:fixed;inset:0;z-index:1150;background:#FFFFFF;color:#12291F;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px;box-sizing:border-box;line-height:1.55;overflow-wrap:anywhere}'
+      + '#marg-extras a{color:#2F6B4F}#marg-extras button{min-height:40px;border:1px solid #D9D8C4;border-radius:999px;background:none;color:#12291F;padding:6px 16px;font:inherit;cursor:pointer}'
+      + '#marg-extras section{border-top:1px solid #D9D8C4;padding:8px 0 14px}.marg-extra-result{white-space:pre-wrap;margin:10px 0}'
+      + '#marg-extras-ready{position:fixed;right:16px;bottom:90px;z-index:1100;min-height:44px;border:1px solid #2F6B4F;border-radius:999px;background:#FFFFFF;color:#12291F;padding:8px 18px;font:inherit;cursor:pointer}';
     doc.head.appendChild(css);
   }
 

@@ -126,7 +126,7 @@
       var isFocus = !!(focus && focus.chosen && focus.goalId === g.id), info = activity && activity[g.id];
       var last = activity ? (info && info.lastAt ? 'Last saved activity: ' + esc(shortDate(info.lastAt) || 'earlier') : 'No saved activity yet.') : '';
       var next = activity ? (info && info.next ? 'Next step: ' + esc(info.next.title) : 'No next step saved yet. Start a conversation in this goal.') : '';
-      h += '<article class="home-goal-card" style="border:1px solid var(--border,#444);border-radius:12px;padding:14px;margin:0 0 12px" aria-label="' + esc(g.title) + '">' +
+      h += '<article class="home-goal-card" style="border:1px solid var(--border,#D9D8C4);border-radius:12px;padding:14px;margin:0 0 12px" aria-label="' + esc(g.title) + '">' +
         '<h3 style="margin:0 0 4px;font-size:17px">' + esc(g.title) + '</h3>' +
         '<div class="home-goal-note" style="' + NOTE + '">' + esc(g.status) + (isFocus ? ' \u00b7 <strong>Daily Loop focus</strong>' : '') + '</div>' +
         (last ? '<div class="home-goal-note" style="' + NOTE + '">' + last + '</div>' : '') + (next ? '<div class="home-goal-note" style="' + NOTE + '">' + next + '</div>' : '') +

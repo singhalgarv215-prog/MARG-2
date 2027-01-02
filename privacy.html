@@ -4,24 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Privacy Policy — Marg</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'DM Sans', sans-serif; background: #0D0D0D; color: #F0EDE6; min-height: 100vh; }
-  .nav { padding: 16px 40px; border-bottom: 1px solid rgba(255,255,255,0.07); background: #161616; display: flex; align-items: center; justify-content: space-between; }
-  .nav-logo { font-family: 'Playfair Display', serif; font-size: 20px; color: #E8C96A; text-decoration: none; }
-  .nav-back { font-size: 13px; color: #888880; text-decoration: none; }
-  .nav-back:hover { color: #F0EDE6; }
-  .container { max-width: 720px; margin: 0 auto; padding: 60px 40px; }
-  h1 { font-family: 'Playfair Display', serif; font-size: 32px; font-weight: 500; color: #F0EDE6; margin-bottom: 8px; }
-  .date { font-size: 12px; color: #555550; margin-bottom: 40px; }
-  h2 { font-size: 16px; font-weight: 500; color: #F0EDE6; margin: 32px 0 10px; }
-  p { font-size: 14px; color: #888880; line-height: 1.8; margin-bottom: 12px; }
-  a { color: #E8C96A; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .footer { padding: 24px 40px; border-top: 1px solid rgba(255,255,255,0.07); text-align: center; font-size: 12px; color: #555550; margin-top: 60px; }
-  @media(max-width:600px) { .nav { padding: 14px 20px; } .container { padding: 40px 20px; } }
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,800&amp;family=Inter:wght@400;500;600;700;800&amp;display=swap">
+<link rel="stylesheet" href="/marg-pages.css?v=20270101-design1">
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-VZ0N5RH912"></script>
 <script>
@@ -32,12 +16,13 @@
 </script>
 </head>
 <body>
-<nav class="nav">
-  <a href="https://trymarg.com" class="nav-logo-link">
-    <img src="/Logo-full.png" alt="Marg" style="height:28px;object-fit:contain;">
-  </a>
-  <a href="https://trymarg.com" class="nav-back">← Back to Marg</a>
-</nav>
+<header class="top">
+<a class="brand" href="/"><svg class="mark" viewBox="0 0 1000 573" aria-hidden="true"><path d="M108 383 C150 240 300 230 362 316" fill="none" stroke="#2F6B4F" stroke-width="14" opacity=".4" stroke-linecap="round"/><path d="M108 383 C200 330 300 316 362 316 C460 322 540 250 618 172 C670 110 710 72 765 80 C810 85 845 110 875 140" fill="none" stroke="#2F6B4F" stroke-width="44" stroke-linecap="round"/><circle cx="875" cy="140" r="38" fill="#7CC795"/></svg><span>MARG</span></a>
+<p class="tagline">Let MARG find your way.</p>
+<nav class="pages" aria-label="Pages"><a class="pill" href="/how-it-works">How it works</a><a class="pill" href="/features">Features</a><a class="pill" href="/about">About</a></nav>
+<div class="account"><a class="pill" href="/">Sign in</a><a class="pill main" href="/">Get started</a></div>
+</header>
+<main>
 <div class="container">
   <h1>Privacy Policy</h1>
   <div class="date">Last updated: November 2026 (age limit, background tasks and video search corrected December 2026)</div>
@@ -70,9 +55,7 @@
   <h2>Contact</h2>
   <p>For any privacy related questions, contact us at <a href="mailto:support@trymarg.com">support@trymarg.com</a></p>
 </div>
-<div class="footer">
-  <img src="/Logo-full.png" alt="Marg" style="height:20px;object-fit:contain;margin-bottom:8px;display:block;margin-left:auto;margin-right:auto;">
-  © 2026 Marg · <a href="https://trymarg.com">trymarg.com</a>
-</div>
+</main>
+<footer><strong>MARG</strong><nav aria-label="Footer"><a href="/how-it-works">How it works</a><a href="/features">Features</a><a href="/about">About</a><a href="/privacy" aria-current="page">Privacy</a><a href="/terms">Terms</a><a href="mailto:hello@trymarg.com">hello@trymarg.com</a></nav></footer>
 </body>
 </html>

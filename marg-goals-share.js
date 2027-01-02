@@ -99,7 +99,7 @@
     if (!consents) h += '<p class="goal-sharing-note" style="' + NOTE + '">Could not load your sharing choices right now. Nothing is shared until they load, and nothing has changed.</p>';
     h += '<p class="goal-sharing-note" style="' + NOTE + '">Your study hours per day: <strong>' + (hours ? esc(hours) : 'not set') + '</strong></p>';
     goals.forEach(function (g) {
-      h += '<div class="goal-sharing-row" style="border-top:1px solid var(--border,#444);padding:10px 0"><div style="font-size:16px"><strong>' + esc(g.title) + '</strong></div>';
+      h += '<div class="goal-sharing-row" style="border-top:1px solid var(--border,#D9D8C4);padding:10px 0"><div style="font-size:16px"><strong>' + esc(g.title) + '</strong></div>';
       if (g.origin === 'adopted_workspace') {
         h += '<div class="goal-sharing-note" style="' + NOTE + '">Already included: this goal was made from your existing workspace, so it already reads your profile.</div></div>';
         return;

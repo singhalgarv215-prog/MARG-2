@@ -17,6 +17,10 @@
     { "src": "/landing/?", "dest": "/marg-community-landing.html" },
     { "src": "/privacy", "dest": "/privacy.html" },
     {
+      "src": "/terms",
+      "dest": "/terms.html"
+    },
+    {
       "src": "/about",
       "dest": "/about.html"
     },

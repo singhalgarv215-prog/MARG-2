@@ -190,19 +190,19 @@
     if (doc.getElementById('marg-goals-style')) return;
     var css = el('style');
     css.id = 'marg-goals-style';
-    css.textContent = '#marg-goals-panel{position:fixed;inset:0;z-index:1100;background:#0d0d0d;color:#eee;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px;box-sizing:border-box}'
-      + '.marg-goal-card{border:1px solid #333;border-radius:14px;padding:14px;margin:12px 0;overflow-wrap:anywhere}'
-      + '.marg-goal-card h3{margin:0 0 6px;font-size:16px}.marg-goal-card p{margin:4px 0;font-size:14px;color:#cfcbc2}'
-      + '.marg-goal-btn{background:none;border:1px solid #6b5a2a;color:#e8c56a;border-radius:999px;padding:8px 14px;margin:8px 8px 0 0;font:inherit;font-size:13px;cursor:pointer}'
-      + '.marg-goal-field{display:block;font-size:13px;color:#9a968e;margin:8px 0}.marg-goal-field input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:10px;border:1px solid #333;background:#161616;color:#eee;font:inherit}'
-      + '.marg-goal-bar{height:8px;border-radius:8px;background:#222;overflow:hidden;margin:8px 0 4px}.marg-goal-bar div{height:100%;background:#4caf7d}'
+    css.textContent = '#marg-goals-panel{position:fixed;inset:0;z-index:1100;background:#FFFFFF;color:#12291F;overflow-y:auto;padding:16px max(16px,calc((100% - 640px)/2)) 40px;box-sizing:border-box}'
+      + '.marg-goal-card{border:1px solid #D9D8C4;border-radius:14px;padding:14px;margin:12px 0;overflow-wrap:anywhere}'
+      + '.marg-goal-card h3{margin:0 0 6px;font-size:16px}.marg-goal-card p{margin:4px 0;font-size:14px;color:#12291F}'
+      + '.marg-goal-btn{background:none;border:1px solid #2F6B4F;color:#2F6B4F;border-radius:999px;padding:8px 14px;margin:8px 8px 0 0;font:inherit;font-size:13px;cursor:pointer}'
+      + '.marg-goal-field{display:block;font-size:13px;color:#4c6357;margin:8px 0}.marg-goal-field input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border-radius:10px;border:1px solid #D9D8C4;background:#FFFFFF;color:#12291F;font:inherit}'
+      + '.marg-goal-bar{height:8px;border-radius:8px;background:#F1EFDC;overflow:hidden;margin:8px 0 4px}.marg-goal-bar div{height:100%;background:#2F6B4F}'
       + '.marg-goal-step{display:flex;align-items:center;gap:8px}.marg-goal-step label{display:flex;gap:10px;align-items:center;flex:1;min-width:0;min-height:40px;font-size:14px;cursor:pointer}.marg-goal-step.done span{text-decoration:line-through;opacity:.6}.marg-goal-step .marg-goal-drop{margin:0;border:0;min-width:40px}'
-      + '.marg-path{list-style:none;margin:12px 0;padding:0}.marg-path li{position:relative;padding:0 0 16px 28px;font-size:14px}.marg-path small{display:block;color:#9a968e;font-size:12px;margin-top:2px}'
-      + '.marg-path li:before{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid #e8c56a;background:#0d0d0d}'
-      + '.marg-path li:after{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:#6b5a2a}.marg-path li:last-child{padding-bottom:0}.marg-path li:last-child:after{display:none}'
-      + '.marg-path-done:before{background:#e8c56a!important}.marg-path-done .marg-path-text{color:#9a968e}.marg-path-here .marg-path-text{font-weight:600}.marg-path-here:before{box-shadow:0 0 0 4px rgba(232,197,106,.25)}.marg-path-here small{color:#e8c56a}.marg-path-goal:before{border-radius:2px!important;transform:rotate(45deg)}'
-      + '#marg-path-home{width:100%;box-sizing:border-box}#marg-path-home .marg-path-label{color:#e8c56a;font-size:12px;margin:0 0 4px}'
-      + '#marg-goal-checkin{position:fixed;z-index:65;left:12px;right:12px;bottom:88px;max-width:520px;margin:0 auto;background:#161616}';
+      + '.marg-path{list-style:none;margin:12px 0;padding:0}.marg-path li{position:relative;padding:0 0 16px 28px;font-size:14px}.marg-path small{display:block;color:#4c6357;font-size:12px;margin-top:2px}'
+      + '.marg-path li:before{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:50%;border:2px solid #2F6B4F;background:#FFFFFF}'
+      + '.marg-path li:after{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:#FFE58A}.marg-path li:last-child{padding-bottom:0}.marg-path li:last-child:after{display:none}'
+      + '.marg-path-done:before{background:#FFE58A!important}.marg-path-done .marg-path-text{color:#4c6357}.marg-path-here .marg-path-text{font-weight:600}.marg-path-here:before{box-shadow:0 0 0 4px rgba(47,107,79,0.25)}.marg-path-here small{color:#2F6B4F}.marg-path-goal:before{border-radius:2px!important;transform:rotate(45deg)}'
+      + '#marg-path-home{width:100%;box-sizing:border-box}#marg-path-home .marg-path-label{color:#2F6B4F;font-size:12px;margin:0 0 4px}'
+      + '#marg-goal-checkin{position:fixed;z-index:65;left:12px;right:12px;bottom:88px;max-width:520px;margin:0 auto;background:#FFFFFF}';
     doc.head.appendChild(css);
   }
   function goalsOn() { return !!(root.MargGoalChats && root.MargGoals && root.MargGoals.isEnabled(root)); }

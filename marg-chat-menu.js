@@ -118,12 +118,12 @@
     var css = el('style');
     css.id = 'marg-chat-menu-style';
     css.textContent = '.sidebar-chat-more{background:none;border:0;color:inherit;font:inherit;min-width:36px;min-height:36px;border-radius:8px;cursor:pointer;flex:none}'
-      + '.sidebar-chat-more:hover{background:rgba(255,255,255,.08)}.chat-mark{font-size:11px;margin-right:5px;flex:none}.chat-unread{color:#4caf7d}'
+      + '.sidebar-chat-more:hover{background:rgba(18,41,31,0.08)}.chat-mark{font-size:11px;margin-right:5px;flex:none}.chat-unread{color:#2F6B4F}'
       + '.sidebar-chat-goal{display:block;font-size:11px;opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
       + '.chat-archive-toggle{background:none;border:0;color:inherit;opacity:.65;font:inherit;font-size:12px;padding:8px;cursor:pointer;text-align:left;width:100%}'
-      + '#marg-chat-menu{position:fixed;z-index:1300;width:232px;max-height:70vh;overflow-y:auto;background:#161616;color:#eee;border:1px solid #333;border-radius:14px;padding:6px;box-shadow:0 12px 34px rgba(0,0,0,.45);box-sizing:border-box}'
+      + '#marg-chat-menu{position:fixed;z-index:1300;width:232px;max-height:70vh;overflow-y:auto;background:#FFFFFF;color:#12291F;border:1px solid #D9D8C4;border-radius:14px;padding:6px;box-shadow:0 12px 34px rgba(18,41,31,0.16);box-sizing:border-box}'
       + '#marg-chat-menu button{display:flex;justify-content:space-between;gap:10px;width:100%;min-height:40px;align-items:center;background:none;border:0;border-radius:9px;color:inherit;font:inherit;font-size:14px;padding:6px 10px;cursor:pointer;text-align:left}'
-      + '#marg-chat-menu button:hover,#marg-chat-menu button:focus-visible{background:#262626}#marg-chat-menu kbd{opacity:.5;font:12px inherit}'
+      + '#marg-chat-menu button:hover,#marg-chat-menu button:focus-visible{background:#F1EFDC}#marg-chat-menu kbd{opacity:.5;font:12px inherit}'
       + '@media(max-width:600px){#marg-chat-menu{left:8px!important;right:8px;top:auto!important;bottom:calc(8px + env(safe-area-inset-bottom));width:auto}#marg-chat-menu kbd{display:none}}';
     doc.head.appendChild(css);
   }
