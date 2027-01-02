@@ -5834,7 +5834,8 @@ function tidyLooseReplyData(reply, message) {
 function isDistressMessage(message) {
   var text = String(message || '').replace(/[’]/g, "'");
   if (/\b(?:passage|paragraph|essay|article|author|summari[sz]e|meaning|translate|story)\b/i.test(text)) return false;
-  return /\b(?:feel(?:ing)? like giving up|(?:i'?m|i am) giving up|giving up on (?:everything|life|myself)|(?:can'?t|cannot) take (?:this|it) any ?more|no point (?:in )?(?:living|anymore)|sab (?:kuch )?khatam|ab (?:aur )?nahi (?:hota|saha jata))\b/i.test(text);
+  return /\b(?:feel(?:ing)? like giving up|(?:i'?m|i am) giving up|giving up on (?:everything|life|myself)|(?:can'?t|cannot) take (?:this|it) any ?more|no point (?:in )?(?:living|anymore)|sab (?:kuch )?khatam|ab (?:aur )?nahi (?:hota|saha jata))\b/i.test(text)
+    || /\b(?:nothing (?:feels?|seems?) worth (?:it|anything|living)|nothing (?:really )?matters (?:any ?more|to me|now)|(?:don'?t|do not|never) want to wake up(?: (?:tomorrow|again|any ?more)|(?=\s*(?:[.!]|$)))|life (?:is|feels) (?:so )?(?:pointless|meaningless|not worth)|(?:feel(?:ing)?|i am|i'?m) (?:so |completely |totally )?(?:empty|hopeless|worthless)(?! (?:at|with|in|about|on)\b))/i.test(text);
 }
 
 function addDistressSupport(reply, message) {
@@ -5916,7 +5917,7 @@ function checkReportGuidance(message) {
 // One first idea is often the obvious one. For a stuck problem, weigh several causes before naming one.
 function margWeighNote(message, safety) {
   var text = String(message || '').replace(/[’]/g, "'");
-  if (safety || text.length < 20 || /\b(?:breathe|chest|pain|fever|bleed|medicine|tablet|dose)\b/i.test(text)) return '';
+  if (safety || text.length < 20 || /\b(?:breathe|chest|pain(?![ -]?points?\b)|fever|bleed|medicine|tablet|dose)\b/i.test(text)) return '';
   if (/^\s*(?:please\s+)?(?:write|draft|make|create|translate|summari[sz]e)\b/i.test(text) || /\b(?:password|log ?in|sign ?in|download|install|upload)\b/i.test(text)) return '';
   if (!/\b(?:i|i'm|im|my|we|our)\b/i.test(text)) return '';
   if (!/\b(?:stuck|struggl\w*|procrastinat\w*|fail(?:ing|ed)|losing|not (?:improving|working|growing|getting)|no (?:customers|sales|progress|response|interviews)|(?:customers|sales|scores?|marks|views)\b[^.?!\n]{0,40}\b(?:not|fall\w*|drop\w*|declin\w*|stopped)|(?:can'?t|cannot|unable to) (?:finish|focus|study|sleep|decide|start|stay|manage|sell|grow)|keep (?:procrastinating|failing|quitting|putting off))\b/i.test(text)) return '';
@@ -5932,8 +5933,92 @@ function margWaysNote(message, safety) {
   return '\n\nWEIGH THE WAYS: think through at least five different ways to reach what they want, of different kinds (cheapest, fastest, long-term, through other people, building a skill, changing the target). Recommend the one that best fits what they told you about money, time and place, and give its first step. Then add "Other ways I weighed:" with two of them, each with a few words on why it is not first. If one missing fact about them would change the pick, ask that one question. Never promise the result and never say you compared past cases.';
 }
 
+// Bigger questions get a longer think first: many options, then the few that fit.
+// Messages that must never be held up: worried, health, sign-in, tiny and plain translate/summarise ones.
+function margCanDeepThink(message, safety) {
+  var text = String(message || '').replace(/[’]/g, "'").trim();
+  if (safety || text.length < 15 || isDistressMessage(text)) return false;
+  if (/\b(?:breathe|chest|pain(?![ -]?points?\b)|fever|bleed\w*|medicine|tablets?|dose|password|log ?in|sign ?in)\b/i.test(text)) return false;
+  return !/^(?:please\s+)?(?:translate|summari[sz]e)\b/i.test(text);
+}
+
+// Fixed rules, used only when the AI judge cannot answer.
+function margNeedsDeepThought(message, safety) {
+  var text = String(message || '').replace(/[’]/g, "'");
+  if (text.length < 25 || !margCanDeepThink(text, safety)) return false;
+  if (/^\s*(?:please\s+)?(?:write|draft|make|create)\b/i.test(text)) return false;
+  if (margWeighNote(text, safety) || margWaysNote(text, safety)) return true;
+  return /\bshould i\b[^?]{3,}\bor\b|\bwhich (?:is|would be) better for me\b|\bhow (?:do|should) i (?:choose|decide)\b|\bonly \d+ (?:views|likes|followers|customers|orders|sales)\b|\b(?:why (?:am|are|is|do|does) (?:i|my)|tell me why)\b|\b(?:mujhe|mera|meri)\b[^?]{0,60}\b(?:kya (?:karu|karoon|karna chahiye)|kaise (?:karu|badhau|kamau))\b|\b(?:kya karu|kya karoon)\b[^?]*\b(?:mujhe|mera|meri)\b/i.test(text);
+}
+
+// An extra model call behind the reply. It returns '' on failure and never starts the retry cooldown.
+async function margSideCall(system, content, maxTokens, level, timeout) {
+  var cooldown = geminiRetryBlockedUntil;
+  try {
+    var request = buildGeminiRequest(system, [{ role:'user', content:content }], maxTokens);
+    request.generationConfig.thinkingConfig = { thinkingLevel:level };
+    return String(getGeminiText(await fetchMargModelJson(request, timeout, {})) || '').trim();
+  } catch (error) {
+    geminiRetryBlockedUntil = cooldown;
+    return '';
+  }
+}
+
+// The AI decides which questions deserve the long think. Guests have very few requests a day, so they are skipped.
+async function margJudgeDeep(message, said, safety, guest, timeout, lookup) {
+  if (guest || !margCanDeepThink(message, safety)) return false;
+  if (lookup) return margNeedsDeepThought(message, safety);
+  var verdict = await margSideCall('Decide how much thought this message needs. Reply with one word. DEEP: a real problem, decision, plan or "why" about their own situation, where weighing many causes or options would change the answer. SIMPLE: facts, sums, explanations, writing or editing tasks, small talk, or anything with one clear answer. The message may be in any language.',
+    'Earlier:\n' + (said || 'nothing') + '\n\nMessage:\n' + message, 1024, 'minimal', timeout);
+  if (/^\W*deep\b/i.test(verdict)) return true;
+  if (/^\W*simple\b/i.test(verdict)) return false;
+  return margNeedsDeepThought(message, safety);
+}
+
+async function margDeepThought(message, said, timeout) {
+  var context = 'What they said earlier:\n' + (said || 'nothing') + '\n\nTheir question:\n' + message;
+  var angles = [
+    'their own skills, habits, methods and effort',
+    'other people, money, timing, tools, place and luck',
+    'feelings, health, energy, fear and what they may be avoiding',
+    'unusual options: changing the goal, doing the opposite, removing a step, borrowing from another field'
+  ];
+  var cooldown = geminiRetryBlockedUntil;
+  var lists = await Promise.all(angles.map(function(angle) {
+    return margSideCall('You are preparing to answer one person. List 50 clearly different possible causes or approaches for their situation, looking only at ' + angle + '. One short numbered line each. No repeats.', context, 4096, 'low', timeout);
+  }));
+  geminiRetryBlockedUntil = cooldown;
+  var options = lists.join('\n').split('\n').filter(function(line) { return line.trim(); });
+  if (!options.length) return '';
+  var shortlist = (await margSideCall('Below are many possible causes or approaches for one person. Drop those that do not fit what they actually said. Return only the best 3, each with: why it fits their words, what would prove it wrong, and the first small step. Never invent facts about them. Keep it under 250 words.',
+    context + '\n\nOptions:\n' + options.join('\n').slice(0, 24000), 4096, 'medium', timeout)).slice(0, 2500);
+  if (!shortlist) return '';
+  return '\n\nTHINKING DONE FIRST (a shortlist from a longer list of options; these are guesses, not facts about them):\n' + shortlist + '\nUse the one that fits best, say it as a likelihood, and give its first step. Do not paste this list. If asked how many options you considered, say about ' + options.length + ' for this question; never claim more, or thousands.';
+}
+
+function margTurnHonestyNote(message) {
+  var text = String(message || '');
+  var note = '';
+  if (/\b(?:my last|did i|what did i|do you remember|remember (?:me|what)|i told you|my score)\b/i.test(text)) note += '\n\nMEMORY: signed-in people\'s earlier chats and saved facts can reach you. Never say each chat starts fresh. If what they ask for is not in what you were given, say only that you do not find it.';
+  if (/^\s*(?:did|do|does|can|could|is|are|will|would|was|were|have|has)\b[^?]{0,140}\?\s*$/i.test(text)) note += '\n\nA YES OR NO QUESTION: put yes or no in the first line, add at most two short lines, and do not repeat an earlier reply.';
+  if (/\b(?:i|i'm|my|mera|meri|mujhe)\b/i.test(text)) note += '\n\nCAUSES ARE GUESSES: say "it may be", never "your problem is". Give no benchmark numbers you cannot source. If a fact that would change the answer is missing, ask for that one fact.';
+  return note;
+}
+
+function isQuestionAboutMarg(message) {
+  return /\b(?:marg(?:'s)? (?:mean|name)|(?:your name|the name marg)|what (?:is|does) marg\b|(?:how are|what makes) you (?:different|unlike))|\bdo you do differently\b/i.test(String(message || ''));
+}
+
+// The model sometimes says it forgets everything. For a signed-in person that is false.
+function fixForgetfulClaim(reply, guest) {
+  var text = String(reply || '');
+  if (guest) return text;
+  return text.replace(/[^\n.!?]*\b(?:(?:each|every) (?:conversation|chat) starts (?:fresh|new|from scratch)|(?:can ?not|can't|do not|don't) (?:pull|access|see|recall|remember) (?:any )?(?:past|previous|earlier) (?:test results|conversations|chats))[^\n.!?]*[.!?]?/i,
+    'I can look back at what you have said in earlier chats, but I do not find it there, so tell me here and we will go from it.');
+}
+
 function buildMargAdaptiveTurnContext(message, mentorAnalysis, extras) {
-  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + margMedicineNote(message) + margCalmNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + (checkReportGuidance(message) ? '' : margWeighNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + margWaysNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '')) + margZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
+  return checkReportGuidance(message) + turnSpecificGuidance(message) + margTaxNote(message) + margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) + margMedicineNote(message) + margCalmNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + (checkReportGuidance(message) ? '' : margWeighNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '') + margWaysNote(message, typeof MargIntelligence !== 'undefined' && MargIntelligence ? MargIntelligence.classify(message, {}).safety : '')) + margZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()) + (isAnswerAboutSelf(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []) ? '\n\nTHEY JUST TOLD YOU SOMETHING ABOUT THEMSELVES. Use it to narrow your guess, then end with one thing to try this week as a new [[MARG_READ]].' : '') + margTurnHonestyNote(message) + buildMargGeneralTurnContext(message, mentorAnalysis, extras) + discouragementGuidance(message) + oneWordTopicGuidance(message);
 }
 
 function guardUnperformedGeneralAction(text, diagnosis) {
@@ -8894,6 +8979,8 @@ function referenceSourceUrls(payload) {
 }
 
 function shouldUseWebGrounding(message, diagnosis) {
+  // Marg knows what Marg is; a search only finds other people's Margs.
+  if (typeof isQuestionAboutMarg === 'function' && isQuestionAboutMarg(message)) return false;
   if (typeof margPlaceNote === 'function') {
     var placeNote = margPlaceNote(message, typeof conversationHistory !== 'undefined' ? conversationHistory : []);
     if (/NO PLACE IS KNOWN/.test(placeNote)) return false;
@@ -28893,7 +28980,11 @@ async function sendMessage(fromQueue, submissionOptions) {
     let requestHistory = buildHistoryWithImageAttachment(conversationHistory, effectiveImageAttachments, text, mentorAnalysis.diagnosis, { surface:'chat', hasImage:effectiveHasImages, margData:true });
     // A correction depends on the original description, so it keeps the whole chat.
     if (useWebGrounding && !mentorAnalysis.diagnosis.referenceFollowUp) requestHistory = trimHistoryForGroundedRequest(requestHistory);
-    const mentorRequest = buildGeminiRequest(buildMargSystemPrompt(text, mentorAnalysis.diagnosis) + profileContext, requestHistory, mentorMaxTokens);
+    const saidEarlier = conversationHistory.filter(function(item) { return item.role === 'user'; }).slice(-5, -1).map(function(item) { return String(item.content || '').slice(0, 300); }).join('\n') + memoryNote;
+    const deepTurn = !studyReply && !effectiveHasImages && await margJudgeDeep(text, saidEarlier, mentorAnalysis.diagnosis.margIntelligence && mentorAnalysis.diagnosis.margIntelligence.safety, isGuestMode, 8000, useWebGrounding);
+    if (deepTurn) profileContext += await margDeepThought(text, saidEarlier, 30000);
+    const mentorRequest = buildGeminiRequest(buildMargSystemPrompt(text, mentorAnalysis.diagnosis) + profileContext, requestHistory, deepTurn ? Math.max(mentorMaxTokens, 4096) : mentorMaxTokens);
+    if (deepTurn) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'medium' };
     // Reasoning shares the output cap. Study text is long, so keep reasoning light.
     if (studyReply) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'low' };
     enableWebGrounding(mentorRequest, useWebGrounding);
@@ -28933,6 +29024,7 @@ async function sendMessage(fromQueue, submissionOptions) {
     reply = addFoodLicenceNote(reply, text, conversationHistory);
     reply = addDistressSupport(tidyLooseReplyData(reply, text), text);
     reply = correctCrisisHelplines(reply);
+    reply = fixForgetfulClaim(reply, isGuestMode);
     reply = dropMissingPointsPointer(reply);
     if (mentorAnalysis.diagnosis.bookQuestionList && !looksLikeBookQuestionSelection(reply)) {
       reply = await refillBookQuestionList(reply, mentorRequest, mentorTimeout);
@@ -33337,14 +33429,18 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
     var conversationalRequestHistory = buildHistoryWithImageAttachment(conversationHistory, imageAttachments, userMessage, mentorAnalysis.diagnosis, { surface:'conversational', hasImage:Array.isArray(imageAttachments) && imageAttachments.length > 0 });
     // A refine tap depends on the original description, so it keeps the whole chat.
     if (useWebGrounding && !mentorAnalysis.diagnosis.referenceFollowUp) conversationalRequestHistory = trimHistoryForGroundedRequest(conversationalRequestHistory);
-    var mentorRequest = buildGeminiRequest(
+    var saidEarlier = conversationHistory.filter(function(item) { return item.role === 'user'; }).slice(-5, -1).map(function(item) { return String(item.content || '').slice(0, 300); }).join('\n');
+    var deepTurn = !(imageAttachments && imageAttachments.length) && await margJudgeDeep(userMessage, saidEarlier, mentorAnalysis.diagnosis.margIntelligence && mentorAnalysis.diagnosis.margIntelligence.safety, isGuestMode, 8000, useWebGrounding);
+if (deepTurn) systemAddition += await margDeepThought(userMessage, saidEarlier, 30000);
+var mentorRequest = buildGeminiRequest(
       buildMargSystemPrompt(userMessage, mentorAnalysis.diagnosis) + systemAddition,
       conversationalRequestHistory,
-      mentorMaxTokens
+      deepTurn ? Math.max(mentorMaxTokens, 4096) : mentorMaxTokens
     );
     enableWebGrounding(mentorRequest, useWebGrounding);
     margWorkStage('write');
-    var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
+    if (deepTurn) mentorRequest.generationConfig.thinkingConfig = { thinkingLevel:'medium' };
+var data = await fetchMargModelJson(mentorRequest, mentorTimeout, { webGrounded:useWebGrounding });
     var geminiText = await resolveStudyReply(data, mentorRequest, mentorTimeout, { maxContinuationRounds:continuationRoundsFor(mentorAnalysis.diagnosis) });
     ({ text:geminiText, data:data } = await retryBlockedDraft(geminiText, data, mentorRequest, mentorTimeout, userMessage, mentorAnalysis.diagnosis, useWebGrounding));
     margWorkStage('check');
@@ -33376,6 +33472,7 @@ async function sendConversationalMessage(userMessage, context, imageAttachments,
       response = addFoodLicenceNote(response, userMessage, conversationHistory);
       response = addDistressSupport(tidyLooseReplyData(response, userMessage), userMessage);
       response = correctCrisisHelplines(response);
+response = fixForgetfulClaim(response, isGuestMode);
 
       var cleanResponse = response
         .replace(/\[OPTIONS:[^\n]*\]/g, '').replace(/\[START_TEST:[^\]]*\]/g, '').replace(/\[PRACTICE_LOG:[^\]]*\]/g, '')
