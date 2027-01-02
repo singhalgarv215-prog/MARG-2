@@ -42,3 +42,26 @@ footer a:hover{text-decoration:underline}
 main h3{font-size:18px;margin:24px 0 8px}
 main li{font-size:17px;line-height:1.65;margin-bottom:6px}
 main .card,main .box{background:#fff;border:1.5px solid #12291F;border-radius:18px;padding:16px 18px}
+/* Sign-in, password, Help and not-found pages. */
+.card{max-width:460px;margin:0 auto;background:#fff;border:1.5px solid #12291F;border-radius:22px;box-shadow:6px 6px 0 #17402C;padding:28px}
+.card h1{font-size:40px}
+.card label{display:block;margin:14px 0 0;font-size:15px;font-weight:500}
+.card input{display:block;width:100%;margin-top:6px;font:inherit;font-size:16px;color:#12291F;background:#fff;border:1.5px solid #12291F;border-radius:14px;padding:12px 14px}
+.card input:focus-visible{outline:3px solid #FFE58A;outline-offset:1px}
+.card button.pill{cursor:pointer;font-family:inherit;color:#12291F}
+.card .pill.go,.pill.go{background:#2F6B4F;color:#fff;justify-content:center}
+.card button.pill.go{color:#fff;margin-top:18px;width:100%}
+.card .pill.wide{width:100%;justify-content:center}
+.card button:disabled{opacity:.6;cursor:default}
+.card .or{margin:12px 0 0;text-align:center;font-size:13px;color:#5b7366}
+.card .alt{margin:12px 0 0;font-size:15px}
+.card .small{margin-top:14px;font-size:13px}
+.card .status{min-height:20px;margin:12px 0 0;font-size:14px}
+.card .status.bad{color:#A4382F}
+.card #auth-resend{margin-top:10px}
+[hidden]{display:none!important}
+details{background:#fff;border:1.5px solid #12291F;border-radius:16px;padding:14px 18px;margin-bottom:12px}
+summary{cursor:pointer;font-weight:700}
+details p{margin:10px 0 0}
+.lost{text-align:center}
+.lost .code{font:italic 800 96px/1 Fraunces,Georgia,serif;margin:0}

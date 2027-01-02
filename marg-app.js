@@ -2309,12 +2309,77 @@ function openMargSettings() {
   if (account) account.textContent = signedIn ? ([name, email].filter(Boolean).join(' · ') || 'Your Marg account') : 'Guest session. Use Save progress to sign in and keep your chats.';
   var memory = document.getElementById('settings-memory');
   if (memory) memory.hidden = !signedIn;
+  margRenderAccountSettings(signedIn);
   backdrop.classList.add('open');
   backdrop.setAttribute('aria-hidden', 'false');
   var close = document.getElementById('settings-close');
   if (close) close.focus();
   return true;
 }
+function margDisplayName(user) {
+  var meta = user && user.user_metadata || {};
+  return String(meta.display_name || meta.full_name || meta.name || '').trim();
+}
+function setMargAccountStatus(text) {
+  var el = document.getElementById('settings-account-status');
+  if (el) el.textContent = text || '';
+}
+async function margRenderAccountSettings(signedIn) {
+  var box = document.getElementById('settings-profile');
+  if (box) box.hidden = !signedIn;
+  var row = document.getElementById('settings-memory-row');
+  if (row) row.hidden = true;
+  setMargAccountStatus('');
+  if (!signedIn) return false;
+  var input = document.getElementById('settings-name');
+  if (input) input.value = margDisplayName(currentUser);
+  var controller = getMargPersistentMemoryController();
+  var toggle = document.getElementById('settings-memory-use');
+  if (!controller || !row || !toggle) return false;
+  try {
+    var current = await controller.settings();
+    if (!current || current.state !== 'ok') return false;
+    toggle.checked = current.settings.useEnabled !== false;
+    row.hidden = false;
+    return true;
+  } catch (error) { return false; }
+}
+async function saveMargDisplayName() {
+  var input = document.getElementById('settings-name');
+  var name = String(input && input.value || '').trim().slice(0, 80);
+  if (!name) { setMargAccountStatus('Enter a name first.'); return false; }
+  if (!currentUser || isGuestMode) return false;
+  setMargAccountStatus('Saving…');
+  try {
+    var response = await authenticatedSupabaseFetch(SUPABASE_URL + '/auth/v1/user', { method:'PUT', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ data:{ display_name:name } }) });
+    if (!response.ok) throw new Error('name');
+    currentUser.user_metadata = Object.assign({}, currentUser.user_metadata, { display_name:name });
+    var shown = document.getElementById('user-name');
+    if (shown) shown.textContent = name.split(' ')[0];
+    setMargAccountStatus('Saved.');
+    return true;
+  } catch (error) { setMargAccountStatus('That did not save. Please try again.'); return false; }
+}
+async function toggleMargMemoryUse(toggle) {
+  var wanted = !!toggle.checked;
+  var controller = getMargPersistentMemoryController();
+  setMargAccountStatus('Saving…');
+  try {
+    var current = await controller.settings();
+    if (!current || current.state !== 'ok') throw new Error('memory');
+    var saved = await controller.configure({ captureMode:current.settings.captureMode, useEnabled:wanted, excludedConversationIds:current.settings.excludedConversationIds, excludedGoalIds:current.settings.excludedGoalIds });
+    if (!saved || saved.state !== 'ok') throw new Error('memory');
+    margMemorySettings = saved.settings || Object.assign({}, current.settings, { useEnabled:wanted });
+    setMargAccountStatus(wanted ? 'Memory is on.' : 'Memory is off.');
+    return true;
+  } catch (error) {
+    toggle.checked = !wanted;
+    setMargAccountStatus('That change did not save. Memory was left as it was.');
+    return false;
+  }
+}
+window.saveMargDisplayName = saveMargDisplayName;
+window.toggleMargMemoryUse = toggleMargMemoryUse;
 function closeMargSettings() {
   var backdrop = document.getElementById('settings-backdrop');
   if (!backdrop) return;
@@ -19938,7 +20003,7 @@ async function loadUserData() {
 }
 
 function updateUserUI(user) {
-  const name = user.user_metadata && user.user_metadata.full_name ? user.user_metadata.full_name.split(' ')[0] : 'there';
+  const name = margDisplayName(user).split(' ')[0] || 'there';
   const avatarUrl = user.user_metadata && user.user_metadata.avatar_url ? user.user_metadata.avatar_url : null;
   document.getElementById('user-name').textContent = name;
   const headerAvatar = document.getElementById('user-avatar');
@@ -22031,7 +22096,7 @@ function getProgressiveProfileMemoryContext(message, diagnosis) {
     studyHours:'After handling the plan/routine question, ask one light follow-up: “On an ordinary day, how much CAT time can you realistically protect?”',
     prepResources:'After handling the resource question, ask one light follow-up: “What material are you actually using most days right now?”'
   };
-  var firstName = currentUser && currentUser.user_metadata && currentUser.user_metadata.full_name ? String(currentUser.user_metadata.full_name).trim().split(/\s+/)[0] : '';
+  var firstName = margDisplayName(currentUser).split(/\s+/)[0] || '';
   var profilePrompt = prompts[field];
   if (field.indexOf('topicFamiliarity:') === 0) {
     var topic = field.slice('topicFamiliarity:'.length);
@@ -29100,7 +29165,7 @@ async function submitCheckin() {
 }
 
 function sendCheckinMessage() {
-  const name = currentUser && currentUser.user_metadata && currentUser.user_metadata.full_name ? currentUser.user_metadata.full_name.split(' ')[0] : '';
+  const name = margDisplayName(currentUser).split(' ')[0] || '';
   const weak = studentProfile.weakestSection || 'your prep';
   let msg = '';
   if (checkinStudied === 'yes') {
@@ -30534,7 +30599,7 @@ function buildHomeRecommendation() {
 function renderMentorHome() {
   ensureHomePriorityStyles();
   var title = document.getElementById('mentor-home-title');
-  var name = currentUser && currentUser.user_metadata && currentUser.user_metadata.full_name ? currentUser.user_metadata.full_name.split(' ')[0] : '';
+  var name = margDisplayName(currentUser).split(' ')[0] || '';
   var recommendation = buildHomeRecommendation();
   if (title) title.textContent = 'Hi' + (name ? ', ' + name : '') + (recommendation.action && ['review_result','resume_diagnostic','resume_plan','durable_task','hypothesis_experiment'].indexOf(recommendation.action.destination) !== -1 ? '. Let’s pick up where you left off.' : '. Here’s what we can work on today.');
   homeRecommendationAction = recommendation.action || { destination:'diagnosis' };
