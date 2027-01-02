@@ -45,6 +45,7 @@
 <script defer src="/marg-commands.js?v=20270101-design1"></script>
 <script defer src="/marg-india-facts.js?v=20261229-facts1"></script>
 <script defer src="/marg-voice.js?v=20261229-voice1"></script>
+<script defer src="/marg-pet.js?v=20270102-pet1"></script>
 <script defer src="/marg-extras.js?v=20270101-design1"></script>
 <script defer src="/marg-steps.js?v=20270101-design1"></script>
 <script defer src="/marg-work-progress.js?v=20261209-work1"></script>
@@ -192,7 +193,7 @@ gtag('config', 'G-VZ0N5RH912');
     .avatar{width:24px;height:24px}
   }
 </style>
-<link rel="stylesheet" href="/marg-theme.css?v=20270102-auth1">
+<link rel="stylesheet" href="/marg-theme.css?v=20270102-pet1">
 <link rel="stylesheet" href="/marg-front.css?v=20270102-auth1">
 <script defer src="/marg-front.js?v=20270101-design1"></script>
 </head>
@@ -1043,6 +1044,7 @@ Questions? <a href="mailto:hello@trymarg.com" style="color:#2F6B4F;text-decorati
 <label id="settings-memory-row" class="settings-switch" hidden><span>Use memory in my chats</span><input id="settings-memory-use" type="checkbox" role="switch" onchange="toggleMargMemoryUse(this)"></label>
 <div id="settings-account-status" class="settings-status" role="status"></div>
 </div>
+<label class="settings-switch"><span>Show the Marg pet</span><input id="settings-pet" type="checkbox" role="switch" checked onchange="window.MargPet&amp;&amp;MargPet.setEnabled(this.checked)"></label>
 <div class="app-menu-items settings-actions">
 <button id="settings-memory" class="app-menu-item" type="button" onclick="openMargMemoryFromSettings()"><span class="app-menu-item-icon">🧠</span>What Marg remembers about you</button>
 <button class="app-menu-item" type="button" onclick="closeMargSettings();MargExtras.connections()"><span class="app-menu-item-icon">🔗</span>Connected apps</button>

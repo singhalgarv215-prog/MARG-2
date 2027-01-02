@@ -6,7 +6,7 @@
     "logo-icon.png",
     "logo-text.png",
     "index.html",
-    "privacy.html", "about.html", "terms.html", "sign-in.html", "sign-up.html", "forgot-password.html", "reset-password.html", "help.html", "404.html", "marg-auth.js", "marg-theme.css", "marg-front.css", "marg-front.js", "marg-logo.svg", "how-it-works.html", "features.html", "marg-pages.css",
+    "privacy.html", "about.html", "terms.html", "sign-in.html", "sign-up.html", "forgot-password.html", "reset-password.html", "help.html", "404.html", "marg-auth.js", "marg-pet.js", "marg-theme.css", "marg-front.css", "marg-front.js", "marg-logo.svg", "how-it-works.html", "features.html", "marg-pages.css",
     "marg-community-landing.html",
     "manifest.webmanifest",
     "pilot-ui.css",
