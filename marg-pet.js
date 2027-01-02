@@ -50,7 +50,9 @@
     var toggle = document.getElementById('settings-pet');
     if (toggle) toggle.checked = enabled();
     if (!root) return;
-    root.hidden = !visible();
+    var composer = document.getElementById('user-input');
+    // On a phone the chat already has a box and a mic, and the face would cover the reply.
+    root.hidden = !visible() || (window.innerWidth <= 600 && !!(composer && composer.offsetParent));
     if (root.hidden) return;
     var input = document.getElementById('user-input');
     var box = input && input.offsetParent ? input.getBoundingClientRect() : null;
